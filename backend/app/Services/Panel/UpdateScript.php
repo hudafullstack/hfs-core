@@ -121,6 +121,7 @@ class UpdateScript
         // panel-frontend with no server.js at all (502 after a "clean" rollback).
         $next = $frontend.'/.next';
         $nextPrevious = $frontend.'/.next.panel-previous';
+        $nextFailed = $frontend.'/.next.panel-failed';
         // The same floor the preflight asks for, checked again right before the database changes.
         $minFreeMb = (int) config('panel_update.preflight.min_free_disk_mb', 2048);
 
@@ -181,7 +182,15 @@ class UpdateScript
             # have emptied .next, and removing the half-built one frees the room
             # the database restore below needs on a full disk.
             if [ "\$NEXT_MOVED" = 1 ] && [ -d {$nextPrevious} ]; then
-                {$asUser}rm -rf {$next} && {$asUser}mv {$nextPrevious} {$next} || true
+                # Renamed, and again if need be: a new interface that does not run is
+                # started every few seconds, and every start writes into .next. An
+                # `rm` it got in the way of left the panel with no interface at all.
+                for attempt in 1 2 3 4 5; do
+                    {$asUser}rm -rf {$nextFailed} || true
+                    {$asUser}sh -c 'mv -T "\$1" "\$2"; mv -T "\$3" "\$1"' -- {$next} {$nextFailed} {$nextPrevious} && break
+                    sleep 1
+                done
+                {$asUser}rm -rf {$nextFailed} || true
             fi
             # A failed `npm ci` or build leaves node_modules half installed. The
             # running interface does not use it (.next/standalone has its own),
