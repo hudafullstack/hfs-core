@@ -30,6 +30,7 @@ ask_systemctl() {
         case "${output,,}" in
             *"disconnected from message bus"* \
             | *"failed to connect to bus"* \
+            | *"scope bus via local transport"* \
             | *"transport endpoint is not connected"* \
             | *"connection reset by peer"* \
             | *"d-bus connection terminated"*) ;;

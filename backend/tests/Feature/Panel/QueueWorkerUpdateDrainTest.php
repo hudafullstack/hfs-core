@@ -176,3 +176,12 @@ it('opens the panel again even when a service does not restart on the way back',
         expect(strrpos($result['log'], $after))->toBeGreaterThan($lastTry);
     }
 })->with(['in-place', 'release']);
+
+it('opens the panel on the new code when the queue worker does not stop for the way back', function () {
+    $result = drainUpdateFlow('in-place', 'fpm-and-queue');
+
+    expect($result['exit'])->toBe(1)->and($result['state']['status'])->toBe('failed')
+        ->and($result['state']['rolled_back'])->toBeFalse()
+        ->and($result['log'])->not->toContain('checkout --force aaaaaaaaaa', 'restore-called');
+    expect(strrpos($result['log'], 'artisan up'))->toBeGreaterThan(strrpos($result['log'], 'systemctl stop'));
+});

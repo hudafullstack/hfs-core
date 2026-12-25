@@ -329,6 +329,7 @@ it('retries systemctl while systemd is briefly unreachable', function (string $s
         ->and($attempt)->toBe(2);
 })->with([
     'reply lost' => 'Failed to restart nginx.service: Message recipient disconnected from message bus without replying',
+    'no bus, Ubuntu 26.04' => 'Failed to connect to system scope bus via local transport: Connection refused',
     'no bus' => 'Failed to connect to bus: No such file or directory',
     'not connected' => 'Failed to reload daemon: Transport endpoint is not connected',
     'reset' => 'Failed to restart nginx.service: Connection reset by peer',

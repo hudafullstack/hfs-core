@@ -325,8 +325,8 @@ run_systemctl() {
     done
 }
 
-# Is this systemctl output systemd being briefly unreachable, not a real failure? All five were seen
-# racing systemctl against a real daemon-reexec on Ubuntu 24.04. Only ever asked about systemctl's
+# Is this systemctl output systemd being briefly unreachable, not a real failure? All of them were seen
+# racing systemctl against a real daemon-reexec, the third on Ubuntu 26.04. Only ever asked about systemctl's
 # own output: "connection reset by peer" from curl or git means something else. The panel retries
 # the same answers (config/server.php transient.patterns and transient.systemctl_patterns).
 systemd_was_busy() {
@@ -334,6 +334,7 @@ systemd_was_busy() {
 
     [[ "$text" == *"disconnected from message bus"* \
         || "$text" == *"failed to connect to bus"* \
+        || "$text" == *"scope bus via local transport"* \
         || "$text" == *"transport endpoint is not connected"* \
         || "$text" == *"connection reset by peer"* \
         || "$text" == *"d-bus connection terminated"* ]]

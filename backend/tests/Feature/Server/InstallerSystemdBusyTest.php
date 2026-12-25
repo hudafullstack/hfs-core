@@ -55,6 +55,7 @@ describe('systemctl while systemd is busy', function () {
     })->with([
         'reply lost' => 'Failed to reload daemon: Message recipient disconnected from message bus without replying',
         'no bus' => 'Failed to connect to bus: No such file or directory',
+        'no bus, Ubuntu 26.04' => 'Failed to connect to system scope bus via local transport: Connection refused',
         'not connected' => 'Failed to reload daemon: Transport endpoint is not connected',
         // Both seen racing systemctl against a real daemon-reexec on Ubuntu 24.04.
         'reset' => 'Failed to restart cron.service: Connection reset by peer',

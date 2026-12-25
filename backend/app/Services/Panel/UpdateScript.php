@@ -171,7 +171,9 @@ class UpdateScript
             fi
             # Drain BEFORE reverting code/dependencies or copying a snapshot.
             # Even a health failure must not strand a live job in an old tree.
+            # The new code stays then, and with it the panel has to open again.
             if ! {$systemctl} stop {$this->service('queue')}; then
+                {$asUser}{$php} {$backend}/artisan up || true
                 finish failed "\$failed_step" false
                 exit 1
             fi

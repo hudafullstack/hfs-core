@@ -38,10 +38,12 @@ case "$name" in
       echo completed-post-resume-job >> "$FLOW_ROOT/commands.log"
       exit 1
     fi
-    if [ "$*" = 'restart fixture-fpm.service' ] && [ "$FLOW_FAIL" = fpm ]; then
+    if [ "$*" = 'restart fixture-fpm.service' ] && [[ "$FLOW_FAIL" = fpm* ]]; then
       echo 'Job for fixture-fpm.service failed because the control process exited with error code.' >&2
+      : > "$FLOW_ROOT/fpm-failed"
       exit 1
     fi
+    if [ "${1:-}" = stop ] && [ "$FLOW_FAIL" = fpm-and-queue ] && [ -f "$FLOW_ROOT/fpm-failed" ]; then exit 1; fi
     if [ "${1:-}" = stop ]; then
       [ "$FLOW_FAIL" != stop ] || exit 1
       if [ ! -f "$FLOW_ROOT/job-completed" ]; then

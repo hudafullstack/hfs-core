@@ -37,6 +37,8 @@ it('asks again until systemd answers', function (string $answer) {
 })->with([
     'Failed to restart panel-fpm.service: Message recipient disconnected from message bus without replying',
     'Failed to connect to bus: No such file or directory',
+    // Ubuntu 26.04.
+    'Failed to connect to system scope bus via local transport: Connection refused',
     'Failed to restart panel-fpm.service: Transport endpoint is not connected',
     'Failed to restart panel-fpm.service: Connection reset by peer',
     'Warning! D-Bus connection terminated.',
@@ -62,6 +64,6 @@ it('asks again for the same answers as install.sh', function () {
         return $found[1];
     };
 
-    expect($answers(SystemctlRetry::GUARD))->toBe($answers(installerFn('systemd_was_busy')))->toHaveCount(5)
+    expect($answers(SystemctlRetry::GUARD))->toBe($answers(installerFn('systemd_was_busy')))->toHaveCount(6)
         ->and(installerSource())->toContain('SYSTEMD_BUSY_TRIES="${SYSTEMD_BUSY_TRIES:-'.SystemctlRetry::TRIES.'}"');
 });
