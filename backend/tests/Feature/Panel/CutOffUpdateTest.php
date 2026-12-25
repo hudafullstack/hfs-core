@@ -20,7 +20,7 @@ beforeEach(function () {
     $this->dir = sys_get_temp_dir().'/cut-off-'.bin2hex(random_bytes(4));
     File::makeDirectory($this->dir);
     config(['panel_update.state_dir' => $this->dir]);
-    Process::fake(['*' => Process::result(exitCode: 3)]);
+    Process::fake(['*' => Process::result(exitCode: 1)]);
 
     $this->on = function (string $version): void {
         $this->mock(InstalledPanelInfo::class)->shouldReceive('installed')
@@ -87,7 +87,7 @@ it('changes nothing while an update is running', function () {
 
     $this->artisan('panel:end-cut-off-update')->assertFailed();
 
-    Process::assertRan(fn ($process) => $process->command === ['systemctl', 'is-active', '--quiet', 'panel-update-*.service']);
+    Process::assertRan(fn ($process) => $process->command === ['pgrep', '-f', $this->dir.'/update-[0-9]+\.sh']);
     expect($update->refresh()->status)->toBe(PanelUpdateStatus::Running)
         ->and($this->app->isDownForMaintenance())->toBeTrue();
 });
@@ -101,13 +101,13 @@ it('has nothing to do on a panel without one', function () {
 });
 
 describe('install.sh', function () {
-    /** Runs $call with a fake systemctl and sudo; both write down what they were asked. */
+    /** Runs $call with a fake pgrep and sudo. $running is what pgrep answers: 0 yes, 1 no. */
     function cutOffInstaller(string $call, int $running): array
     {
         $script = 'set -Eeuo pipefail
-            '.installerFunctions('no_update_running', 'update_was_cut_off', 'end_cut_off_update').'
-            systemctl() { echo "systemctl $*"; return '.$running.'; }; sudo() { echo "sudo $*" >&2; return 1; }
-            die() { echo "DIE: $*"; exit 1; }; warn() { echo "warn: $*"; }; run() { echo "run $*"; }
+            '.installerFunctions('update_is_running', 'no_update_running', 'update_was_cut_off', 'end_cut_off_update').'
+            pgrep() { ASKED="$*"; return '.$running.'; }; sudo() { echo "sudo $*" >&2; return 1; }
+            die() { echo "asked for $ASKED"; echo "DIE: $*"; exit 1; }; warn() { echo "warn: $*"; }; run() { echo "run $*"; }
             APP_DIR=/panel APP_USER=panel PANEL_PHP_BIN=php LOG_FILE=/dev/stdout UPDATE_STATE_DIR=/nowhere
             '.$call.'
             echo CONTINUED';
@@ -122,7 +122,10 @@ describe('install.sh', function () {
         expect($run['code'])->toBe(1)
             ->and($run['out'])->toContain('DIE: the panel is being updated at this moment.')
             ->and($run['out'])->toContain("sudo systemctl stop 'panel-update-*'")
-            ->and(cutOffInstaller('no_update_running', running: 3)['out'])->toContain('CONTINUED')
+            ->and($run['out'])->toContain('asked for -f /nowhere/update-[0-9]+\.sh')
+            ->and(cutOffInstaller('no_update_running', running: 1)['out'])->toContain('CONTINUED')
+            // One that runs was not cut off, whatever its files say.
+            ->and(cutOffInstaller('APP_DIR=/ update_was_cut_off', running: 0)['out'])->not->toContain('CONTINUED')
             // Before anything on the server has changed.
             ->and(installerFn('main'))->toContain("\n    preflight\n    no_update_running\n");
     });
@@ -136,7 +139,7 @@ describe('install.sh', function () {
         $dir = sys_get_temp_dir().'/cut-off-checkout-'.bin2hex(random_bytes(4));
         $script = 'set -Eeuo pipefail; cd "$DIR"
             export GIT_CONFIG_GLOBAL="$DIR/gitconfig" GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.test GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.test
-            '.installerFunctions('update_was_cut_off', 'replace_code', 'end_cut_off_update').'
+            '.installerFunctions('update_is_running', 'update_was_cut_off', 'replace_code', 'end_cut_off_update').'
             run() { "$@" >>"$DIR/log" 2>&1 || { echo "FAILED: $*"; cat "$DIR/log"; exit 1; }; }; warn() { echo "warn: $*"; }; sudo() { :; }
             APP_DIR=$DIR/panel APP_USER=panel PANEL_PHP_BIN=php LOG_FILE=$DIR/log UPDATE_STATE_DIR=$DIR/state REPO_BRANCH=stable REPO_URL=none
             git init -q -b stable official; cd official; mkdir -p backend/{bootstrap/cache,storage/framework/views} frontend
@@ -189,14 +192,14 @@ describe('install.sh', function () {
     });
 
     it('goes on as always when no update was cut off', function () {
-        $run = cutOffInstaller('APP_DIR=/nowhere UPDATE_STATE_DIR=/nowhere; ! update_was_cut_off', running: 3);
+        $run = cutOffInstaller('APP_DIR=/nowhere UPDATE_STATE_DIR=/nowhere; ! update_was_cut_off', running: 1);
 
         expect($run['out'])->toContain('CONTINUED')
             ->and(installerFn('fetch_source_body'))->toContain('if [[ -d "${APP_DIR}/.git" ]] && update_was_cut_off; then');
     });
 
     it('ends a cut-off update after everything else is done, and never fails over it', function () {
-        $run = cutOffInstaller('end_cut_off_update', running: 3);
+        $run = cutOffInstaller('end_cut_off_update', running: 1);
 
         expect($run['code'])->toBe(0, $run['out'])
             ->and($run['out'])->toContain('run rm -rf /panel/frontend/.next.panel-previous')

@@ -988,10 +988,15 @@ validate_inputs() {
         || input_refused "APP_DIR must be an absolute path at least two levels deep, like /var/www/panel, with no spaces or '..'. Got: ${APP_DIR}"
 }
 
+# Asked of the processes, not of systemd: that one may be busy, and an update can run without a unit.
+update_is_running() {
+    pgrep -f "${UPDATE_STATE_DIR}/update-[0-9]+\.sh" >/dev/null 2>&1
+}
+
 # The panel's own update changes the same files. It ends by itself, also when it fails; one that hangs is
 # stopped by hand, and end_cut_off_update puts right what it left.
 no_update_running() {
-    systemctl is-active --quiet 'panel-update-*.service' 2>/dev/null || return 0
+    update_is_running || return 0
     die "the panel is being updated at this moment. Wait until that is done, then run this again.
      If it has been stuck for half an hour, stop it first:  sudo systemctl stop 'panel-update-*'
      Nothing has been changed on this server."
@@ -3131,10 +3136,10 @@ fetch_source() {
     fetch_source_body
 }
 
-# The step without its header, for early_work_next — see install_node_body.
-# The server went down in the middle of an update of the panel. None is running now (no_update_running),
-# so a panel that is closed for one, or an update that says it is running, was cut off.
+# The server went down in the middle of an update of the panel: the panel is closed for one, or one says
+# it is running, and there is none.
 update_was_cut_off() {
+    ! update_is_running || return 1
     [[ -f "${APP_DIR}/backend/storage/framework/down" ]] \
         || grep -qs '"status":"running"' "$UPDATE_STATE_DIR"/update-*.json
 }
@@ -3158,6 +3163,7 @@ replace_code() {
     run rm -rf "$fresh" "${backend}/vendor"
 }
 
+# The step without its header, for early_work_next — see install_node_body.
 fetch_source_body() {
     # git >=2.35.2 refuses a repo whose top-level directory belongs to another user ("dubious
     # ownership", CVE-2022-24765). git runs as root here but $APP_DIR is chowned to $APP_USER, so

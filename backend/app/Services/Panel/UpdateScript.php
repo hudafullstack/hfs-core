@@ -162,7 +162,10 @@ class UpdateScript
             note "rollback"
             # No reconciliation / a failed initial drain means no permission
             # to signal the queue, undo live code, or restore its database.
+            # The code is still the old one, or the new one was verified: either
+            # way the panel must not stay closed.
             if [ "\$QUEUE_DRAIN_VERIFIED" != "1" ] || [ "\$QUEUE_STOP_FAILED" = "1" ] || [ "\$QUEUE_RESUMPTION_ATTEMPTED" = "1" ]; then
+                {$asUser}{$php} {$backend}/artisan up || true
                 finish failed "\$failed_step" false
                 exit 1
             fi

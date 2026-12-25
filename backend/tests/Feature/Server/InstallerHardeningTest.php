@@ -463,7 +463,7 @@ describe('running the installer again on a panel', function () {
         };
         $this->installed = fn (string $branch) => ($this->git)("clone -q --depth 1 --branch {$branch} file://{$this->root}/origin {$this->root}/panel");
         $this->again = function (): array {
-            $run = installerBash(installerFunctions('panel_is_ahead', 'update_was_cut_off', 'fetch_source_body').'
+            $run = installerBash(installerFunctions('panel_is_ahead', 'update_is_running', 'update_was_cut_off', 'fetch_source_body').'
                 run() { "$@"; }; sudo() { shift 3; "$@"; }; chown() { :; }
                 progress_start() { :; }; progress_stop() { :; }
                 assert_panel_knows_stack() { :; }; fetch_release_tags() { :; }

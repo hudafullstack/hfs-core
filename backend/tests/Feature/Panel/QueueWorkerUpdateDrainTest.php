@@ -90,6 +90,8 @@ it('does not advance or automatically retry queue actions when the initial drain
     expect($result['exit'])->toBe(1)->and(substr_count($result['log'], 'systemctl stop fixture-queue.service'))->toBe(2)
         // One sudo line plus its fixture systemctl invocation; no second stop.
         ->and($result['log'])->not->toContain('systemctl restart fixture-queue.service', 'restore-called', 'artisan migrate ');
+    // Nothing has changed yet, so the panel opens again.
+    expect(strrpos($result['log'], 'artisan up'))->toBeGreaterThan(strpos($result['log'], 'artisan down'));
 })->with(['in-place', 'release']);
 
 it('drains before rollback code or database undo instead of restoring over an active job', function (string $shape) {

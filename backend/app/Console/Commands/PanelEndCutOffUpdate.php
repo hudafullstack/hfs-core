@@ -24,7 +24,10 @@ class PanelEndCutOffUpdate extends Command
 
     public function handle(PanelUpdateRunner $runner, InstalledPanelInfo $installed): int
     {
-        if (Process::timeout(10)->run(['systemctl', 'is-active', '--quiet', 'panel-update-*.service'])->successful()) {
+        // As install.sh asks (update_is_running).
+        $script = rtrim((string) config('panel_update.state_dir'), '/').'/update-[0-9]+\.sh';
+
+        if (Process::timeout(10)->run(['pgrep', '-f', $script])->successful()) {
             $this->warn('An update is running; nothing changed.');
 
             return self::FAILURE;

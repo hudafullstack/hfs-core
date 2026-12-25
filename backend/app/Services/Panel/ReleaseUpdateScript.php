@@ -409,7 +409,7 @@ class ReleaseUpdateScript
         done
         test "\$FRONTEND_OK" = "1"
 
-        sudo systemctl is-active --quiet {$queue}
+        ask_systemctl is-active --quiet {$queue}
         BASH;
     }
 
