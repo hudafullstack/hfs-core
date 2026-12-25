@@ -89,6 +89,8 @@ class ReleaseUpdateScript
         $liveBackend = $this->layout->currentLink().'/backend';
 
         $run = $dryRun ? 'echo DRY-RUN: ' : '';
+        $systemctl = $dryRun ? 'echo DRY-RUN: sudo systemctl' : 'ask_systemctl';
+        $systemctlGuard = SystemctlRetry::GUARD;
         $forwardOnly = ForwardOnlyGuard::script($git, $tag, (string) $update->from_commit);
         $asUser = $dryRun ? 'echo DRY-RUN: ' : "sudo -u {$user} -H ";
         // Longer download limit and retries: a slow GitHub timed composer out ({@see ComposerInstall}).
@@ -120,6 +122,9 @@ class ReleaseUpdateScript
                 "\$STEP" "\$1" "\${2:-}" "\${3:-false}" "{$release}" "\$(date -u +%FT%TZ)" > "\$STATE"
         }
 
+        # systemctl, asked again while Ubuntu's own updates replace systemd (SystemctlRetry).
+        {$systemctlGuard}
+
         # Undo as much as was done, in the reverse order it was done.
         #
         # The symlink goes back first: while it points at a half-working release
@@ -137,7 +142,7 @@ class ReleaseUpdateScript
             # Refusal/failed initial drain must not fall through to a queue
             # restart. For later failures, drain BEFORE flipping/removing code.
             if [ "\$QUEUE_DRAIN_VERIFIED" = "1" ] && [ "\$QUEUE_STOP_FAILED" != "1" ]; then
-                if ! {$run}sudo systemctl stop {$this->service('queue')}; then
+                if ! {$systemctl} stop {$this->service('queue')}; then
                     finish failed "\$failed_step" false
                     exit 1
                 fi
@@ -146,11 +151,12 @@ class ReleaseUpdateScript
             if [ "\$SWAPPED" = "1" ] && [ -n "\$PREVIOUS" ]; then
                 {$run}ln -sfn "\$PREVIOUS" {$root}/.current.pending
                 {$run}mv -T {$root}/.current.pending {$this->layout->currentLink()}
-                {$run}sudo systemctl restart {$this->service('php_fpm')}
-                {$run}sudo systemctl restart {$this->service('frontend')}
+                # Not the end of the way back when one of them does not restart.
+                {$systemctl} restart {$this->service('php_fpm')} || true
+                {$systemctl} restart {$this->service('frontend')} || true
             fi
             if [ "\$QUEUE_DRAIN_VERIFIED" = "1" ] && [ "\$QUEUE_STOP_FAILED" != "1" ]; then
-                {$run}sudo systemctl restart {$this->service('queue')}
+                {$systemctl} restart {$this->service('queue')} || true
             fi
 
             {$asUser}{$php} {$liveBackend}/artisan up
@@ -288,7 +294,7 @@ class ReleaseUpdateScript
 
         note maintenance_on
         {$asUser}{$php} {$liveBackend}/artisan down --retry=60
-        if ! {$run}sudo systemctl stop {$this->service('queue')}; then
+        if ! {$systemctl} stop {$this->service('queue')}; then
             QUEUE_STOP_FAILED=1
             STEP=configure_queue_worker
             false
@@ -312,9 +318,9 @@ class ReleaseUpdateScript
         # A graceful reload can preserve workers and shared OPcache entries for
         # the stable /current/backend path after the symlink moves. Restart so
         # the first health probe can only execute code from the new release.
-        {$run}sudo systemctl restart {$this->service('php_fpm')}
-        {$run}sudo systemctl restart {$this->service('frontend')}
-        {$run}sudo systemctl restart {$this->service('queue')}
+        {$systemctl} restart {$this->service('php_fpm')}
+        {$systemctl} restart {$this->service('frontend')}
+        {$systemctl} restart {$this->service('queue')}
 
         note verify
         {$this->verify($health, $version, $dryRun)}

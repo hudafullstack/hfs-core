@@ -97,6 +97,8 @@ class UpdateScript
         $healthUrl = rtrim((string) config('app.url'), '/').'/api/health';
 
         $run = $dryRun ? 'echo DRY-RUN: ' : '';
+        $systemctl = $dryRun ? 'echo DRY-RUN: sudo systemctl' : 'ask_systemctl';
+        $systemctlGuard = SystemctlRetry::GUARD;
         $forwardOnly = ForwardOnlyGuard::script($git, $tag, $rollbackTo);
 
         // Build steps run as the panel's own account, never as root. `systemd-run` starts a
@@ -148,6 +150,9 @@ class UpdateScript
                 "\$({$git} rev-parse HEAD 2>/dev/null || echo unknown)" "\$(date -u +%FT%TZ)" > "\$STATE"
         }
 
+        # systemctl, asked again while Ubuntu's own updates replace systemd (SystemctlRetry).
+        {$systemctlGuard}
+
         # Any failure lands here. The old commit goes back before anything else
         # so a half-updated tree is never left behind, and the panel comes out
         # of maintenance either way — a panel stuck "down" is worse than a
@@ -163,7 +168,7 @@ class UpdateScript
             fi
             # Drain BEFORE reverting code/dependencies or copying a snapshot.
             # Even a health failure must not strand a live job in an old tree.
-            if ! {$run}sudo systemctl stop {$this->service('queue')}; then
+            if ! {$systemctl} stop {$this->service('queue')}; then
                 finish failed "\$failed_step" false
                 exit 1
             fi
@@ -209,10 +214,12 @@ class UpdateScript
             # otherwise stay under the old code. Best-effort, like composer.
             {$asUser}{$php} {$backend}/artisan optimize:clear || true
             {$asUser}{$php} {$backend}/artisan optimize || true
-            # Clear workers and OPcache that may have loaded the failed tree.
-            {$run}sudo systemctl restart {$this->service('php_fpm')}
-            {$run}sudo systemctl restart {$this->service('frontend')}
-            {$run}sudo systemctl restart {$this->service('queue')}
+            # Clear workers and OPcache that may have loaded the failed tree. One
+            # that does not restart must not end this here: `set -e` is on in a
+            # trap too, and the panel would stay in maintenance.
+            {$systemctl} restart {$this->service('php_fpm')} || true
+            {$systemctl} restart {$this->service('frontend')} || true
+            {$systemctl} restart {$this->service('queue')} || true
             {$asUser}{$php} {$backend}/artisan up
             finish failed "\$failed_step\$DB_SUFFIX" true
             exit 1
@@ -278,7 +285,7 @@ class UpdateScript
         {$asUser}{$php} {$backend}/artisan down --retry=60
         # Quiesce the accepted job before snapshot/migrations. Keeping the
         # worker stopped also prevents old code from accepting the next job.
-        if ! {$run}sudo systemctl stop {$this->service('queue')}; then
+        if ! {$systemctl} stop {$this->service('queue')}; then
             QUEUE_STOP_FAILED=1
             STEP=configure_queue_worker
             false
@@ -595,8 +602,8 @@ class UpdateScript
         # The checkout keeps the same backend path. A graceful reload can keep
         # old workers and OPcache alive at that path, so only a restart proves
         # the health endpoint is executing this release.
-        {$run}sudo systemctl restart {$this->service('php_fpm')}
-        {$run}sudo systemctl restart {$this->service('frontend')}
+        {$systemctl} restart {$this->service('php_fpm')}
+        {$systemctl} restart {$this->service('frontend')}
 
         # Verify the NEW code is what answered. Without asserting the version,
         # a health check passes just as happily against the old release.
@@ -615,7 +622,7 @@ class UpdateScript
         # commit to manual recovery BEFORE resumption, never rewind its ledger.
         QUEUE_RESUMPTION_ATTEMPTED=1
         STEP=restart_services
-        {$run}sudo systemctl restart {$this->service('queue')}
+        {$systemctl} restart {$this->service('queue')}
 
         # The new interface answered the health check: the old one is not needed.
         {$asUser}rm -rf {$nextPrevious} || true

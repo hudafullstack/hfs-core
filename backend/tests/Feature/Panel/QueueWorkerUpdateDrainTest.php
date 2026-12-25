@@ -162,3 +162,15 @@ it('checks the new version before the panel opens again', function (string $shap
     $failed = drainUpdateFlow($shape, 'health')['log'];
     expect(preg_match_all('#^php \S*artisan up$#m', $failed))->toBe(1);
 })->with(['in-place', 'release']);
+
+it('opens the panel again even when a service does not restart on the way back', function (string $shape) {
+    $result = drainUpdateFlow($shape, 'fpm');
+
+    expect($result['exit'])->toBe(1)->and($result['state']['status'])->toBe('failed')
+        ->and($result['state']['reason'])->toStartWith('restart_services')
+        ->and($result['state']['rolled_back'])->toBeTrue();
+    $lastTry = strrpos($result['log'], 'systemctl restart fixture-fpm.service');
+    foreach (['systemctl restart fixture-frontend.service', 'systemctl restart fixture-queue.service', 'artisan up'] as $after) {
+        expect(strrpos($result['log'], $after))->toBeGreaterThan($lastTry);
+    }
+})->with(['in-place', 'release']);
