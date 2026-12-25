@@ -6805,6 +6805,11 @@ certificate_hint() {
 # everybody, itself "running" so that no other can start, and the interface it kept. What was missing
 # has been done by now (see replace_code). Nothing to do otherwise.
 end_cut_off_update() {
+    # Started in the panel after no_update_running had looked: it needs the interface it kept to go back.
+    if update_is_running; then
+        warn "an update of the panel was started meanwhile. When it is done, run this again"
+        return 0
+    fi
     run rm -rf "${APP_DIR}/frontend/.next.panel-previous"
     sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan panel:end-cut-off-update' -- "${APP_DIR}/backend" "${PANEL_PHP_BIN}" >>"$LOG_FILE" 2>&1 \
         || warn "an earlier update that was cut off could not be ended — see $LOG_FILE"

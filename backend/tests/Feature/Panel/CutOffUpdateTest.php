@@ -198,6 +198,15 @@ describe('install.sh', function () {
             ->and(installerFn('fetch_source_body'))->toContain('if [[ -d "${APP_DIR}/.git" ]] && update_was_cut_off; then');
     });
 
+    it('leaves an update alone that was started in the panel meanwhile', function () {
+        $run = cutOffInstaller('end_cut_off_update', running: 0);
+
+        expect($run['code'])->toBe(0, $run['out'])
+            ->and($run['out'])->toContain('warn: an update of the panel was started meanwhile', 'CONTINUED')
+            // What it goes back to when it fails.
+            ->and($run['out'])->not->toContain('.next.panel-previous', 'artisan');
+    });
+
     it('ends a cut-off update after everything else is done, and never fails over it', function () {
         $run = cutOffInstaller('end_cut_off_update', running: 1);
 
