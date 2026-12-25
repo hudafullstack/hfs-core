@@ -463,12 +463,12 @@ describe('running the installer again on a panel', function () {
         };
         $this->installed = fn (string $branch) => ($this->git)("clone -q --depth 1 --branch {$branch} file://{$this->root}/origin {$this->root}/panel");
         $this->again = function (): array {
-            $run = installerBash(installerFunctions('panel_is_ahead', 'fetch_source_body').'
+            $run = installerBash(installerFunctions('panel_is_ahead', 'update_was_cut_off', 'fetch_source_body').'
                 run() { "$@"; }; sudo() { shift 3; "$@"; }; chown() { :; }
                 progress_start() { :; }; progress_stop() { :; }
                 assert_panel_knows_stack() { :; }; fetch_release_tags() { :; }
                 export HOME='.escapeshellarg($this->root).'; DRY_RUN=0; LOG_FILE=/dev/null
-                APP_DIR='.escapeshellarg($this->root.'/panel').'; APP_USER=panel; REPO_BRANCH=stable; REPO_URL=file://'.$this->root.'/origin
+                APP_DIR='.escapeshellarg($this->root.'/panel').'; APP_USER=panel; REPO_BRANCH=stable; REPO_URL=file://'.$this->root.'/origin UPDATE_STATE_DIR=/nowhere
                 fetch_source_body >'.escapeshellarg($this->root.'/run.txt').'; cat '.escapeshellarg($this->root.'/run.txt'));
             expect($run['code'])->toBe(0, $run['out']);
 

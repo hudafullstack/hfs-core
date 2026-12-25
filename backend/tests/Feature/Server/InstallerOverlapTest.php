@@ -209,6 +209,7 @@ describe('the end of the install', function () {
             run() { :; }; sudo() { return 0; }
             progress_start() { :; }; progress_stop() { :; }
             save_install_state() { echo "STATE $1"; }; write_details_file() { :; }; release_needrestart() { :; }
+            end_cut_off_update() { :; }
             ubuntu_updates_running() { '.($updates ? 'return 0' : 'return 1').'; }
             finish', 'finish');
     }

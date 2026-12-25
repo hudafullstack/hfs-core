@@ -105,10 +105,10 @@ describe('install.sh', function () {
     function cutOffInstaller(string $call, int $running): array
     {
         $script = 'set -Eeuo pipefail
-            '.installerFunctions('no_update_running', 'end_cut_off_update').'
+            '.installerFunctions('no_update_running', 'update_was_cut_off', 'end_cut_off_update').'
             systemctl() { echo "systemctl $*"; return '.$running.'; }; sudo() { echo "sudo $*" >&2; return 1; }
             die() { echo "DIE: $*"; exit 1; }; warn() { echo "warn: $*"; }; run() { echo "run $*"; }
-            APP_DIR=/panel APP_USER=panel PANEL_PHP_BIN=php LOG_FILE=/dev/stdout
+            APP_DIR=/panel APP_USER=panel PANEL_PHP_BIN=php LOG_FILE=/dev/stdout UPDATE_STATE_DIR=/nowhere
             '.$call.'
             echo CONTINUED';
         exec('bash -c '.escapeshellarg($script).' 2>&1', $out, $code);
@@ -124,7 +124,75 @@ describe('install.sh', function () {
             ->and($run['out'])->toContain("sudo systemctl stop 'panel-update-*'")
             ->and(cutOffInstaller('no_update_running', running: 3)['out'])->toContain('CONTINUED')
             // Before anything on the server has changed.
-            ->and(installerFn('preflight'))->toContain("\n    no_update_running\n");
+            ->and(installerFn('main'))->toContain("\n    preflight\n    no_update_running\n");
+    });
+
+    /**
+     * A panel whose server went down while an update was writing: the new release's objects and files
+     * empty, half its packages there. Then what $call does about it.
+     */
+    function cutOffCheckout(string $call): array
+    {
+        $dir = sys_get_temp_dir().'/cut-off-checkout-'.bin2hex(random_bytes(4));
+        $script = 'set -Eeuo pipefail; cd "$DIR"
+            export GIT_CONFIG_GLOBAL="$DIR/gitconfig" GIT_AUTHOR_NAME=T GIT_AUTHOR_EMAIL=t@example.test GIT_COMMITTER_NAME=T GIT_COMMITTER_EMAIL=t@example.test
+            '.installerFunctions('update_was_cut_off', 'replace_code', 'end_cut_off_update').'
+            run() { "$@" >>"$DIR/log" 2>&1 || { echo "FAILED: $*"; cat "$DIR/log"; exit 1; }; }; warn() { echo "warn: $*"; }; sudo() { :; }
+            APP_DIR=$DIR/panel APP_USER=panel PANEL_PHP_BIN=php LOG_FILE=$DIR/log UPDATE_STATE_DIR=$DIR/state REPO_BRANCH=stable REPO_URL=none
+            git init -q -b stable official; cd official; mkdir -p backend/{bootstrap/cache,storage/framework/views} frontend
+            for ignored in bootstrap/cache storage/framework/views; do printf "*\\n!.gitignore\\n" >backend/$ignored/.gitignore; done
+            printf "vendor/\\n.env\\n/database/*.sqlite\\n/storage/framework/down\\n" >backend/.gitignore
+            echo one >backend/code.php; echo old >backend/gone.php; git add -A; git commit -qm one
+            cd ..; git clone -q --depth 1 "file://$DIR/official" panel
+            cd official; echo two >backend/code.php; git rm -q backend/gone.php; echo new >backend/new.php; git add -A; git commit -qm two; git tag v2
+            cd ../panel; mkdir -p backend/{vendor/half,database} ../state
+            echo secret >backend/.env; echo data >backend/database/panel.sqlite
+            touch backend/storage/framework/down; echo \'{"step":"composer_install","status":"running","at":"x"}\' >../state/update-3.json
+            git fetch -q --depth 1 origin refs/tags/v2:refs/tags/v2; git checkout -q --force v2
+            chmod -R u+w .git/objects; find .git/objects -type f -newer backend/.env -exec truncate -s 0 {} +; truncate -s 0 backend/code.php backend/vendor/half/autoload.php backend/bootstrap/cache/config.php
+            echo old >backend/gone.php; touch .git/index.lock
+            '.$call;
+        mkdir($dir);
+        exec('DIR='.escapeshellarg($dir).' bash -c '.escapeshellarg($script).' 2>&1', $out, $code);
+        $files = [];
+        foreach (['.env', 'database/panel.sqlite', 'code.php', 'new.php', 'gone.php', 'vendor', 'bootstrap/cache/config.php'] as $file) {
+            $path = $dir.'/panel/backend/'.$file;
+            $files[$file] = is_file($path) ? trim(file_get_contents($path)) : (is_dir($path) ? 'folder' : null);
+        }
+        File::deleteDirectory($dir);
+
+        return ['code' => $code, 'out' => implode("\n", $out), 'files' => $files];
+    }
+
+    it('cannot go on with what such an update left', function () {
+        // What the test below repairs is really broken.
+        $run = cutOffCheckout('rm .git/index.lock; echo READY; git fetch -q --depth 1 origin stable; echo FETCHED');
+
+        expect($run['out'])->toContain('READY', 'is empty')->not->toContain('FETCHED');
+    });
+
+    it('takes the code and its packages from the download alone, and keeps settings and data', function () {
+        $run = cutOffCheckout('update_was_cut_off; replace_code
+            git status --porcelain; git fsck --no-dangling; git log -1 --format="at %s on %D"; ls "$DIR"; end_cut_off_update; cat ../state/update-3.json
+            rm backend/storage/framework/down; ! update_was_cut_off && echo OVER');
+
+        expect($run['code'])->toBe(0, $run['out'])
+            ->and($run['files'])->toBe([
+                '.env' => 'secret', 'database/panel.sqlite' => 'data',
+                'code.php' => 'two', 'new.php' => 'new', 'gone.php' => null,
+                'vendor' => null, 'bootstrap/cache/config.php' => null,
+            ])
+            // No changes of its own, or the next update would be refused.
+            ->and($run['out'])->toStartWith('at two on ')
+            ->and($run['out'])->not->toContain('panel.download')
+            ->and($run['out'])->toContain('"status":"cut_off"', 'OVER');
+    });
+
+    it('goes on as always when no update was cut off', function () {
+        $run = cutOffInstaller('APP_DIR=/nowhere UPDATE_STATE_DIR=/nowhere; ! update_was_cut_off', running: 3);
+
+        expect($run['out'])->toContain('CONTINUED')
+            ->and(installerFn('fetch_source_body'))->toContain('if [[ -d "${APP_DIR}/.git" ]] && update_was_cut_off; then');
     });
 
     it('ends a cut-off update after everything else is done, and never fails over it', function () {

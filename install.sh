@@ -1003,7 +1003,6 @@ preflight() {
     step "Checking this server"
 
     [[ $EUID -eq 0 ]] || die "run this as root:  sudo bash install.sh"
-    no_update_running
 
     [[ -r /etc/os-release ]] || die "cannot read /etc/os-release — is this Linux?"
     # shellcheck disable=SC1091
@@ -3133,6 +3132,32 @@ fetch_source() {
 }
 
 # The step without its header, for early_work_next — see install_node_body.
+# The server went down in the middle of an update of the panel. None is running now (no_update_running),
+# so a panel that is closed for one, or an update that says it is running, was cut off.
+update_was_cut_off() {
+    [[ -f "${APP_DIR}/backend/storage/framework/down" ]] \
+        || grep -qs '"status":"running"' "$UPDATE_STATE_DIR"/update-*.json
+}
+
+# What such an update wrote in its last half minute can be there as empty files: objects git then refuses
+# to work with, packages composer takes for installed, a cached configuration no artisan command starts
+# with. So the code and its packages come from the download alone. The settings, the database and the
+# backups are ignored by git and stay as they are. Everything else in here is from the update: it only
+# starts on a checkout without changes of its own.
+replace_code() {
+    local url fresh="${APP_DIR}.download" backend="${APP_DIR}/backend"
+    url="$(git -C "$APP_DIR" config --get remote.origin.url 2>/dev/null)" || url="$REPO_URL"
+
+    run rm -rf "$fresh"
+    run git clone --depth 1 --no-checkout --branch "$REPO_BRANCH" -- "$url" "$fresh"
+    run mv "${APP_DIR}/.git" "${fresh}/before"
+    run mv "${fresh}/.git" "${APP_DIR}/.git"
+    run git -C "$APP_DIR" reset --hard "origin/${REPO_BRANCH}"
+    run git -C "$APP_DIR" clean -qfd
+    run find "${backend}/bootstrap/cache" "${backend}/storage/framework/views" -name '*.php' -delete
+    run rm -rf "$fresh" "${backend}/vendor"
+}
+
 fetch_source_body() {
     # git >=2.35.2 refuses a repo whose top-level directory belongs to another user ("dubious
     # ownership", CVE-2022-24765). git runs as root here but $APP_DIR is chowned to $APP_USER, so
@@ -3142,7 +3167,12 @@ fetch_source_body() {
         run git config --global --add safe.directory "$APP_DIR"
     fi
 
-    if [[ -d "${APP_DIR}/.git" ]]; then
+    if [[ -d "${APP_DIR}/.git" ]] && update_was_cut_off; then
+        progress_start "downloading the panel"
+        replace_code
+        progress_stop
+        ok "the last update was cut off; the panel's code is the latest ${REPO_BRANCH} again"
+    elif [[ -d "${APP_DIR}/.git" ]]; then
         # As ${APP_USER}: a fetch run as root leaves a root-owned .git/FETCH_HEAD that the
         # panel's own updater could never rewrite.
         # An explicit refspec, not a bare branch name: the --depth 1 clone pins remote.origin.fetch
@@ -6734,11 +6764,14 @@ certificate_hint() {
 
 # An update that was cut off (the server went down in the middle of it) leaves the panel closed for
 # everybody, itself "running" so that no other can start, and the interface it kept. What was missing
-# has been done by now. Nothing to do otherwise.
+# has been done by now (see replace_code). Nothing to do otherwise.
 end_cut_off_update() {
     run rm -rf "${APP_DIR}/frontend/.next.panel-previous"
     sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan panel:end-cut-off-update' -- "${APP_DIR}/backend" "${PANEL_PHP_BIN}" >>"$LOG_FILE" 2>&1 \
         || warn "an earlier update that was cut off could not be ended — see $LOG_FILE"
+    if update_was_cut_off; then
+        run sed -i 's/"status":"running"/"status":"cut_off"/' "$UPDATE_STATE_DIR"/update-*.json
+    fi
 }
 
 finish() {
@@ -6853,6 +6886,7 @@ main() {
 
     phase 1 "Checking the server"
     preflight
+    no_update_running
     resolve_stack
     resolve_hostnames
     check_requirements
