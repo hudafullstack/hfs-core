@@ -178,8 +178,7 @@ already done.
 
 In the panel, open **Admin → Panel Update**. Your websites stay online. The panel first makes a copy of its own
 database. If something goes wrong, it goes back to the old version. If your server goes down in the middle of
-an update, run your install command again, with the same options as the first time. It finishes the job and
-opens the panel.
+an update, run the install command again. It finishes the job and opens the panel.
 
 v8.0.0 is the first public version. If you have one of our earlier test versions, install the panel again on a
 new server, even if its version number is higher. You can't upgrade from ServerAvatar v7 yet.

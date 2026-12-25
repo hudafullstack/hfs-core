@@ -44,6 +44,7 @@ APP_USER="${APP_USER:-${PANEL_SLUG}}"
 # Self-update writes its runner script and progress here. Outside APP_DIR: the checkout it runs
 # would destroy both.
 UPDATE_STATE_DIR="${UPDATE_STATE_DIR:-/var/lib/${PANEL_SLUG}-update}"
+DETAILS_FILE=/root/panel-details.txt
 # What an administrator sees on SSH login: the install keeps its progress here and LOGIN_SCRIPT
 # reads it (see start_login_status). Outside APP_DIR like the update state, and readable by every
 # account because it holds step names and addresses, never a secret.
@@ -864,6 +865,8 @@ Control panel installer
                                terminal to ask on, the default (lemp) is used.
   --domain=panel.example.com   Use your own domain instead of a nip.io name.
                                Point its A record at this server first.
+                               A server that has the panel keeps its stack and
+                               its domain when you run this again without them.
   --email=you@example.com      Contact address for the Let's Encrypt account.
   --branch=stable              Branch to install from: stable is the newest
                                release, main the development version.
@@ -1638,8 +1641,21 @@ fresh_server_check() {
 
 # ─── Stack ───────────────────────────────────────────────────────────────────
 
+# The stack of the panel that is here already, or nothing.
+saved_stack() {
+    [[ -f "${APP_DIR}/backend/.env" ]] || return 0
+    sed -nE 's/^Stack: +([a-z]+)$/\1/p' "$DETAILS_FILE" 2>/dev/null | tail -n1 || true
+}
+
 resolve_stack() {
     step "Choosing the stack"
+
+    # A second run without the option is no wish for another stack: taking lemp put nginx beside
+    # the web server that was there.
+    if [[ -z "$STACK" ]]; then
+        STACK="$(saved_stack)"
+        [[ -z "$STACK" ]] || say "     as on the first run"
+    fi
 
     # Ask on /dev/tty, never stdin: under `curl … | bash` the script itself is on stdin, so a
     # plain `read` would swallow the rest of the script. No terminal means no question.
@@ -1762,8 +1778,18 @@ saved_panel_host() {
     sed -nE 's|^FRONTEND_URL="?https?://([^/":]+).*|\1|p' "$env_file" 2>/dev/null | tail -n1 || true
 }
 
+# The domain of their own an earlier run gave this panel, or nothing. The automatic names are made again
+# from the address the server has now.
+saved_domain() {
+    local host
+    host="$(saved_panel_host)"
+    [[ "$host" =~ ^panel\.[0-9]{1,3}(-[0-9]{1,3}){3}\.(nip|sslip)\.io$ ]] || printf '%s' "$host"
+}
+
 resolve_hostnames() {
     step "Working out the address"
+
+    [[ -n "$DOMAIN" ]] || DOMAIN="$(saved_domain)"
 
     # Saved for the panel too (SERVER_PUBLIC_IP), as its last way to know its own address when
     # the server sees only a private one and no cloud metadata service answers (e.g. behind a
@@ -1877,6 +1903,9 @@ MIN_DISK_MB=5120
 # A Docker server also stores every application's images here: the install writes ~3.8 GB and
 # a large 1-Click Recipe can pull 8 GB or more.
 DOCKER_MIN_DISK_MB=20480
+# A server that has the panel already: as much as an update asks for (panel_update.php,
+# min_free_disk_mb). With the numbers above, a server in use could not be repaired.
+RERUN_MIN_DISK_MB=2048
 
 # Every failed requirement, collected so the refusal names them all at once
 # instead of one per run.
@@ -2003,6 +2032,9 @@ check_requirements() {
 
     need_disk=$MIN_DISK_MB
     [[ "$STACK" == "docker" ]] && need_disk=$DOCKER_MIN_DISK_MB
+    if [[ "${FRESH_CHECK:-}" == "rerun" && -f "${APP_DIR}/backend/.env" ]]; then
+        need_disk=$RERUN_MIN_DISK_MB
+    fi
     free_var=$(req_free_mb /var)
     free_var=${free_var:-0}
     # The swapfile is created on /; on the same disk as /var it uses the same free space.
@@ -6467,7 +6499,7 @@ send_progress() {
 write_details_file() {
     (( DRY_RUN )) && return 0
 
-    local file=/root/panel-details.txt tmp
+    local file="$DETAILS_FILE" tmp
     tmp="$(mktemp /root/.panel-details.XXXXXX 2>/dev/null)" || { warn "could not write ${file}"; return 0; }
 
     if {

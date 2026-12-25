@@ -476,6 +476,32 @@ describe('running the installer again on a panel', function () {
         };
     });
 
+    /*
+     * The README's command has no --stack. On an OpenLiteSpeed server it installed nginx beside it and
+     * stopped there, with nginx waiting for port 80 at the next restart.
+     */
+    it('keeps the stack of the panel unless another one is named', function (string $given, bool $panel, string $expected) {
+        mkdir($this->root.'/app/backend', recursive: true);
+        file_put_contents($this->root.'/details', "ServerAvatar\nStack:          ols\nWeb server:     openlitespeed\n");
+        if ($panel) {
+            touch($this->root.'/app/backend/.env');
+        }
+
+        $run = installerBash(installerFunctions('saved_stack', 'resolve_stack').'
+            step() { :; }; say() { :; }; ok() { :; }
+            derive_php_runtime() { :; }; resolve_node_version() { :; }; PHP_VERSION=8.4; NODE_VERSION=26
+            DIM=""; RESET=""; APP_DIR='.escapeshellarg($this->root.'/app').'; DETAILS_FILE='.escapeshellarg($this->root.'/details').'
+            STACK='.$given.'
+            resolve_stack </dev/null; echo "STACK=$STACK $WEB_SERVER"');
+
+        expect($run['out'])->toContain($expected);
+    })->with([
+        'none named' => ['""', true, 'STACK=ols openlitespeed'],
+        'another one' => ['lamp', true, 'STACK=lamp apache'],
+        // Only the file is left of an earlier one.
+        'no panel' => ['lemp', false, 'STACK=lemp nginx'],
+    ]);
+
     it('keeps newer code instead of going back to the last release', function () {
         ($this->commit)('release', 'stable');
         $newer = ($this->commit)('after-the-release', 'next');
