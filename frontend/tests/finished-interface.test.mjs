@@ -143,6 +143,29 @@ describe("a server with the code of a release", () => {
     assert.equal(new Set(keys).size, 8);
   });
 
+  test("leaves nothing in the repository, and downloads it again when it is asked again", async () => {
+    const commit = publish(official, interfaceFiles());
+    release(commit, "v1.0.0");
+    install();
+    const size = () => fs.readdirSync(path.join(server, ".git/objects"), { recursive: true }).length;
+    const before = size();
+
+    for (let i = 0; i < 3; i += 1) {
+      assert.equal(await there(), true, said.join("\n"));
+      assert.notEqual(git(server, ["cat-file", "-e", commit]).status, 0, "6 MB for every release otherwise");
+    }
+    // The empty folders git made for them are still there.
+    assert.ok(size() - before <= 4, `${size() - before} more`);
+    assert.equal(run(server, "fsck", "--no-dangling"), "");
+  });
+
+  test("whoever made it keeps it", async () => {
+    const commit = publish(official, interfaceFiles());
+    release(commit, "v1.0.0");
+    assert.equal(await installFinished({ repo: official, frontend: fs.mkdtempSync(path.join(base, "own-")), repository: "none" }), true, said.join("\n"));
+    assert.equal(git(official, ["cat-file", "-e", `${commit}:${ARCHIVE}`]).status, 0);
+  });
+
   test("replaces the interface it has, and leaves nothing beside it", async () => {
     release(publish(official, interfaceFiles()), "v1.0.0");
     install();
@@ -378,7 +401,7 @@ describe("npm run build", () => {
     for (const name of ["build.mjs", "finished-interface.mjs"]) write(official, { [`frontend/scripts/${name}`]: fs.readFileSync(`scripts/${name}`, "utf8") });
     release(publish(official, interfaceFiles()), "v1.0.0");
     install();
-    write(server, { "backend/.env": ownNode });
+    write(server, { "backend/.env": ownNode, "frontend/node_modules/next/package.json": "{}" });
     const npm = path.join(base, "no-npm");
     write(npm, { npm: "#!/bin/sh\necho called; exit 9\n" });
     fs.chmodSync(path.join(npm, "npm"), 0o755);
@@ -387,6 +410,8 @@ describe("npm run build", () => {
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.match(result.stdout, /the finished one is installed/);
     assert.equal(served(), "the finished one");
+    // Their `npm ci` has just brought 750 MB that nobody needs now.
+    assert.equal(exists("node_modules"), false);
   });
 });
 

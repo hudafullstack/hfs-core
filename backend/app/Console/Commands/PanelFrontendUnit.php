@@ -3,9 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Services\Panel\FrontendUnit;
-use App\Services\Panel\InstalledPanelInfo;
 use Illuminate\Console\Command;
-use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
 
 /**
@@ -23,10 +21,6 @@ use Illuminate\Support\Facades\Process;
  * root:{panel} 0640 env file once, keeps an existing secret, and adds the
  * `EnvironmentFile=` line. The interface reads it at that same restart.
  *
- * And it removes the packages the interface used to be built with, once the finished one of the
- * release is in place: the updaters up to v8.0.3 install them before every build, and this command
- * is the first of the new code they run afterwards.
- *
  * Runs as root (the unit is root's). Idempotent.
  */
 class PanelFrontendUnit extends Command
@@ -36,17 +30,7 @@ class PanelFrontendUnit extends Command
 
     protected $description = "Make the panel's web interface listen on 127.0.0.1 only, without sudo";
 
-    public function handle(FrontendUnit $frontend, InstalledPanelInfo $installed): int
-    {
-        $result = $this->reconcile($frontend);
-
-        // Last, so nothing here can keep the unit from its missing lines.
-        $this->removeBuildPackages($installed->repositoryPath().'/frontend');
-
-        return $result;
-    }
-
-    private function reconcile(FrontendUnit $frontend): int
+    public function handle(FrontendUnit $frontend): int
     {
         $path = $frontend->unitPath();
 
@@ -92,34 +76,6 @@ class PanelFrontendUnit extends Command
         $this->info("{$path} is updated: loopback only, no new privileges, branding secret file (applies at the next restart of the interface).");
 
         return self::SUCCESS;
-    }
-
-    /**
-     * frontend/node_modules (750 MB), which only a build needs. `finished.json` comes with a finished
-     * interface (frontend/scripts/finished-interface.mjs); one that was built here has none, and may
-     * be built here again.
-     */
-    private function removeBuildPackages(string $frontend): void
-    {
-        $packages = $frontend.'/node_modules';
-
-        if (! is_file($frontend.'/.next/finished.json') || ! is_dir($packages)) {
-            return;
-        }
-
-        if ($this->option('dry-run')) {
-            $this->line("{$packages} would be removed; the finished interface does not need it.");
-
-            return;
-        }
-
-        try {
-            $removed = Process::timeout(120)->run(['rm', '-rf', '--', $packages])->successful();
-        } catch (ProcessTimedOutException) {
-            $removed = false;
-        }
-
-        $this->line($removed ? "{$packages} is removed; the finished interface does not need it." : "{$packages} could not be removed completely; the finished interface does not need it.");
     }
 
     /**

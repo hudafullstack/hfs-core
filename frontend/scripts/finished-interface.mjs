@@ -136,8 +136,11 @@ export async function download({ repo, commit, repository = REPOSITORY, minutes 
 const ended = (child, name) =>
   new Promise((resolve, reject) => {
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`${name} ended with exit code ${code}`))));
+    child.on("close", (code) => (code === 0 ? resolve() : reject(Object.assign(new Error(`${name} ended with exit code ${code}`), { code }))));
   });
+
+/** git's exit code when it has not got what it was asked for. */
+const NOT_THERE = 128;
 
 async function unpack({ repo, commit, to }) {
   fs.mkdirSync(to);
@@ -147,7 +150,13 @@ async function unpack({ repo, commit, to }) {
   const file = path.join(to, "interface.tar");
   const args = ["-c", `safe.directory=${repo}`, "-C", repo, "cat-file", "blob", `${commit}:${ARCHIVE}`];
   const read = spawn("git", args, { stdio: ["ignore", "pipe", "inherit"] });
-  await Promise.all([ended(read, "git"), pipeline(read.stdout, createBrotliDecompress(), fs.createWriteStream(file))]);
+  const [unpacked, asked] = await Promise.allSettled([
+    pipeline(read.stdout, createBrotliDecompress(), fs.createWriteStream(file)),
+    ended(read, "git"),
+  ]);
+  // Nothing from git is an unexpected end for the pipe too, and git's word is the one that helps.
+  if (asked.reason?.code === NOT_THERE) throw asked.reason;
+  if (unpacked.reason ?? asked.reason) throw unpacked.reason ?? asked.reason;
 
   // -m: the files are as new as this installation. The doctor compares them with the code's.
   await ended(spawn("tar", ["-x", "-m", "--no-same-owner", "-f", file, "-C", to], { stdio: ["ignore", "inherit", "inherit"] }), "tar");
@@ -164,6 +173,15 @@ function giveOwnSecrets(dir) {
     for (const [name, value] of values) text = text.replaceAll(name, value);
     if (/@panel-[a-z-]+@/.test(text)) throw new Error(`${file} has a placeholder without a value`);
     fs.writeFileSync(target, text);
+  }
+}
+
+/** Clean up. It worked or it didn't; a file that can't be removed doesn't change that. */
+export function tidy(remove) {
+  try {
+    remove();
+  } catch (error) {
+    console.log(`interface: could not clean up (${error.message})`);
   }
 }
 
@@ -219,15 +237,27 @@ export async function place({ repo, commit, frontend }) {
       if (!fs.existsSync(path.join(made, needed))) throw new Error(`${needed} is missing in it`);
     }
 
+    // On the disk before it takes the old one's place. A server that is cut off within the next half
+    // minute otherwise comes back with empty files.
+    spawnSync("sync", ["-f", made]);
     swap(made, path.join(frontend, ".next"), work);
   } finally {
-    // It worked or it didn't; what can't be cleaned up now is a leftover for the next run.
-    try {
-      fs.rmSync(work, { recursive: true, force: true });
-    } catch (error) {
-      console.log(`interface: ${work} could not be removed (${error.message})`);
-    }
+    // What can't be cleaned up now is a leftover for the next run.
+    tidy(() => fs.rmSync(work, { recursive: true, force: true }));
   }
+}
+
+/**
+ * Take the downloaded commit out of the repository again. Nothing refers to it, but git only clears such
+ * things away after thousands of them, and that would be 6 MB for every release until then.
+ */
+function forget(repo, commit) {
+  // Whoever made it keeps it (pack-interface.mjs).
+  if (git(repo, ["show-ref", "--verify", "--quiet", refOf(commit)]).status === 0) return;
+
+  const objects = path.resolve(repo, git(repo, ["rev-parse", "--git-path", "objects"]).stdout.trim());
+  const ids = git(repo, ["rev-list", "--objects", "--no-object-names", commit]).stdout.trim().split("\n");
+  for (const id of ids) fs.rmSync(path.join(objects, id.slice(0, 2), id.slice(2)), { force: true });
 }
 
 /** True when the finished interface is in .next. False, with the reason printed, when it has to be built. */
@@ -239,17 +269,28 @@ export async function installFinished({ repo = path.dirname(FRONTEND), rev = "HE
       return false;
     }
 
-    if (!(await download({ repo, commit, ...limits }))) {
-      console.log("interface: the finished one could not be downloaded");
-      return false;
-    }
-    if (only === "fetch") {
-      console.log("interface: the finished one is downloaded");
-      return true;
+    for (let attempt = 1; ; attempt += 1) {
+      if (!(await download({ repo, commit, ...limits }))) {
+        console.log("interface: the finished one could not be downloaded");
+        return false;
+      }
+      if (only === "fetch") {
+        console.log("interface: the finished one is downloaded");
+        return true;
+      }
+
+      try {
+        await place({ repo, commit, frontend });
+        break;
+      } catch (error) {
+        // Another run was done with it and has just taken it out of the repository. Every run does that
+        // once, so this ends by itself; the limit is for a repository that can't be read.
+        if (error.code !== NOT_THERE || attempt === 10) throw error;
+      }
     }
 
-    await place({ repo, commit, frontend });
     console.log(`interface: the finished one is installed (${commit.slice(0, 12)})`);
+    tidy(() => forget(repo, commit));
     return true;
   } catch (error) {
     console.log(`interface: the finished one could not be installed (${error.message})`);

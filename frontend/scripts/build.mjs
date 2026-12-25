@@ -9,7 +9,9 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { FRONTEND, installFinished } from "./finished-interface.mjs";
+import { FRONTEND, installFinished, tidy } from "./finished-interface.mjs";
+
+const PACKAGES = path.join(FRONTEND, "node_modules");
 
 function npm(...args) {
   const { signal, status } = spawnSync("npm", args, { cwd: FRONTEND, stdio: "inherit" });
@@ -30,8 +32,10 @@ function onServer() {
   }
 }
 
-if (!onServer() || !(await installFinished())) {
-  // A finished interface needs none of these, so a server doesn't keep them.
-  if (!fs.existsSync(path.join(FRONTEND, "node_modules/next"))) npm("ci", "--no-audit", "--no-fund");
+if (onServer() && (await installFinished())) {
+  // 750 MB that only a build needs. The updaters and the installer up to v8.0.3 have just put them here.
+  tidy(() => fs.rmSync(PACKAGES, { recursive: true, force: true }));
+} else {
+  if (!fs.existsSync(path.join(PACKAGES, "next"))) npm("ci", "--no-audit", "--no-fund");
   npm("run", "build:source");
 }
