@@ -988,12 +988,22 @@ validate_inputs() {
         || input_refused "APP_DIR must be an absolute path at least two levels deep, like /var/www/panel, with no spaces or '..'. Got: ${APP_DIR}"
 }
 
+# The panel's own update changes the same files. It ends by itself, also when it fails; one that hangs is
+# stopped by hand, and end_cut_off_update puts right what it left.
+no_update_running() {
+    systemctl is-active --quiet 'panel-update-*.service' 2>/dev/null || return 0
+    die "the panel is being updated at this moment. Wait until that is done, then run this again.
+     If it has been stuck for half an hour, stop it first:  sudo systemctl stop 'panel-update-*'
+     Nothing has been changed on this server."
+}
+
 preflight() {
     validate_inputs
     validate_central_inputs
     step "Checking this server"
 
     [[ $EUID -eq 0 ]] || die "run this as root:  sudo bash install.sh"
+    no_update_running
 
     [[ -r /etc/os-release ]] || die "cannot read /etc/os-release — is this Linux?"
     # shellcheck disable=SC1091
@@ -6722,6 +6732,15 @@ certificate_hint() {
     esac
 }
 
+# An update that was cut off (the server went down in the middle of it) leaves the panel closed for
+# everybody, itself "running" so that no other can start, and the interface it kept. What was missing
+# has been done by now. Nothing to do otherwise.
+end_cut_off_update() {
+    run rm -rf "${APP_DIR}/frontend/.next.panel-previous"
+    sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan panel:end-cut-off-update' -- "${APP_DIR}/backend" "${PANEL_PHP_BIN}" >>"$LOG_FILE" 2>&1 \
+        || warn "an earlier update that was cut off could not be ended — see $LOG_FILE"
+}
+
 finish() {
     step "Finishing up"
 
@@ -6732,6 +6751,7 @@ finish() {
     run sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan config:cache' -- "$backend" "${PANEL_PHP_BIN}"
     run sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan route:cache' -- "$backend" "${PANEL_PHP_BIN}"
     ok "configuration cached"
+    end_cut_off_update
 
     # Close the checkout to every local account but the web server's: it is 755 all the way down,
     # and config:cache has just written the APP_KEY and the Redis password into a 644 file inside
