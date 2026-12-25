@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useTranslations } from "next-intl";
 import { Loader2, RotateCcw, Unplug } from "lucide-react";
+import { apiUrl } from "@/lib/api/address";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -111,7 +112,7 @@ export function ServerRestartProvider({ children }) {
 
     const timer = setTimeout(async () => {
       const [apiUp, panelUp] = await Promise.all([
-        probeOnce(`${process.env.NEXT_PUBLIC_API_URL}/api/health`),
+        probeOnce(`${apiUrl()}/api/health`),
         probeOnce(`${window.location.origin}/api/ping`),
       ]);
 

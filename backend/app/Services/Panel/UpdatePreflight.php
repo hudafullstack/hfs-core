@@ -151,11 +151,10 @@ class UpdatePreflight
     }
 
     /**
-     * `npm run build` is the step that OOMs on small VPSes. Available memory (not "free") is the
-     * number that matters: page cache is reclaimable.
+     * Available memory (not "free") is the number that matters: page cache is reclaimable.
      *
-     * Swap counts: it is why a 1 GB box can build the panel at all (install.sh adds a swapfile for
-     * this step), so judging on MemAvailable alone would refuse the servers the installer prepared.
+     * Swap counts: install.sh gives every server some, so judging on MemAvailable alone would refuse
+     * the small servers the installer prepared.
      *
      * Advisory, never blocking: unlike the other checks it samples a number that moves by itself
      * (a backup or a burst of php-fpm children), so gating on it could darken the update button for
@@ -210,7 +209,7 @@ class UpdatePreflight
     /**
      * Free swap, or null when /proc/meminfo has no SwapFree line at all — a
      * kernel built without swap support. Treated as zero by the caller, since
-     * "no swap" and "no swap left" constrain the build identically.
+     * "no swap" and "no swap left" constrain the update identically.
      */
     private function freeSwapMb(): ?int
     {

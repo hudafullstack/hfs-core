@@ -2,11 +2,13 @@
 
 use App\Models\PanelUpdate;
 use App\Services\Panel\FrontendUnit;
+use App\Services\Panel\InstalledPanelInfo;
 use App\Services\Panel\PanelLayout;
 use App\Services\Panel\PanelPhpBinary;
 use App\Services\Panel\PanelReleases;
 use App\Services\Panel\ReleaseUpdateScript;
 use App\Services\Panel\UpdateScript;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 
 /*
@@ -47,6 +49,29 @@ describe('panel:frontend-unit', function () {
         array_map('unlink', glob("{$dir}/*"));
         rmdir($dir);
     });
+
+    it('removes the packages of a build once the finished interface is in place', function (bool $finished, bool $dryRun) {
+        // The updaters up to v8.0.3 run `npm ci` (750 MB) whatever comes next, and this command after it.
+        $repo = sys_get_temp_dir().'/fu-repo-'.uniqid();
+        File::ensureDirectoryExists($repo.'/frontend/node_modules/next');
+        File::ensureDirectoryExists($repo.'/frontend/.next');
+        if ($finished) {
+            file_put_contents($repo.'/frontend/.next/finished.json', '{}');
+        }
+        $this->partialMock(InstalledPanelInfo::class)->shouldReceive('repositoryPath')->andReturn($repo);
+        // No unit: the clean-up does not depend on one.
+        config(['server.applications.systemd_dir' => $repo.'/none']);
+
+        $this->artisan('panel:frontend-unit', $dryRun ? ['--dry-run' => true] : [])->assertSuccessful();
+
+        expect(is_dir($repo.'/frontend/node_modules'))->toBe(! $finished || $dryRun)
+            ->and(is_dir($repo.'/frontend/.next'))->toBeTrue();
+        File::deleteDirectory($repo);
+    })->with([
+        'finished' => [true, false],
+        'built here: it may be built here again' => [false, false],
+        'finished, dry run' => [true, true],
+    ]);
 
     it('does nothing where there is no unit', function () {
         config(['server.applications.systemd_dir' => sys_get_temp_dir().'/fu-absent-'.uniqid()]);

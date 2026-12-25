@@ -31,7 +31,7 @@ describe('the build beside Ubuntu\'s updates', function () {
     /**
      * build_frontend() with a fake sudo (drops `-u panel -H`) and a fake npm
      * that records the oom_score_adj it runs with. $npm is its exit code per
-     * build, in order.
+     * build, in order. There is no finished interface, so it builds.
      */
     function buildBeside(int $ram, bool $busy, array $npm = [0]): array
     {
@@ -43,7 +43,7 @@ describe('the build beside Ubuntu\'s updates', function () {
         file_put_contents($dir.'/bin/sudo', "#!/bin/sh\nshift 3\nexec \"\$@\"\n");
         file_put_contents($dir.'/node/node', "#!/bin/sh\n");
         file_put_contents($dir.'/node/npm', '#!/bin/bash
-[[ " $* " == *" run build "* ]] || exit 0
+[[ " $* " == *" run build"* ]] || exit 0
 echo "build adj=$(cat /proc/self/oom_score_adj)" >>'.escapeshellarg($dir.'/record').'
 code=$(head -1 '.escapeshellarg($dir.'/codes').'); sed -i 1d '.escapeshellarg($dir.'/codes').'
 exit "${code:-0}"
@@ -60,6 +60,7 @@ exit "${code:-0}"
             RECOMMENDED_RAM_MB=4096; RAM_TOLERANCE_MB=256; BUILD_MEMORY_MB=4608
             chown() { :; }
             frontend_deps() { :; }
+            finished_interface() { return 1; }
             progress_start() { :; }; progress_stop() { :; }
             req_ram_mb() { echo '.$ram.'; }
             req_oom_kills() { echo 0; }

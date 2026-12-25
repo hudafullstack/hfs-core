@@ -33,7 +33,7 @@ return [
         'resync_site_configs' => 'Site-Konfigurationen werden aktualisiert',
         'configure_services' => 'Dienste werden abgestimmt',
         'optimize' => 'Caches werden neu aufgebaut',
-        'frontend_build' => 'Oberfläche wird gebaut (das ist der langsame Teil)',
+        'frontend_build' => 'Oberfläche wird eingerichtet',
         'sync_privileges' => 'Berechtigungen des Panels werden aktualisiert',
         'configure_app_shell' => 'Container-Anmeldung für Docker-Apps wird eingerichtet',
         'configure_queue_worker' => 'Queue-Worker wird konfiguriert',

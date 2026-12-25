@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { apiUrl } from "@/lib/api/address";
 import { DEFAULT_PASSWORD_POLICY } from "@/lib/auth/password-rules";
 
 const DEFAULT_BASIC_INFO = {
@@ -11,7 +12,7 @@ const DEFAULT_BASIC_INFO = {
 
 export const getBasicInfo = cache(async () => {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/basic-info`, {
+    const res = await fetch(`${apiUrl()}/api/basic-info`, {
       cache: "no-store",
     });
 

@@ -39,11 +39,11 @@ function runBuildFragment(string $script, string $build): string
 {
     $start = strpos($script, 'BUILD_CGROUP=');
     expect($start)->not->toBeFalse();
-    $end = strpos($script, "\n}\n", $start);
+    $end = strpos($script, "\n    }\n", $start);
     expect($end)->not->toBeFalse();
-    $fragment = substr($script, $start, $end - $start + 3);
+    $fragment = substr($script, $start, $end - $start + 7);
 
-    $fragment = preg_replace('/^.*run build \|\| \{$/m', 'fake_build || {', $fragment, 1, $count);
+    $fragment = preg_replace('/^.*run build:source \|\| \{$/m', 'fake_build || {', $fragment, 1, $count);
     expect($count)->toBe(1);
 
     // This process's cgroup, under a fake /sys/fs/cgroup the test controls.

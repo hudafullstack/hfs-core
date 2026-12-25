@@ -1101,14 +1101,14 @@ dry_run_plan() {
         step "Dry run — the checks passed; nothing was changed"
         printf '     A real run would, in order:\n'
     fi
-    printf '       - make sure there is swap for the build\n'
+    printf '       - make sure there is enough swap\n'
     printf '       - create the %s account\n' "$APP_USER"
     printf '       - install every package for the %s stack (%s) in one go\n' "$STACK" "$WEB_SERVER"
     printf '       - install Node\n'
     printf '       - fetch the panel into %s\n' "$APP_DIR"
     printf '       - configure Redis, mail, PHP and %s\n' "$WEB_SERVER"
     printf '       - get a certificate for %s\n' "$PANEL_HOST"
-    printf '       - set up the backend, build the frontend, start the services\n'
+    printf '       - set up the backend and the interface, start the services\n'
     printf '       - write the sudo grant and open ports 22, 80 and 443\n\n'
     printf '     Run again without --dry-run to install.\n\n'
 }
@@ -1797,11 +1797,11 @@ resolve_hostnames() {
 
 # ─── Swap ────────────────────────────────────────────────────────────────────
 
-# RAM + swap the install needs while the frontend build runs, measured rather than assumed:
-# a clean `next build` peaks at ~3.3 GB and the panel's services already use ~0.6 GB.
-# With less (2 GB RAM + 1.1 GB swap) the kernel OOM-kills the build; with 1 GB RAM the box
-# thrashes until SSH stops answering. Keep in step with panel_update.preflight.min_free_memory_mb
-# (that check sees the running services, so it asks for the build alone: 3584).
+# RAM + swap a server needs to build the interface itself, measured rather than assumed: a clean
+# `next build` peaks at ~3.3 GB and the panel's services already use ~0.6 GB. With less (2 GB RAM +
+# 1.1 GB swap) the kernel OOM-kills the build; with 1 GB RAM the box thrashes until SSH stops
+# answering. A release brings its interface ready-made, so this is for the exceptions: changed code
+# in frontend/, or a download that fails (see build_frontend).
 BUILD_MEMORY_MB=4608
 
 # Every box gets swap, even with RAM to spare: with none, the first spike (backup, restore,
@@ -2481,7 +2481,7 @@ early_work_next() {
     elif [[ "$EARLY_TRIED" != *"|fetch|"* ]] && command -v git >/dev/null 2>&1; then
         early_item fetch "fetching the panel" fetch_source_body
     elif [[ "$EARLY_TRIED" != *"|deps|"* && "$EARLY_DONE" == *"|node|"* && "$EARLY_DONE" == *"|fetch|"* ]]; then
-        early_item deps "downloading the interface's packages" frontend_deps
+        early_item deps "downloading the interface" frontend_download
     fi
     return 0
 }
@@ -3611,11 +3611,31 @@ prime_runtime_catalogues() {
 
 # ─── Frontend ────────────────────────────────────────────────────────────────
 
+# frontend/scripts/finished-interface.mjs, as the panel's account: `install` puts the interface that
+# comes with this code into frontend/.next, `fetch` only downloads it. Fails when there is none; the
+# caller builds then. Not through run(): a failure is an answer here.
+finished_interface() {
+    local dir="${APP_DIR}/frontend" node_dir
+
+    [[ -f "${dir}/scripts/finished-interface.mjs" ]] || return 1
+    [[ -x "${NODE_BIN:-}" ]] || NODE_BIN=$(find_node_bin)
+    [[ -x "${NODE_BIN:-}" ]] || return 1
+    node_dir=$(dirname "$NODE_BIN")
+
+    sudo -u "$APP_USER" -H env "PATH=${node_dir}:/usr/local/bin:/usr/bin:/bin" \
+        node "${dir}/scripts/finished-interface.mjs" "$1" >>"$LOG_FILE" 2>&1
+}
+
+# While the package lock is held: the finished interface, or the packages to build one.
+frontend_download() {
+    finished_interface fetch || frontend_deps
+}
+
 build_frontend() {
-    step "Building the panel"
+    step "Setting up the interface"
 
     local dir="${APP_DIR}/frontend"
-    # Next inlines NEXT_PUBLIC_* at build time, so this must be the final scheme (TLS is settled
+    # The interface reads both when it starts, so this must be the final scheme (TLS is settled
     # before this runs).
     local scheme="$SCHEME"
     local api_base="${scheme}://${API_HOST}"
@@ -3625,6 +3645,21 @@ build_frontend() {
     chown "${APP_USER}:${APP_USER}" "${dir}/.env.production"
 
     chown -R "${APP_USER}:${APP_USER}" "$dir"
+
+    local finished=1
+    progress_start "downloading the interface"
+    finished_interface install || finished=0
+    progress_stop
+    if (( finished )); then
+        # Up to v8.0.3 it was built here; what that needed (750 MB) is of no use any more.
+        run rm -rf "${dir}/node_modules"
+        ok "the interface of this release"
+        return 0
+    fi
+    say "     This code has no ready-made interface, or it could not be downloaded, so this server builds it"
+    # Not `build`, which would look for a finished one again. Releases up to v8.0.3 only have that one.
+    local target="build"
+    grep -qF '"build:source":' "${dir}/package.json" 2>/dev/null && target="build:source"
 
     # npm has a `#!/usr/bin/env node` shebang, so it runs under the first node on PATH; pinning
     # PATH makes the build use the version we installed.
@@ -3695,7 +3730,7 @@ build_frontend() {
             fi
             exec sudo -u "$APP_USER" -H env "PATH=${node_dir}:/usr/local/bin:/usr/bin:/bin" \
                 "NODE_OPTIONS=--max-old-space-size=${heap_mb}" \
-                npm --prefix "$dir" run build
+                npm --prefix "$dir" run "$target"
         ) >>"$LOG_FILE" 2>&1 || rc=$?
         progress_stop
         echo "$adj" >"/proc/$BASHPID/oom_score_adj" 2>/dev/null || true
@@ -3707,7 +3742,7 @@ build_frontend() {
                 continue
             fi
             build_was_killed "$rc" "$since" "$oom_before" && die "$(build_kill_message)"
-            report_failure "This command failed. Its output is in the log." "\$ npm --prefix ${dir} run build"
+            report_failure "This command failed. Its output is in the log." "\$ npm --prefix ${dir} run ${target}"
             exit 1
         fi
         break
@@ -4082,8 +4117,8 @@ test_ols_config() {
 #
 # OpenLiteSpeed resolves a context's `location` at config-load time and fails with
 # `path is not accessible` if it is missing (nginx/Apache resolve per request).
-# configure_web_server() runs before build_frontend() on purpose (Next inlines NEXT_PUBLIC_* at
-# build time), so frontend/.next and the acme-challenge directory do not exist yet.
+# configure_web_server() runs before build_frontend() on purpose (the interface starts with the final
+# addresses), so frontend/.next and the acme-challenge directory do not exist yet.
 # Dropping the acme-challenge context breaks `certbot --webroot`: issuance gets Laravel's 404.
 # Owned by the panel account because build_frontend() writes into .next as that user.
 ensure_ols_context_paths() {
@@ -6833,9 +6868,8 @@ main() {
     configure_redis
     configure_mail
     configure_fpm
-    # nginx and TLS come before the two things that bake URLs in, the backend's .env and the
-    # frontend's build: Next inlines NEXT_PUBLIC_* at build time, so building first ships a panel
-    # calling https on a server answering http.
+    # nginx and TLS come before the two files that hold the panel's addresses, the backend's .env and
+    # the interface's .env.production: written first, they would say https on a server answering http.
     configure_web_server
     phase 6 "Setting up HTTPS"
     # Ports first: the certificate request needs port 80 reachable through an active ufw.

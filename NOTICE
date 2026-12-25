@@ -27,3 +27,6 @@ Product names and logos of other projects belong to their owners and are used on
 
 Packages installed by Composer and npm keep their own licences. Their names and versions are in
 backend/composer.lock and frontend/package-lock.json.
+
+The finished interface of a release contains some of these packages and the Geist fonts. Their licences are in
+it, in THIRD-PARTY-LICENSES.txt.

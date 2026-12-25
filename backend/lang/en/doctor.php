@@ -62,7 +62,7 @@ return [
         'queue_failed_jobs' => 'Some background jobs failed. Check the failed_jobs table — work that was silently discarded is often why a feature appeared to do nothing.',
         'queue_unreadable' => 'The queue tables could not be read. Run php artisan migrate --force.',
         'account_locks' => 'A stale lock file is blocking every user operation. Confirm nothing holds it (`sudo fuser /etc/passwd.lock`), then remove the files listed above. They are left behind by an interrupted useradd and nothing cleans them up.',
-        'frontend_build_missing' => 'The interface has never been built, so the panel cannot serve it. Run `npm ci && npm run build` in the frontend directory.',
+        'frontend_build_missing' => 'The interface has never been built, so the panel cannot serve it. Run `npm run build` in the frontend directory.',
         'frontend_build_stale' => 'The interface is serving code older than what is on disk — the last build probably failed. Rebuild with `npm run build` in the frontend directory and read the output; a failed build leaves the old one in place and says nothing.',
     ],
     // What each check found, in the viewer's language. Values

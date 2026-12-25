@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Download, Loader2 } from "lucide-react";
 import { formatBytes } from "@/lib/format/bytes";
 import { BACKUP_IN_FLIGHT, backupHasArchive } from "@/lib/schemas/backup";
+import { apiUrl } from "@/lib/api/address";
 import { fetchBackupDownload, prepareBackupDownload } from "@/lib/api/backups";
 import { apiMessage } from "@/lib/api/error-message";
 import { Button } from "@/components/ui/button";
@@ -35,7 +36,7 @@ export function DownloadBackupButton({ backup, canDownload, label = false }) {
       if (!url) throw new Error("missing");
       toast.success(t("started"));
       const link = document.createElement("a");
-      link.href = new URL(url, process.env.NEXT_PUBLIC_API_URL).href;
+      link.href = new URL(url, apiUrl()).href;
       link.rel = "noopener";
       link.target = "_blank";
       link.download = "";

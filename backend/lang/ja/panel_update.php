@@ -33,7 +33,7 @@ return [
         'resync_site_configs' => 'アプリケーション設定を更新中',
         'configure_services' => 'サービスを調整中',
         'optimize' => 'キャッシュを再構築しています',
-        'frontend_build' => 'インターフェースをビルドしています (時間のかかる処理です)',
+        'frontend_build' => 'インターフェースをセットアップしています',
         'sync_privileges' => 'パネルの権限を更新しています',
         'configure_app_shell' => 'Docker アプリのコンテナーログインを設定しています',
         'configure_queue_worker' => 'キューワーカーを設定しています',

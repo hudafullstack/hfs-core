@@ -344,7 +344,7 @@ describe('a build the kernel killed', function () {
     it('takes the OOM count before the build and hands it to the check', function () {
         $build = installerFn('build_frontend');
 
-        expect(strpos($build, 'oom_before=$(req_oom_kills)'))->toBeLessThan(strpos($build, 'npm --prefix "$dir" run build'))
+        expect(strpos($build, 'oom_before=$(req_oom_kills)'))->toBeLessThan(strpos($build, 'npm --prefix "$dir" run "$target"'))
             ->and($build)->toContain('build_was_killed "$rc" "$since" "$oom_before"');
     });
 
@@ -353,7 +353,7 @@ describe('a build the kernel killed', function () {
         $build = installerFn('build_frontend');
         $lower = strpos($build, 'echo -900 >"/proc/$BASHPID/oom_score_adj"');
         $reset = strpos($build, 'echo "$adj" >"/proc/$BASHPID/oom_score_adj"');
-        $npm = strpos($build, 'npm --prefix "$dir" run build');
+        $npm = strpos($build, 'npm --prefix "$dir" run "$target"');
         $restore = strrpos($build, 'echo "$adj" >"/proc/$BASHPID/oom_score_adj"');
 
         expect($lower)->not->toBeFalse()
@@ -392,7 +392,7 @@ describe('a build the kernel killed', function () {
         $build = installerFn('build_frontend');
 
         expect($build)->toContain('build_was_killed "$rc" "$since" "$oom_before" && die "$(build_kill_message)"')
-            ->and($build)->not->toMatch('/run sudo [^\n]*\\\\\n[^\n]*NODE_OPTIONS[^\n]*\\\\\n[^\n]*run build/');
+            ->and($build)->not->toMatch('/run sudo [^\n]*\\\\\n[^\n]*NODE_OPTIONS[^\n]*\\\\\n[^\n]*run "\$target"/');
     });
 });
 

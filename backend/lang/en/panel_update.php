@@ -40,7 +40,7 @@ return [
         'resync_site_configs' => 'Refreshing application configs',
         'configure_services' => 'Tuning services',
         'optimize' => 'Rebuilding caches',
-        'frontend_build' => 'Building the interface (this is the slow part)',
+        'frontend_build' => 'Setting up the interface',
         'sync_privileges' => 'Updating the panel’s privileges',
         'configure_app_shell' => 'Setting up container login for Docker apps',
         'configure_queue_worker' => 'Configuring the queue worker',

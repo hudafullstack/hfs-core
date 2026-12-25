@@ -33,7 +33,7 @@ return [
         'resync_site_configs' => 'एप्लिकेशन कॉन्फ़िगरेशन ताज़ा किए जा रहे हैं',
         'configure_services' => 'सेवाएँ ट्यून की जा रही हैं',
         'optimize' => 'कैश पुनर्निर्मित हो रहे हैं',
-        'frontend_build' => 'इंटरफ़ेस बन रहा है (यह धीमा हिस्सा है)',
+        'frontend_build' => 'इंटरफ़ेस सेट किया जा रहा है',
         'sync_privileges' => 'पैनल की अनुमतियाँ अपडेट हो रही हैं',
         'configure_app_shell' => 'Docker ऐप्स के लिए कंटेनर लॉगिन सेट किया जा रहा है',
         'configure_queue_worker' => 'क्यू वर्कर कॉन्फ़िगर हो रहा है',

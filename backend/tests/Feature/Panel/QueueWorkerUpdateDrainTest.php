@@ -21,7 +21,7 @@ function drainUpdateFlow(string $shape, string $failure = ''): array
     file_put_contents($root.'/backend/.env', '');
     symlink($root.'/releases/previous', $root.'/current');
     $stub = (string) file_get_contents(base_path('tests/Fixtures/queue-drain/update-command.sh'));
-    foreach (['sudo', 'git', 'systemctl', 'php', 'composer', 'npm', 'curl', 'chown', 'rm', 'ln', 'mv', 'tar', 'sleep'] as $name) {
+    foreach (['sudo', 'git', 'systemctl', 'php', 'composer', 'node', 'npm', 'curl', 'ss', 'chown', 'rm', 'ln', 'mv', 'tar', 'sleep'] as $name) {
         file_put_contents($root.'/bin/'.$name, $stub);
         chmod($root.'/bin/'.$name, 0700);
     }

@@ -6,6 +6,7 @@ import { useRefresh } from "@/hooks/use-refresh";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Check, Loader2, Link2Off, PlugZap, RefreshCw, ShieldAlert } from "lucide-react";
+import { apiUrl } from "@/lib/api/address";
 import { disableCentral, enableCentral } from "@/lib/api/central";
 import { centralEnableResponseSchema } from "@/lib/schemas/central";
 import { apiMessage } from "@/lib/api/error-message";
@@ -23,7 +24,7 @@ import { AutoRefresh } from "@/components/ui/auto-refresh";
 
 function panelApiAddress() {
   try {
-    return new URL(process.env.NEXT_PUBLIC_API_URL).origin;
+    return new URL(apiUrl()).origin;
   } catch {
     return null;
   }

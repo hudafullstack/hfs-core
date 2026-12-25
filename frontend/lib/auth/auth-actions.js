@@ -1,9 +1,10 @@
 import axios from "axios";
+import { apiUrl } from "@/lib/api/address";
 import { api } from "@/lib/api/client";
 
 // The CSRF cookie endpoint is not under /api.
 async function ensureCsrfCookie() {
-  await axios.get(`${process.env.NEXT_PUBLIC_API_URL}/sanctum/csrf-cookie`, {
+  await axios.get(`${apiUrl()}/sanctum/csrf-cookie`, {
     withCredentials: true,
   });
 }

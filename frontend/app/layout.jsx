@@ -6,6 +6,7 @@ import { BrandingProvider } from "@/components/branding-provider";
 import { BrandingWatcher } from "@/components/branding-watcher";
 import { Toaster } from "@/components/ui/sonner";
 import { NavigationProgress } from "@/components/sections/navigation-progress";
+import { apiUrl } from "@/lib/api/address";
 import { getBranding } from "@/lib/branding/get-branding";
 import { DEFAULT_BRANDING } from "@/lib/branding/merge-branding";
 import { brandingStamp } from "@/lib/branding/stamp";
@@ -51,7 +52,13 @@ export default async function RootLayout({ children }) {
   const themeStyles = buildThemeStyles(palette);
 
   return (
-    <html lang={locale} suppressHydrationWarning className={`${geistSans.variable} ${geistMono.variable}`}>
+    // data-api-url: how the browser learns the API's address (lib/api/address.js).
+    <html
+      lang={locale}
+      data-api-url={apiUrl()}
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable}`}
+    >
       <head>
         {themeStyles && <style dangerouslySetInnerHTML={{ __html: themeStyles }} />}
       </head>

@@ -1,8 +1,8 @@
 import axios from "axios";
+import { apiUrl } from "./address.js";
 import { GATEWAY_BACKOFFS_MS, isGatewayBlip, isRestartBlip, RESTART_RETRY_MS } from "./restart-blip.js";
 
 export const api = axios.create({
-  baseURL: `${process.env.NEXT_PUBLIC_API_URL}/api`,
   withCredentials: true,
   xsrfCookieName: "XSRF-TOKEN",
   xsrfHeaderName: "X-XSRF-TOKEN",
@@ -11,6 +11,9 @@ export const api = axios.create({
 });
 
 api.interceptors.request.use((config) => {
+  // Per request: while this module loads, the address may not be known yet.
+  config.baseURL ??= `${apiUrl()}/api`;
+
   if (typeof document !== "undefined") {
     const match = document.cookie.match(/(?:^|;\s*)NEXT_LOCALE=([^;]+)/);
     if (match) {
@@ -22,7 +25,7 @@ api.interceptors.request.use((config) => {
 
 // Sanctum's cookie endpoint sits outside the /api base URL.
 function refreshCsrfCookie() {
-  return axios.get(`${process.env.NEXT_PUBLIC_API_URL}/sanctum/csrf-cookie`, {
+  return axios.get(`${apiUrl()}/sanctum/csrf-cookie`, {
     withCredentials: true,
   });
 }
