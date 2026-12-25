@@ -42,7 +42,7 @@ const interfaceFiles = (extra = {}) => ({
 });
 
 /** Put an interface into `repo`, the way pack-interface.mjs does. `cut` keeps only its first bytes. */
-function publish(repo, files, { cut } = {}) {
+function publish(repo, files, { cut, beside = "" } = {}) {
   const dir = fs.mkdtempSync(path.join(base, "files-"));
   write(dir, files);
   const tar = execFileSync("tar", ["-c", "--mtime=@0", "-C", dir, "."]);
@@ -50,7 +50,7 @@ function publish(repo, files, { cut } = {}) {
   const file = path.join(dir, "..", "packed");
   fs.writeFileSync(file, cut ? packed.subarray(0, cut) : packed);
 
-  const tree = execFileSync("git", ["-C", repo, "mktree"], { ...quiet, input: `100644 blob ${run(repo, "hash-object", "-w", file)}\t${ARCHIVE}\n` }).trim();
+  const tree = execFileSync("git", ["-C", repo, "mktree"], { ...quiet, input: `${beside}100644 blob ${run(repo, "hash-object", "-w", file)}\t${ARCHIVE}\n` }).trim();
   const commit = run(repo, "commit-tree", tree, "-m", "interface");
   run(repo, "update-ref", refOf(commit), commit);
   return commit;
@@ -144,7 +144,9 @@ describe("a server with the code of a release", () => {
   });
 
   test("leaves nothing in the repository, and downloads it again when it is asked again", async () => {
-    const commit = publish(official, interfaceFiles());
+    // As in every real one: a README beside the archive.
+    const readme = run(official, "hash-object", "-w", "frontend/app/page.js");
+    const commit = publish(official, interfaceFiles(), { beside: `100644 blob ${readme}\tREADME.md\n` });
     release(commit, "v1.0.0");
     install();
     const size = () => fs.readdirSync(path.join(server, ".git/objects"), { recursive: true }).length;
@@ -159,11 +161,29 @@ describe("a server with the code of a release", () => {
     assert.equal(run(server, "fsck", "--no-dangling"), "");
   });
 
-  test("whoever made it keeps it", async () => {
+  test("keeps them where they are made", async () => {
     const commit = publish(official, interfaceFiles());
+    const other = publish(official, interfaceFiles({ BUILD_ID: "another" }));
     release(commit, "v1.0.0");
+    run(official, "update-ref", "-d", refOf(commit));
+
     assert.equal(await installFinished({ repo: official, frontend: fs.mkdtempSync(path.join(base, "own-")), repository: "none" }), true, said.join("\n"));
-    assert.equal(git(official, ["cat-file", "-e", `${commit}:${ARCHIVE}`]).status, 0);
+    for (const kept of [commit, other]) assert.equal(git(official, ["cat-file", "-e", `${kept}:${ARCHIVE}`]).status, 0);
+  });
+
+  test("keeps the interface it has when the disk does not take the new one", async (t) => {
+    release(publish(official, interfaceFiles()), "v1.0.0");
+    install();
+    write(frontend, { ".next/standalone/server.js": "the old one" });
+    write(base, { "bin/sync": "#!/bin/sh\nexit 1\n" });
+    fs.chmodSync(path.join(base, "bin/sync"), 0o755);
+    const { PATH } = process.env;
+    t.after(() => (process.env.PATH = PATH));
+    process.env.PATH = `${path.join(base, "bin")}:${PATH}`;
+
+    assert.equal(await there(), false);
+    assert.equal(served(), "the old one");
+    assert.deepEqual(made(), [".next"]);
   });
 
   test("replaces the interface it has, and leaves nothing beside it", async () => {

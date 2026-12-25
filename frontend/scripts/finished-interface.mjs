@@ -239,7 +239,7 @@ export async function place({ repo, commit, frontend }) {
 
     // On the disk before it takes the old one's place. A server that is cut off within the next half
     // minute otherwise comes back with empty files.
-    spawnSync("sync", ["-f", made]);
+    if (spawnSync("sync", ["-f", made]).status > 0) throw new Error("the disk did not take it");
     swap(made, path.join(frontend, ".next"), work);
   } finally {
     // What can't be cleaned up now is a leftover for the next run.
@@ -252,12 +252,16 @@ export async function place({ repo, commit, frontend }) {
  * things away after thousands of them, and that would be 6 MB for every release until then.
  */
 function forget(repo, commit) {
-  // Whoever made it keeps it (pack-interface.mjs).
-  if (git(repo, ["show-ref", "--verify", "--quiet", refOf(commit)]).status === 0) return;
+  // Where interfaces are made (pack-interface.mjs), they stay.
+  if (git(repo, ["for-each-ref", "--count=1", "refs/interface/"]).stdout !== "") return;
 
+  // Only what is this one's alone. The README beside the archive is in every one of them.
+  const { stdout } = git(repo, ["rev-parse", commit, `${commit}^{tree}`, `${commit}:${ARCHIVE}`]);
   const objects = path.resolve(repo, git(repo, ["rev-parse", "--git-path", "objects"]).stdout.trim());
-  const ids = git(repo, ["rev-list", "--objects", "--no-object-names", commit]).stdout.trim().split("\n");
-  for (const id of ids) fs.rmSync(path.join(objects, id.slice(0, 2), id.slice(2)), { force: true });
+
+  for (const [id] of stdout.matchAll(/^[0-9a-f]{40,64}$/gm)) {
+    fs.rmSync(path.join(objects, id.slice(0, 2), id.slice(2)), { force: true });
+  }
 }
 
 /** True when the finished interface is in .next. False, with the reason printed, when it has to be built. */
