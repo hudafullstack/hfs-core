@@ -22,6 +22,7 @@ services:
 
     environment:
       FORGEJO__server__ROOT_URL: "{{ url }}"
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: "127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16"
 
     volumes:
       - {{ volume.data }}:/data
