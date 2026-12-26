@@ -55,6 +55,14 @@ class SavePhpSettings
             + array_intersect_key($settings->effective(), $data)
             + $settings->only(array_keys($data));
         $before = $inForce();
+
+        // "Reset to default" sends null: a site type with a need of its own goes back to that.
+        foreach (ApplicationPhpSettings::defaultsForNew((string) $application->site_type) as $key => $value) {
+            if (array_key_exists($key, $data)) {
+                $data[$key] ??= $value;
+            }
+        }
+
         $settings->fill($data);
 
         // The version lives on the application (the vhost and the pool path depend on it). Nothing

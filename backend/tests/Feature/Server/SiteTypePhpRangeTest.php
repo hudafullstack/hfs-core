@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Validator;
 | exists:
 |
 |   - PrestaShop's stable feed serves 8.2.1; there is no 9.x in it at all.
-|   - Moodle is pinned to `stable500`, so 5.0, not whatever is newest.
+|   - Moodle is 5.2 or 5.3 (by database version); both require 8.3.
 |
 | A proposal to "modernise" both to their latest upstream requirements would
 | have broken installs in the first case and refused a supported version in the
@@ -25,7 +25,7 @@ dataset('published ranges', [
     // type         min       max
     'wordpress' => ['wordpress', '7.4', null],
     'joomla' => ['joomla', '8.3', null],
-    'moodle' => ['moodle', '8.2', null],
+    'moodle' => ['moodle', '8.3', null],
     'mautic' => ['mautic', '8.2', '8.5'],
     'akaunting' => ['akaunting', '8.1', null],
     'nextcloud' => ['nextcloud', '8.3', '8.5'],

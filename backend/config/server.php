@@ -1370,9 +1370,10 @@ return [
 
         'moodle' => [
             'driver' => MoodleInstaller::class,
-            // The branch is part of the path, so a new major release means a new value here rather
-            // than a silent download of the old one.
-            'download_url' => env('SERVER_MOODLE_URL', 'https://packaging.moodle.org/stable500/moodle-latest-500.tgz'),
+            // Empty: MoodleInstaller picks the newest line the site's database is new enough for.
+            // Set it to hold one release (5.1 or newer, the first with a `public/` folder).
+            'download_url' => env('SERVER_MOODLE_URL', ''),
+            'latest_url' => env('SERVER_MOODLE_LATEST_URL', 'https://packaging.moodle.org/stable{branch}/moodle-latest-{branch}.tgz'),
             // 75 MB, then a schema of several hundred tables to build.
             'timeout' => (int) env('SERVER_MOODLE_TIMEOUT', 1800),
         ],
