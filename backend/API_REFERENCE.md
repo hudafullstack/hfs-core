@@ -833,13 +833,13 @@ Example Ghost response on a Docker server (the existing field labels/help are lo
       "images": [
         {
           "role": "app",
-          "ref": "ghost:5-alpine",
-          "tested": ["ghost:5-alpine"]
+          "ref": "ghost:6-alpine",
+          "tested": ["ghost:6-alpine"]
         },
         {
           "role": "db",
-          "ref": "mysql:8.0",
-          "tested": ["mysql:8.0"]
+          "ref": "mysql:8.4",
+          "tested": ["mysql:8.4"]
         }
       ],
       "memory_floor": null,

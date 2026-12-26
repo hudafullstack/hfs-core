@@ -19,15 +19,15 @@
     "catalog_order": 10,
     "images": {
         "app": {
-            "ref": "ghost:5-alpine",
+            "ref": "ghost:6-alpine",
             "tested": [
-                "ghost:5-alpine"
+                "ghost:6-alpine"
             ]
         },
         "db": {
-            "ref": "mysql:8.0",
+            "ref": "mysql:8.4",
             "tested": [
-                "mysql:8.0"
+                "mysql:8.4"
             ]
         }
     },
@@ -69,7 +69,9 @@
     "after_install": null,
     "hook": null,
     "notes": [
-        "Production Ghost uses its own MySQL rather than unsupported development-mode SQLite; MySQL 8.0 matches Ghost 5 authentication support.",
+        "Ghost 6 uses a private MySQL 8.4 database in production. Ghost waits for MySQL to accept connections on the first start.",
+        "Ghost normally emails staff a code on new devices, but this is off because sign-in would fail without mail settings. After configuring mail in the Compose file, remove the security__staffDeviceVerification line to restore this check.",
+        "MySQL uses a 64 MiB InnoDB buffer pool with Performance Schema disabled to fit its 512 MiB limit.",
         "Ghost connects as a dedicated database user, never root, with separate app and root secrets.",
         "The content volume preserves uploaded images and themes, while the database holds posts; the owner account is created through the setup wizard."
     ]
