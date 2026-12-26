@@ -36,7 +36,7 @@ function requirementsRun(array $box): array
     }
 
     $constants = '';
-    foreach (['BUILD_MEMORY_MB', 'MINIMUM_SWAP_MB', 'SWAP_TOLERANCE_MB', 'MIN_RAM_MB', 'RECOMMENDED_RAM_MB', 'RAM_TOLERANCE_MB', 'MIN_DISK_MB', 'DOCKER_MIN_DISK_MB', 'RERUN_MIN_DISK_MB'] as $name) {
+    foreach (['BUILD_MEMORY_MB', 'MINIMUM_SWAP_MB', 'SWAP_TOLERANCE_MB', 'MIN_RAM_MB', 'MIN_VISIBLE_RAM_MB', 'RECOMMENDED_RAM_MB', 'RAM_TOLERANCE_MB', 'MIN_DISK_MB', 'DOCKER_MIN_DISK_MB', 'RERUN_MIN_DISK_MB'] as $name) {
         $constants .= $name.'='.installerNumber($name)."\n";
     }
 
@@ -108,7 +108,7 @@ describe('a server that meets the requirements', function () {
     })->with(['lemp', 'lamp', 'mern', 'ols', 'docker']);
 
     it('passes at exactly the minimum RAM, with the swap that reaches the build budget', function () {
-        $min = installerNumber('MIN_RAM_MB');
+        $min = installerNumber('MIN_VISIBLE_RAM_MB');
         $run = requirementsRun(['ram' => $min, 'swap' => 0]);
 
         expect($run['code'])->toBe(0, $run['out'])
@@ -119,23 +119,21 @@ describe('a server that meets the requirements', function () {
 describe('memory', function () {
     it('refuses below the minimum RAM, naming both numbers', function () {
         $min = installerNumber('MIN_RAM_MB');
-        $short = $min - installerNumber('RAM_TOLERANCE_MB') - 1;
+        $short = installerNumber('MIN_VISIBLE_RAM_MB') - 1;
         $run = requirementsRun(['ram' => $short, 'swap' => 4096]);
 
-        expectRefused($run, ['Memory: this server has '.$short.' MB of RAM. The panel needs at least '.$min.' MB']);
+        expectRefused($run, ['Memory: this server has '.$short.' MB of RAM. The panel needs a server with at least '.$min.' MB']);
     });
 
-    it('accepts a "2 GB" server, which reports a little less than 2048 MB to the OS', function () {
-        // A 2 GB plan reports 1967 MB.
-        $run = requirementsRun(['ram' => 1967, 'swap' => 0]);
+    it('accepts a "2 GB" server, which reports less than 2048 MB to the OS', function (int $reported) {
+        $run = requirementsRun(['ram' => $reported, 'swap' => 0]);
 
         expect($run['code'])->toBe(0, $run['out']);
-    });
+    })->with(['most providers' => 1967, 'Vultr with Ubuntu 26.04' => 1636, 'the least that was tested' => 1500]);
 
-    it('refuses a 1 GB server, which could not build the panel even with swap', function () {
-        // A 1 GB plan reports 960 MB.
-        expectRefused(requirementsRun(['ram' => 960, 'swap' => 2048]), ['Memory: this server has 960 MB of RAM.']);
-    });
+    it('refuses a 1 GB server, whatever its provider keeps', function (int $reported) {
+        expectRefused(requirementsRun(['ram' => $reported, 'swap' => 4096]), ["Memory: this server has {$reported} MB of RAM."]);
+    })->with([960, 1024]);
 });
 
 describe('swap', function () {
