@@ -20,9 +20,9 @@
     "docs_url": "https://www.meilisearch.com/docs/resources/self_hosting/configuration/reference",
     "images": {
         "app": {
-            "ref": "getmeili/meilisearch:v1.55.0",
+            "ref": "getmeili/meilisearch:v1.60.2",
             "tested": [
-                "getmeili/meilisearch:v1.55.0"
+                "getmeili/meilisearch:v1.60.2"
             ]
         }
     },
