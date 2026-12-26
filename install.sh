@@ -1891,10 +1891,14 @@ swap_to_add_mb() {
 #
 # The numbers the README's Requirements table quotes; a test fails when they disagree.
 #
-# MIN_RAM_MB: below this the install is refused up front. A "2 GB" server reports a little
-# less than 2048 MB to the OS, hence RAM_TOLERANCE_MB: refuse only when RAM + tolerance is short.
+# MIN_RAM_MB is the size to buy, MIN_VISIBLE_RAM_MB what such a server has to report: below it the
+# install is refused up front. Providers and the kernel keep a part for themselves. Most "2 GB"
+# servers report about 1960 MB, Vultr's with Ubuntu 26.04 only 1636 (320 MB are reserved for crash
+# dumps). Tested with 1500 MB on 22.04, 24.04 and 26.04. A 1 GB server reports less than 1024.
 MIN_RAM_MB=2048
+MIN_VISIBLE_RAM_MB=1500
 RECOMMENDED_RAM_MB=4096
+# The same for the recommended size.
 RAM_TOLERANCE_MB=256
 
 # Free space on /var, besides the swap: a lemp install writes ~3.4 GB, plus room for logs,
@@ -1994,8 +1998,8 @@ check_requirements() {
     container=$(req_container)
     container=${container:-none}
 
-    if (( ram + RAM_TOLERANCE_MB < MIN_RAM_MB )); then
-        requirement_fail "Memory: this server has ${ram} MB of RAM. The panel needs at least ${MIN_RAM_MB} MB (${RECOMMENDED_RAM_MB} MB recommended)."
+    if (( ram < MIN_VISIBLE_RAM_MB )); then
+        requirement_fail "Memory: this server has ${ram} MB of RAM. The panel needs a server with at least ${MIN_RAM_MB} MB (${RECOMMENDED_RAM_MB} MB recommended)."
     else
         ok "${ram} MB RAM"
     fi

@@ -133,7 +133,7 @@ The installer checks your server first. If something doesn't fit, it tells you a
 The interface comes ready-made with every release, so your server doesn't have to build it. It only does that if
 you change the interface's code, or if the download fails. Building the panel needs 4.5 GB of memory. If your
 server has less, the installer uses part of the disk as extra memory (swap). On a server with 2 GB, that takes
-about 2.6 GB on top of the disk space above.
+2.6 to 3.1 GB on top of the disk space above.
 
 Not every program is available for every Ubuntu version. For example, there is no MongoDB for Ubuntu 26.04
 yet. [Supported platforms](SUPPORTED_PLATFORMS.md) has the details, also about ARM processors and LXC servers.
