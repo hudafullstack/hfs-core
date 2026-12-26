@@ -205,11 +205,23 @@ class ApplicationFail2banManager
      *
      * @return array<int, string>
      */
+    /**
+     * Line endings as fail2ban's Python parser reads them: a lone CR and a CRLF both become one LF.
+     *
+     * Core used to split only on \n and \r\n, so `maxretry = 1\ringorecommand = ...` looked like one
+     * `maxretry` line here while fail2ban read a second `ignorecommand` directive and ran it as root.
+     * Every check and every file write goes through this first, so what is validated is what runs.
+     */
+    public static function normalizeNewlines(string $content): string
+    {
+        return str_replace(["\r\n", "\r"], "\n", $content);
+    }
+
     public function disallowedJailKeys(string $jail): array
     {
         $found = [];
 
-        foreach (preg_split('/\r?\n/', $jail) ?: [] as $line) {
+        foreach (preg_split('/\n/', self::normalizeNewlines($jail)) ?: [] as $line) {
             if ($line === '' || ctype_space($line[0]) || preg_match('/^\s*[#;\[]/', $line) === 1) {
                 continue;
             }
@@ -391,6 +403,11 @@ class ApplicationFail2banManager
      */
     public function enableForApp(Application $application, string $jailContent, string $filterContent, bool $keepCopy = true): void
     {
+        // Normalise first: what the allowlist checks and what fail2ban reads from the file must be the
+        // same text, or a line ending can hide a forbidden directive (normalizeNewlines).
+        $jailContent = self::normalizeNewlines($jailContent);
+        $filterContent = self::normalizeNewlines($filterContent);
+
         // Every write of a site jail passes here, including re-enabling one saved before the
         // allowlist existed; refused with the same message the form gives.
         $disallowed = $this->disallowedJailKeys($jailContent);

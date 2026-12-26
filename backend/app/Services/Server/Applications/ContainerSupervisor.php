@@ -62,19 +62,38 @@ class ContainerSupervisor
     private array $pastedServices = [];
 
     /** `$install` marks the first install: its `up` gets `server.docker.install_timeout`. */
-    public function apply(Application $application, string $documentRoot, bool $start = true, bool $install = false): void
+    /**
+     * Write compose.yml from the validated, stored compose, and return it. Every path that is about to
+     * (re)create the container with `docker compose up` calls this first.
+     *
+     * The file lives in the site user's own directory, so that user can edit it. The panel only ever
+     * validates the copy in the database (`contents()` re-checks it and throws if it is not safe), so
+     * the file that `up` actually runs must be re-written from that validated copy — otherwise a
+     * `privileged: true` or a host bind-mount edited into the file on disk reaches `docker compose up`
+     * unchecked, and the panel (root) starts it. See ComposeValidator.
+     */
+    private function writeValidatedCompose(Application $application, string $documentRoot): string
     {
-        $path = $this->composePath($application, $documentRoot);
-
         $rendered = $this->contents($application, $documentRoot);
 
-        $context = ['feature' => 'application', 'op' => 'compose_write', 'application' => $application->id];
-
-        $written = $this->files->put($path, $rendered, $context);
+        $written = $this->files->put(
+            $this->composePath($application, $documentRoot),
+            $rendered,
+            ['feature' => 'application', 'op' => 'compose_write', 'application' => $application->id],
+        );
 
         if ($written->failed()) {
             throw new ProvisioningFailedException('compose_write', $written->reference);
         }
+
+        return $rendered;
+    }
+
+    public function apply(Application $application, string $documentRoot, bool $start = true, bool $install = false): void
+    {
+        $context = ['feature' => 'application', 'op' => 'compose_write', 'application' => $application->id];
+
+        $this->writeValidatedCompose($application, $documentRoot);
 
         $override = $this->writeOverride($application, $documentRoot, $context);
 
@@ -433,9 +452,10 @@ class ContainerSupervisor
      */
     public function pull(Application $application, string $documentRoot): void
     {
-        // Re-render first, as `start()` does: `writeOverride()` reads `$pastedServices`, which only
-        // `contents()` fills. Without it the override is deleted and the limits and log cap are lost.
-        $this->contents($application, $documentRoot);
+        // Re-write compose.yml from the validated stored copy first, as apply()/start() do: `up` below
+        // recreates the container, so it must not run a file the site user edited on disk
+        // (writeValidatedCompose; it also fills `$pastedServices` for `writeOverride()`).
+        $this->writeValidatedCompose($application, $documentRoot);
 
         $override = $this->writeOverride(
             $application,
@@ -894,8 +914,9 @@ class ContainerSupervisor
         // Rewrite the override too: a site provisioned before it existed has no file, and `-f` for it fails.
         $context = ['feature' => 'application', 'op' => 'compose_override', 'application' => $application->id];
 
-        // Re-render so `$pastedServices` is populated; the file on disk is already correct.
-        $this->contents($application, $documentRoot);
+        // Re-write compose.yml from the validated stored copy: `up` recreates a changed container, so
+        // the file it runs must not be whatever the site user last left on disk (writeValidatedCompose).
+        $this->writeValidatedCompose($application, $documentRoot);
 
         return $this->forgetReadiness($application, $this->compose(
             $application,

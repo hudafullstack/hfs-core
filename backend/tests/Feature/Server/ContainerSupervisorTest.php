@@ -709,6 +709,95 @@ it('keeps the limits when the image is pulled, not only when the site is applied
         ->and($override)->toContain('max-size');
 });
 
+it('rewrites compose.yml from the stored copy before start brings the container up', function () {
+    // Finding 2B: `up -d` recreates a changed container from the file ON DISK, which lives in the
+    // site user's home and the site user can edit. start() must first re-materialise compose.yml
+    // from the stored, validated copy, so a line the site user slipped into the on-disk file
+    // (say `privileged: true`) is overwritten before up runs it as root.
+    $pasted = <<<'YAML'
+    services:
+      web:
+        image: nginx:1.27-alpine
+        ports:
+          - "127.0.0.1:20001:80"
+    YAML;
+
+    $ran = [];
+    $written = null;
+    $composeAtUp = null;
+    [$ops, $files] = containerDeps([
+        'compose_validate' => fn () => new ServerOpsResult(
+            ok: true, reference: 'r', result: processResult(json_encode([
+                'services' => [
+                    'web' => ['image' => 'nginx:1.27-alpine', 'ports' => [['published' => '20001', 'target' => 80, 'host_ip' => '127.0.0.1']]],
+                ],
+            ])), answered: true,
+        ),
+        // Capture what compose.yml held at the instant up ran, to prove the rewrite came first.
+        'compose_up' => function () use (&$written, &$composeAtUp) {
+            $composeAtUp = $written;
+
+            return new ServerOpsResult(ok: true, reference: 'r', answered: true);
+        },
+    ], $ran, $written);
+
+    $application = containerApp();
+    $application->forceFill(['compose' => $pasted])->save();
+
+    (new ContainerSupervisor($ops, $files, new ComposeValidator($ops), new RegistryAuth($ops)))
+        ->start($application, '/home/shop/shop/public_html');
+
+    expect($composeAtUp)->not->toBeNull('start ran up without first writing compose.yml from the stored copy')
+        ->and($composeAtUp)->toContain('web:')
+        ->and($composeAtUp)->toContain('nginx:1.27-alpine')
+        ->and($composeAtUp)->toContain('127.0.0.1')
+        // The stored copy was validated when it was saved; nothing a site user left on disk survives.
+        ->and($composeAtUp)->not->toContain('privileged');
+});
+
+it('rewrites compose.yml from the stored copy before pull brings the container up', function () {
+    // The same hole on the "pull and redeploy" path: pull() recreates the container with `up`, so it
+    // too must re-write compose.yml from the stored copy first, not trust the on-disk file.
+    $pasted = <<<'YAML'
+    services:
+      web:
+        image: nginx:1.27-alpine
+        ports:
+          - "127.0.0.1:20001:80"
+    YAML;
+
+    $ran = [];
+    $written = null;
+    $composeAtUp = null;
+    [$ops, $files] = containerDeps([
+        'compose_validate' => fn () => new ServerOpsResult(
+            ok: true, reference: 'r', result: processResult(json_encode([
+                'services' => [
+                    'web' => ['image' => 'nginx:1.27-alpine', 'ports' => [['published' => '20001', 'target' => 80, 'host_ip' => '127.0.0.1']]],
+                ],
+            ])), answered: true,
+        ),
+        'compose_ps' => fn () => new ServerOpsResult(ok: true, reference: 'r', result: processResult("abc\n"), answered: true),
+        'compose_up' => function () use (&$written, &$composeAtUp) {
+            $composeAtUp = $written;
+
+            return new ServerOpsResult(ok: true, reference: 'r', answered: true);
+        },
+    ], $ran, $written);
+
+    $application = containerApp();
+    $application->forceFill(['compose' => $pasted])->save();
+
+    (new ContainerSupervisor($ops, $files, new ComposeValidator($ops), new RegistryAuth($ops)))
+        ->pull($application, '/home/shop/shop/public_html');
+
+    expect($composeAtUp)->not->toBeNull('pull ran up without first writing compose.yml from the stored copy')
+        ->and($composeAtUp)->toContain('web:')
+        ->and($composeAtUp)->toContain('nginx:1.27-alpine')
+        ->and($composeAtUp)->toContain('127.0.0.1')
+        ->and($composeAtUp)->not->toContain('privileged');
+});
+
 it('does not carry a pasted file\'s service names into a generated one', function () {
     // The rollback path. `UpdateContainerCompose` renders the pasted file, fails, then renders the
     // GENERATED one on the same instance, so `$pastedServices` must be reset: otherwise the override

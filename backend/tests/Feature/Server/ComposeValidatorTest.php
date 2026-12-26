@@ -187,6 +187,16 @@ it('refuses every documented way out of the container', function () {
         // A build context is a host path the daemon reads as ROOT. The bind-mount check walks
         // `volumes` and does not cover it: `context: /root` puts the server's keys into an image.
         'build' => ['context' => '/root'],
+        // Host UTS and cgroup namespaces, device access without a `devices:` entry, GPU
+        // passthrough, a non-default runtime, kernel knobs, and extra host groups: each reaches
+        // the host, and none is needed by an app hosted here.
+        'uts' => 'host',
+        'cgroup' => 'host',
+        'device_cgroup_rules' => ['c 1:3 rwm'],
+        'gpus' => 'all',
+        'runtime' => 'sysbox-runc',
+        'sysctls' => ['net.ipv4.ip_forward' => 1],
+        'group_add' => ['docker'],
     ];
 
     foreach ($cases as $key => $value) {
@@ -194,6 +204,29 @@ it('refuses every documented way out of the container', function () {
 
         expect((new ComposeValidator($ops))->validate('...', ROOT)['ok'])
             ->toBeFalse("{$key} was allowed");
+    }
+});
+
+it('allows cap_drop, which can only take privileges away', function () {
+    // cap_drop hardens a container. Refusing it would nudge authors toward leaving capabilities on,
+    // so unlike cap_add it stays allowed.
+    $ops = composeOps(['services' => ['web' => ['image' => 'nginx', 'cap_drop' => ['ALL']]]]);
+
+    expect((new ComposeValidator($ops))->validate('...', ROOT)['ok'])->toBeTrue();
+});
+
+it('names the reason it refused a host-interaction key', function () {
+    // The newer keys each have their own sentence, so the author is told what to remove.
+    foreach ([
+        'runtime' => 'sysbox-runc',
+        'sysctls' => ['net.ipv4.ip_forward' => 1],
+        'group_add' => ['docker'],
+    ] as $key => $value) {
+        $ops = composeOps(['services' => ['web' => ['image' => 'nginx', $key => $value]]]);
+        $verdict = (new ComposeValidator($ops))->validate('...', ROOT);
+
+        expect($verdict['ok'])->toBeFalse("{$key} was allowed")
+            ->and($verdict['errors'][0])->toBe(__("errors/application.compose_forbidden.{$key}", ['service' => 'web']));
     }
 });
 

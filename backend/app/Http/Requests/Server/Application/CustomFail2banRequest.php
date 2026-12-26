@@ -21,6 +21,21 @@ class CustomFail2banRequest extends FormRequest
     }
 
     /**
+     * Read the INI the way fail2ban will: a lone CR is a line break to its Python parser but was not
+     * to Core's line scan, which let a forbidden directive hide behind one. Normalise before anything
+     * looks at the text, so the check, the saved value and the written file all agree.
+     */
+    protected function prepareForValidation(): void
+    {
+        $this->merge(array_filter([
+            'jail_config_content' => is_string($this->input('jail_config_content'))
+                ? ApplicationFail2banManager::normalizeNewlines($this->input('jail_config_content')) : null,
+            'filter_config_content' => is_string($this->input('filter_config_content'))
+                ? ApplicationFail2banManager::normalizeNewlines($this->input('filter_config_content')) : null,
+        ], fn ($v) => $v !== null));
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function rules(): array
