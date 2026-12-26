@@ -873,6 +873,10 @@ describe('the settings a site jail may use', function () {
         'banaction' => ['banaction = example'],
         'upper case' => ['BANACTION = example'],
         'colon separator' => ['action: example'],
+        // A lone \r ends a line for fail2ban's parser but not for a \r?\n split, so a value of
+        // `maxretry = 1\ringorecommand = ...` hides a root-run command behind an allowed key. The
+        // request must normalise newlines first, or this smuggles past the allowlist.
+        'carriage-return smuggling' => ["maxretry = 1\rignorecommand = example"],
     ]);
 
     it('accepts the panel\'s own default jail, and multi-line values of allowed settings', function () {
@@ -884,6 +888,23 @@ describe('the settings a site jail may use', function () {
             ->and($manager->disallowedJailKeys("[{name}]\nMAXRETRY = 5\nEnabled = true\n"))->toBe([])
             // An indented line continues the value above it, even with an `=`.
             ->and($manager->disallowedJailKeys("[{name}]\nlogpath = /home/a/logs/access.log\n          /home/a/logs/x=y.log\n"))->toBe([]);
+    });
+
+    it('splits on a lone carriage return, as fail2ban does, so a hidden setting cannot ride in behind an allowed one', function () {
+        $manager = app(ApplicationFail2banManager::class);
+
+        // fail2ban parses with Python's configparser, which ends a line on a lone \r as well as on
+        // \n and \r\n. `maxretry = 1\rignorecommand = /x` is one line to a \r?\n split but two
+        // settings to fail2ban, the second a command it runs as root. Normalising first means the
+        // panel refuses exactly what fail2ban would read.
+        expect($manager->disallowedJailKeys("[{name}]\nmaxretry = 1\rignorecommand = /x\n"))
+            ->toBe(['ignorecommand'])
+            // A real CRLF document still reads as clean lines, not as hidden settings.
+            ->and($manager->disallowedJailKeys("[{name}]\r\nenabled = true\r\nmaxretry = 5\r\n"))
+            ->toBe([])
+            // normalizeNewlines maps both line endings fail2ban honours onto the one the split uses.
+            ->and(ApplicationFail2banManager::normalizeNewlines("a\r\nb\rc\nd"))
+            ->toBe("a\nb\nc\nd");
     });
 
     it('refuses a disallowed setting on every write path, not only the form', function () {

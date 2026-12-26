@@ -52,6 +52,17 @@ class ComposeValidator
         'network_mode' => 'network_mode',
         'cgroup_parent' => 'cgroup_parent',
         'build' => 'build',
+        // Host namespaces the older list missed: UTS (hostname) and the cgroup namespace.
+        'uts' => 'namespace',
+        'cgroup' => 'namespace',
+        // Device access without a `devices:` entry, and GPU passthrough: both reach host devices.
+        'device_cgroup_rules' => 'devices',
+        'gpus' => 'devices',
+        // A non-default runtime, host kernel knobs, extra host groups: none is needed by a hosted app
+        // here, and each weakens the container. Refused rather than guessed about.
+        'runtime' => 'runtime',
+        'sysctls' => 'sysctls',
+        'group_add' => 'group_add',
     ];
 
     /**
