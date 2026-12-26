@@ -309,11 +309,12 @@ it('also sees a changed file that git was told not to look at', function (string
     }
 })->with(['--assume-unchanged', '--skip-worktree']);
 
-it('requires enough memory for a build that was measured, not guessed', function () {
-    // 2000MB is OOM-killed during compilation and 2500MB during static generation; the reported
-    // figure must sit above both.
-    expect(config('panel_update.preflight.min_free_memory_mb'))
-        ->toBeGreaterThanOrEqual(2560);
+it('asks for the memory of an update, not of a build', function () {
+    // A release brings its interface ready-made. Asking for what `next build` needs (3.5 GB) warned
+    // every small server about an update it handles without trouble.
+    $required = config('panel_update.preflight.min_free_memory_mb');
+
+    expect($required)->toBeGreaterThanOrEqual(512)->toBeLessThanOrEqual(1024);
 });
 
 it('reports memory without ever blocking the update on it', function () {

@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { serverLocale } from "@/lib/i18n/server-locale";
+import { apiUrl, panelUrl } from "@/lib/api/address";
 import { readWithRetry } from "@/lib/api/retry";
 
 export async function serverFetch(path, { searchParams } = {}) {
@@ -20,13 +21,13 @@ export async function serverFetch(path, { searchParams } = {}) {
 
   // Retry transient failures during nginx reloads and PHP restarts.
   return readWithRetry((signal) =>
-    fetch(`${process.env.NEXT_PUBLIC_API_URL}/api${path}${qs}`, {
+    fetch(`${apiUrl()}/api${path}${qs}`, {
       headers: {
         Accept: "application/json",
         "Accept-Language": locale,
         cookie: cookieStore.toString(),
-        Referer: process.env.NEXT_PUBLIC_APP_URL,
-        Origin: process.env.NEXT_PUBLIC_APP_URL,
+        Referer: panelUrl(),
+        Origin: panelUrl(),
       },
       cache: "no-store",
       signal,

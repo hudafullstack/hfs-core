@@ -111,6 +111,27 @@ describe('the interface across a failed build', function () {
             ->and(is_dir($frontend.'/node_modules/next'))->toBeTrue();
     });
 
+    it('puts the old interface back while the service of a broken one keeps starting', function (string $service) {
+        $frontend = $this->scratch.'/frontend';
+        placeInterface($frontend.'/.next', 'old');
+
+        $out = runPiece('NEXT_MOVED=0
+            '.keepAside().'
+            mkdir -p '.$frontend.'/.next/standalone && echo -n broken > '.$frontend.'/.next/standalone/server.js
+            '.str_replace('NEXT', $frontend.'/.next', $service).'
+            failed_step=health_check
+            '.rollbackRecovery().'
+            kill %1 2>/dev/null; wait; ls -A '.$frontend);
+
+        expect(servedBuild())->toBe('old', $out)
+            ->and($out)->not->toContain('.next.panel');
+    })->with([
+        // What happened: `rm` gives up when files appear in the folder it is removing.
+        'rm gives up' => 'rm() { [ "${*: -1}" != NEXT ] || { echo "Directory not empty" >&2; return 1; }; command rm "$@"; }',
+        // The unit's first step, all the time (install.sh, FrontendUnit::ASSET_COPY).
+        'it writes all the time' => 'while :; do mkdir -p NEXT/standalone/.next/static; for i in {1..40}; do : >NEXT/standalone/.next/static/$i; done; done 2>/dev/null &',
+    ]);
+
     it('serves the new interface and drops the old one once the update worked', function () {
         $frontend = $this->scratch.'/frontend';
         placeInterface($frontend.'/.next', 'old');
@@ -159,7 +180,7 @@ describe('the rollback order', function () {
 
         $at = fn (string $needle): int => tap(strpos($rollback, $needle), fn ($p) => expect($p)->not->toBeFalse("'{$needle}' not in the rollback"));
 
-        expect($at('mv '.dirname(base_path()).'/frontend/.next.panel-previous'))->toBeLessThan($at('checkout --force'))
+        expect($at('frontend/.next.panel-previous && break'))->toBeLessThan($at('checkout --force'))
             ->and($at('frontend/node_modules'))->toBeLessThan($at('install --no-dev'))
             ->and($at('frontend/node_modules'))->toBeLessThan($at('DB_TOUCHED'))
             // After the old code and its packages are back, so the cache is the old code's.

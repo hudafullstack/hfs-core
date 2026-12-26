@@ -75,7 +75,7 @@ describe('the generated update script', function () {
         // The web server routes by hostname; a bare-IP request 404s, which
         // would fail every check and roll back successful updates.
         expect($this->script)->toContain(rtrim(config('app.url'), '/').'/api/health')
-            ->and($this->script)->not->toContain('127.0.0.1');
+            ->and($this->script)->not->toMatch('#https?://127\.0\.0\.1#');
     });
 
     it('asserts the new version answered, not merely that something answered', function () {

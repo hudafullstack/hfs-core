@@ -1,3 +1,4 @@
+import { apiUrl } from "@/lib/api/address";
 import { api } from "@/lib/api/client";
 import { applicationLogsResponseSchema } from "@/lib/schemas/application-log";
 
@@ -23,5 +24,5 @@ export function clearApplicationLog(appId, key) {
 }
 
 export function applicationLogDownloadUrl(appId, key) {
-  return `${process.env.NEXT_PUBLIC_API_URL}/api/applications/${appId}/logs/${encodeURIComponent(key)}/download`;
+  return `${apiUrl()}/api/applications/${appId}/logs/${encodeURIComponent(key)}/download`;
 }

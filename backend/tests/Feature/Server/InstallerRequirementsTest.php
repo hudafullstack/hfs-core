@@ -23,17 +23,20 @@ function installerNumber(string $name): int
 /**
  * check_requirements() on a server described by $box.
  *
- * @param  array{ram?: int, swap?: int, ours?: int, var?: int, root?: int, same?: bool, container?: string, docker?: string, stack?: string, swap_mb?: ?string}  $box
+ * @param  array{ram?: int, swap?: int, ours?: int, var?: int, root?: int, same?: bool, container?: string, docker?: string, stack?: string, swap_mb?: ?string, again?: bool, panel?: bool}  $box
  * @return array{code: int, out: string}
  */
 function requirementsRun(array $box): array
 {
-    $box += ['ram' => 8192, 'swap' => 0, 'ours' => 0, 'var' => 80000, 'root' => 80000, 'same' => true, 'container' => 'none', 'docker' => '', 'stack' => 'lemp', 'swap_mb' => null];
+    $box += ['ram' => 8192, 'swap' => 0, 'ours' => 0, 'var' => 80000, 'root' => 80000, 'same' => true, 'container' => 'none', 'docker' => '', 'stack' => 'lemp', 'swap_mb' => null, 'again' => false, 'panel' => true];
     $dir = sys_get_temp_dir().'/installer-req-'.bin2hex(random_bytes(4));
-    mkdir($dir);
+    mkdir($dir.'/panel/backend', recursive: true);
+    if ($box['panel']) {
+        touch($dir.'/panel/backend/.env');
+    }
 
     $constants = '';
-    foreach (['BUILD_MEMORY_MB', 'MINIMUM_SWAP_MB', 'SWAP_TOLERANCE_MB', 'MIN_RAM_MB', 'RECOMMENDED_RAM_MB', 'RAM_TOLERANCE_MB', 'MIN_DISK_MB', 'DOCKER_MIN_DISK_MB'] as $name) {
+    foreach (['BUILD_MEMORY_MB', 'MINIMUM_SWAP_MB', 'SWAP_TOLERANCE_MB', 'MIN_RAM_MB', 'RECOMMENDED_RAM_MB', 'RAM_TOLERANCE_MB', 'MIN_DISK_MB', 'DOCKER_MIN_DISK_MB', 'RERUN_MIN_DISK_MB'] as $name) {
         $constants .= $name.'='.installerNumber($name)."\n";
     }
 
@@ -59,6 +62,7 @@ function requirementsRun(array $box): array
         : >"$LOG_FILE"; echo "an earlier log line" >>"$LOG_FILE"
         REQUIREMENT_FAILURES=(); SWAP_UNAVAILABLE=0
         STACK='.escapeshellarg($box['stack']).'
+        FRESH_CHECK='.($box['again'] ? 'rerun' : 'passed').' APP_DIR='.escapeshellarg($dir.'/panel').'
         '.($box['swap_mb'] === null ? 'unset PANEL_SWAP_MB' : 'PANEL_SWAP_MB='.escapeshellarg($box['swap_mb'])).'
         '.$constants.'
         check_requirements
@@ -235,6 +239,17 @@ describe('configure_swap()', function () {
 });
 
 describe('disk', function () {
+    it('asks a server that has the panel only for what an update needs', function (string $stack) {
+        $again = installerNumber('RERUN_MIN_DISK_MB');
+        $server = ['stack' => $stack, 'again' => true, 'swap' => 8192];
+
+        expect($again)->toBe(config('panel_update.preflight.min_free_disk_mb'))
+            ->and(requirementsRun(['var' => $again] + $server)['out'])->toContain('REQUIREMENTS-PASSED');
+        expectRefused(requirementsRun(['var' => $again - 1] + $server), ['Disk: '.($again - 1).' MB free on /var. This install needs at least '.$again.' MB there']);
+        // The first run stopped half way: everything still has to be installed.
+        expectRefused(requirementsRun(['var' => $again, 'panel' => false] + $server), ['Disk: '.$again.' MB free on /var.']);
+    })->with(['lemp', 'docker']);
+
     it('asks a Docker server for more free space than the other stacks', function () {
         $docker = installerNumber('DOCKER_MIN_DISK_MB');
         $normal = installerNumber('MIN_DISK_MB');
@@ -344,7 +359,7 @@ describe('a build the kernel killed', function () {
     it('takes the OOM count before the build and hands it to the check', function () {
         $build = installerFn('build_frontend');
 
-        expect(strpos($build, 'oom_before=$(req_oom_kills)'))->toBeLessThan(strpos($build, 'npm --prefix "$dir" run build'))
+        expect(strpos($build, 'oom_before=$(req_oom_kills)'))->toBeLessThan(strpos($build, 'npm --prefix "$dir" run "$target"'))
             ->and($build)->toContain('build_was_killed "$rc" "$since" "$oom_before"');
     });
 
@@ -353,7 +368,7 @@ describe('a build the kernel killed', function () {
         $build = installerFn('build_frontend');
         $lower = strpos($build, 'echo -900 >"/proc/$BASHPID/oom_score_adj"');
         $reset = strpos($build, 'echo "$adj" >"/proc/$BASHPID/oom_score_adj"');
-        $npm = strpos($build, 'npm --prefix "$dir" run build');
+        $npm = strpos($build, 'npm --prefix "$dir" run "$target"');
         $restore = strrpos($build, 'echo "$adj" >"/proc/$BASHPID/oom_score_adj"');
 
         expect($lower)->not->toBeFalse()
@@ -392,7 +407,7 @@ describe('a build the kernel killed', function () {
         $build = installerFn('build_frontend');
 
         expect($build)->toContain('build_was_killed "$rc" "$since" "$oom_before" && die "$(build_kill_message)"')
-            ->and($build)->not->toMatch('/run sudo [^\n]*\\\\\n[^\n]*NODE_OPTIONS[^\n]*\\\\\n[^\n]*run build/');
+            ->and($build)->not->toMatch('/run sudo [^\n]*\\\\\n[^\n]*NODE_OPTIONS[^\n]*\\\\\n[^\n]*run "\$target"/');
     });
 });
 

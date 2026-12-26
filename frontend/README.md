@@ -26,6 +26,18 @@ In `.env.local`, `NEXT_PUBLIC_API_URL` is the address of the backend, without `/
 | `npm run lint` | checks the code, the translations and our own interface rules |
 | `npm test` | runs the tests |
 | `npm run build` | makes the production build |
+| `npm run build:source` | the same, also on a server (see below) |
+
+## The finished interface
+
+Servers don't build the interface. Every release brings it ready-made: `../interface.json` names the code and the
+commit that holds the result, and `scripts/finished-interface.mjs` downloads it, checks it and puts it into `.next`.
+On a server, `npm run build` does the same. It builds only when the code in `frontend/` isn't the released one, or
+when the download fails.
+
+That's why no address may be part of a build. Use `apiUrl()` and `panelUrl()` from `lib/api/address.js`; they read
+the address while the interface runs. How a release gets its interface is described in
+[CONTRIBUTING.md](../CONTRIBUTING.md#making-a-release).
 
 ## Where to find what
 

@@ -89,6 +89,8 @@ class ReleaseUpdateScript
         $liveBackend = $this->layout->currentLink().'/backend';
 
         $run = $dryRun ? 'echo DRY-RUN: ' : '';
+        $systemctl = $dryRun ? 'echo DRY-RUN: sudo systemctl' : 'ask_systemctl';
+        $systemctlGuard = SystemctlRetry::GUARD;
         $forwardOnly = ForwardOnlyGuard::script($git, $tag, (string) $update->from_commit);
         $asUser = $dryRun ? 'echo DRY-RUN: ' : "sudo -u {$user} -H ";
         // Longer download limit and retries: a slow GitHub timed composer out ({@see ComposerInstall}).
@@ -120,6 +122,9 @@ class ReleaseUpdateScript
                 "\$STEP" "\$1" "\${2:-}" "\${3:-false}" "{$release}" "\$(date -u +%FT%TZ)" > "\$STATE"
         }
 
+        # systemctl, asked again while Ubuntu's own updates replace systemd (SystemctlRetry).
+        {$systemctlGuard}
+
         # Undo as much as was done, in the reverse order it was done.
         #
         # The symlink goes back first: while it points at a half-working release
@@ -137,7 +142,7 @@ class ReleaseUpdateScript
             # Refusal/failed initial drain must not fall through to a queue
             # restart. For later failures, drain BEFORE flipping/removing code.
             if [ "\$QUEUE_DRAIN_VERIFIED" = "1" ] && [ "\$QUEUE_STOP_FAILED" != "1" ]; then
-                if ! {$run}sudo systemctl stop {$this->service('queue')}; then
+                if ! {$systemctl} stop {$this->service('queue')}; then
                     finish failed "\$failed_step" false
                     exit 1
                 fi
@@ -146,11 +151,12 @@ class ReleaseUpdateScript
             if [ "\$SWAPPED" = "1" ] && [ -n "\$PREVIOUS" ]; then
                 {$run}ln -sfn "\$PREVIOUS" {$root}/.current.pending
                 {$run}mv -T {$root}/.current.pending {$this->layout->currentLink()}
-                {$run}sudo systemctl restart {$this->service('php_fpm')}
-                {$run}sudo systemctl restart {$this->service('frontend')}
+                # Not the end of the way back when one of them does not restart.
+                {$systemctl} restart {$this->service('php_fpm')} || true
+                {$systemctl} restart {$this->service('frontend')} || true
             fi
             if [ "\$QUEUE_DRAIN_VERIFIED" = "1" ] && [ "\$QUEUE_STOP_FAILED" != "1" ]; then
-                {$run}sudo systemctl restart {$this->service('queue')}
+                {$systemctl} restart {$this->service('queue')} || true
             fi
 
             {$asUser}{$php} {$liveBackend}/artisan up
@@ -207,39 +213,44 @@ class ReleaseUpdateScript
         note composer_install
         {$composerInstall}
 
-        # Built as the panel's own user, exactly as install.sh does. A build run
-        # as root leaves node_modules and .next owned by root under a service
-        # that is not, and Next.js cannot write its cache at runtime.
-        #
-        # BUILD_HEAP_MB caps V8's old space and is kept in step with
-        # install.sh's build_frontend(). It is not what keeps a small box
-        # alive: Next 16 builds with Turbopack, whose working set is a Rust
-        # heap NODE_OPTIONS cannot bound. Swap and the build-worker cap in
-        # frontend/next.config.mjs do that, and UpdatePreflight refuses the
-        # update before this runs if the box cannot clear the measured floor.
+        # A release brings its interface ready-made (frontend/scripts/finished-interface.mjs), so a
+        # server builds it only when there is none for this code or it cannot be downloaded.
         note frontend_build
-        BUILD_RAM_MB=\$(awk '/MemTotal/ {printf "%d", \$2/1024}' /proc/meminfo)
-        if [ "\$BUILD_RAM_MB" -ge 7500 ]; then BUILD_HEAP_MB=4096
-        elif [ "\$BUILD_RAM_MB" -ge 3500 ]; then BUILD_HEAP_MB=3072
-        else BUILD_HEAP_MB=2048; fi
-        {$asUser}env "PATH={$node}:/usr/local/bin:/usr/bin:/bin" npm --prefix {$release}/frontend ci --no-audit --no-fund
-        # A build the kernel killed for memory is named as such, so the panel can
-        # say "out of memory" rather than "could not be built". Only the reason
-        # changes: the rollback below is the same either way. npm exits 1, not
-        # 137, when its child is killed, so the proof is this cgroup's OOM
-        # count: memory.events counts kills by either OOM killer (the kernel's
-        # or a cgroup limit), anyone may read it, and it needs no pipe into grep,
-        # which a dry run would feed echoed text into.
-        BUILD_CGROUP=/sys/fs/cgroup\$(awk -F: '\$1 == "0" {print \$3}' /proc/self/cgroup 2>/dev/null)
-        oom_kills() { awk '\$1 == "oom_kill" {print \$2; found=1} END {if (!found) print 0}' "\$BUILD_CGROUP/memory.events" 2>/dev/null || echo 0; }
-        BUILD_OOM_BEFORE=\$(oom_kills)
-        {$asUser}env "PATH={$node}:/usr/local/bin:/usr/bin:/bin" "NODE_OPTIONS=--max-old-space-size=\${BUILD_HEAP_MB}" npm --prefix {$release}/frontend run build || {
-            BUILD_RC=\$?
-            if [ "\$BUILD_RC" = 137 ] || [ "\$(oom_kills)" -gt "\$BUILD_OOM_BEFORE" ]; then
-                STEP=frontend_build_out_of_memory
-            fi
-            false
-        }
+        if {$asUser}env "PATH={$node}:/usr/local/bin:/usr/bin:/bin" node {$release}/frontend/scripts/finished-interface.mjs install --repo={$repository} --rev={$tag}; then
+            echo "Interface: the finished one of {$tag}."
+        else
+            # Built as the panel's own user, exactly as install.sh does. A build run
+            # as root leaves node_modules and .next owned by root under a service
+            # that is not, and Next.js cannot write its cache at runtime.
+            #
+            # BUILD_HEAP_MB caps V8's old space and is kept in step with
+            # install.sh's build_frontend(). It is not what keeps a small box
+            # alive: Next 16 builds with Turbopack, whose working set is a Rust
+            # heap NODE_OPTIONS cannot bound. Swap and the build-worker cap in
+            # frontend/next.config.mjs do that.
+            BUILD_RAM_MB=\$(awk '/MemTotal/ {printf "%d", \$2/1024}' /proc/meminfo)
+            if [ "\$BUILD_RAM_MB" -ge 7500 ]; then BUILD_HEAP_MB=4096
+            elif [ "\$BUILD_RAM_MB" -ge 3500 ]; then BUILD_HEAP_MB=3072
+            else BUILD_HEAP_MB=2048; fi
+            {$asUser}env "PATH={$node}:/usr/local/bin:/usr/bin:/bin" npm --prefix {$release}/frontend ci --no-audit --no-fund
+            # A build the kernel killed for memory is named as such, so the panel can
+            # say "out of memory" rather than "could not be built". Only the reason
+            # changes: the rollback below is the same either way. npm exits 1, not
+            # 137, when its child is killed, so the proof is this cgroup's OOM
+            # count: memory.events counts kills by either OOM killer (the kernel's
+            # or a cgroup limit), anyone may read it, and it needs no pipe into grep,
+            # which a dry run would feed echoed text into.
+            BUILD_CGROUP=/sys/fs/cgroup\$(awk -F: '\$1 == "0" {print \$3}' /proc/self/cgroup 2>/dev/null)
+            oom_kills() { awk '\$1 == "oom_kill" {print \$2; found=1} END {if (!found) print 0}' "\$BUILD_CGROUP/memory.events" 2>/dev/null || echo 0; }
+            BUILD_OOM_BEFORE=\$(oom_kills)
+            {$asUser}env "PATH={$node}:/usr/local/bin:/usr/bin:/bin" "NODE_OPTIONS=--max-old-space-size=\${BUILD_HEAP_MB}" npm --prefix {$release}/frontend run build:source || {
+                BUILD_RC=\$?
+                if [ "\$BUILD_RC" = 137 ] || [ "\$(oom_kills)" -gt "\$BUILD_OOM_BEFORE" ]; then
+                    STEP=frontend_build_out_of_memory
+                fi
+                false
+            }
+        fi
 
         # The first step that changes anything outside the release directory,
         # and so the first one after LAST_SAFE_STEP. It is deliberately not
@@ -283,7 +294,7 @@ class ReleaseUpdateScript
 
         note maintenance_on
         {$asUser}{$php} {$liveBackend}/artisan down --retry=60
-        if ! {$run}sudo systemctl stop {$this->service('queue')}; then
+        if ! {$systemctl} stop {$this->service('queue')}; then
             QUEUE_STOP_FAILED=1
             STEP=configure_queue_worker
             false
@@ -307,9 +318,9 @@ class ReleaseUpdateScript
         # A graceful reload can preserve workers and shared OPcache entries for
         # the stable /current/backend path after the symlink moves. Restart so
         # the first health probe can only execute code from the new release.
-        {$run}sudo systemctl restart {$this->service('php_fpm')}
-        {$run}sudo systemctl restart {$this->service('frontend')}
-        {$run}sudo systemctl restart {$this->service('queue')}
+        {$systemctl} restart {$this->service('php_fpm')}
+        {$systemctl} restart {$this->service('frontend')}
+        {$systemctl} restart {$this->service('queue')}
 
         note verify
         {$this->verify($health, $version, $dryRun)}
@@ -398,7 +409,7 @@ class ReleaseUpdateScript
         done
         test "\$FRONTEND_OK" = "1"
 
-        sudo systemctl is-active --quiet {$queue}
+        ask_systemctl is-active --quiet {$queue}
         BASH;
     }
 

@@ -1,3 +1,4 @@
+import { apiUrl } from "@/lib/api/address";
 import { api } from "@/lib/api/client";
 import { CHUNK_THRESHOLD_BYTES, MAX_CHUNK_BYTES, chunkSizeFor } from "@/lib/files/chunk-size";
 
@@ -26,20 +27,17 @@ export function restoreFileContent(appId, path, backup, { safetyCopy = true } = 
 }
 
 export function fileDownloadUrl(appId, path) {
-  const base = process.env.NEXT_PUBLIC_API_URL;
-  return `${base}/api/applications/${appId}/files/download?path=${encodeURIComponent(path)}`;
+  return `${apiUrl()}/api/applications/${appId}/files/download?path=${encodeURIComponent(path)}`;
 }
 
 // The download endpoint sends nosniff, which stops SVGs from rendering.
 export function fileThumbnailUrl(appId, path) {
-  const base = process.env.NEXT_PUBLIC_API_URL;
-  return `${base}/api/applications/${appId}/files/preview?path=${encodeURIComponent(path)}`;
+  return `${apiUrl()}/api/applications/${appId}/files/preview?path=${encodeURIComponent(path)}`;
 }
 
 // The caller must revoke the object URL when the preview closes.
 export async function fetchFilePreview(appId, path, { signal } = {}) {
-  const base = process.env.NEXT_PUBLIC_API_URL;
-  const url = `${base}/api/applications/${appId}/files/preview?path=${encodeURIComponent(path)}`;
+  const url = `${apiUrl()}/api/applications/${appId}/files/preview?path=${encodeURIComponent(path)}`;
 
   const response = await fetch(url, {
     credentials: "include",

@@ -2,6 +2,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { serverLocale } from "@/lib/i18n/server-locale";
+import { apiUrl, panelUrl } from "@/lib/api/address";
 import { fetchWithRetry } from "@/lib/api/retry";
 import { RateLimitedError } from "@/lib/api/rate-limited";
 import { PanelUnavailableError } from "@/lib/api/unavailable";
@@ -19,7 +20,7 @@ export const getPermissions = cache(async (level, applicationId) => {
   const suffix = query.size ? `?${query}` : "";
 
   // An empty list means no permissions, not a failed lookup.
-  const url = `${process.env.NEXT_PUBLIC_API_URL}/api/permissions${suffix}`;
+  const url = `${apiUrl()}/api/permissions${suffix}`;
 
   let res;
   try {
@@ -29,8 +30,8 @@ export const getPermissions = cache(async (level, applicationId) => {
           Accept: "application/json",
           "Accept-Language": locale,
           cookie: cookieStore.toString(),
-          Referer: process.env.NEXT_PUBLIC_APP_URL,
-          Origin: process.env.NEXT_PUBLIC_APP_URL,
+          Referer: panelUrl(),
+          Origin: panelUrl(),
         },
         cache: "no-store",
         signal,

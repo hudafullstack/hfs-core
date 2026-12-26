@@ -61,3 +61,23 @@ npm run build
 
 We can only accept code from outside with a signed contributor agreement. We'll publish it here before we
 accept the first contribution.
+
+## Making a release
+
+A release brings the interface ready-made, so that nobody's server has to build it. Do this for the commit that
+sets `VERSION`:
+
+```bash
+cd frontend
+node scripts/pack-interface.mjs --push
+```
+
+It builds the committed `frontend/`, checks the result and sends it to this repository, under `refs/interface/`. A
+normal clone doesn't download that. It also writes `interface.json`, which names the code and the finished
+interface that belongs to it. Commit that file together with `VERSION`. If you forget it, `npm test` fails on that
+commit. The release would still work, but every server would build the interface itself.
+
+Before you publish the release, run the same command again. It says "origin has it" when everything is in place.
+
+Only maintainers make `interface.json`. Every server runs what it names, so never accept a change to it in a pull
+request.

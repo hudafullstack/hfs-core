@@ -55,7 +55,15 @@ const workers = buildWorkers();
 const nextConfig = {
   output: 'standalone',
   outputFileTracingRoot: __dirname,
-  ...(workers === undefined ? {} : { experimental: { cpus: workers } }),
+  // next/image isn't used, so its image library (19 MB, a different one per processor type) stays out.
+  images: { unoptimized: true },
+  outputFileTracingExcludes: { '*': ['node_modules/sharp/**', 'node_modules/@img/**'] },
+  experimental: {
+    ...(workers === undefined ? {} : { cpus: workers }),
+    // Half a gigabyte of cache for the next build. A server never uses it, and writing it costs a
+    // fifth of the build's memory.
+    turbopackFileSystemCacheForBuild: false,
+  },
 };
 
 export default withNextIntl(nextConfig);

@@ -33,7 +33,7 @@ return [
         'resync_site_configs' => 'Actualizando configuraciones de aplicaciones',
         'configure_services' => 'Ajustando servicios',
         'optimize' => 'Reconstruyendo cachés',
-        'frontend_build' => 'Compilando la interfaz (esta es la parte lenta)',
+        'frontend_build' => 'Configurando la interfaz',
         'sync_privileges' => 'Actualizando los privilegios del panel',
         'configure_app_shell' => 'Configurando el inicio de sesión en el contenedor para las aplicaciones Docker',
         'configure_queue_worker' => 'Configurando el procesador de la cola',

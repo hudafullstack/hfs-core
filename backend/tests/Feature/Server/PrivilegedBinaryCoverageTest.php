@@ -23,7 +23,8 @@
 // `apt-config` reads apt.conf.d, which is world-readable: no root needed.
 // `gpg --show-keys` reads a signing key the panel just downloaded into its own temporary
 // directory, with a throwaway home (PhpRepository): nothing it touches needs root.
-const RUNS_UNPRIVILEGED = ['ip', 'grep', 'apt-config', 'gpg'];
+// `pgrep` looks for a running update by its name, which any account may see.
+const RUNS_UNPRIVILEGED = ['ip', 'grep', 'apt-config', 'gpg', 'pgrep'];
 
 it('elevates every binary the code actually runs', function () {
     $allowed = array_merge(

@@ -44,6 +44,7 @@ APP_USER="${APP_USER:-${PANEL_SLUG}}"
 # Self-update writes its runner script and progress here. Outside APP_DIR: the checkout it runs
 # would destroy both.
 UPDATE_STATE_DIR="${UPDATE_STATE_DIR:-/var/lib/${PANEL_SLUG}-update}"
+DETAILS_FILE=/root/panel-details.txt
 # What an administrator sees on SSH login: the install keeps its progress here and LOGIN_SCRIPT
 # reads it (see start_login_status). Outside APP_DIR like the update state, and readable by every
 # account because it holds step names and addresses, never a secret.
@@ -325,8 +326,8 @@ run_systemctl() {
     done
 }
 
-# Is this systemctl output systemd being briefly unreachable, not a real failure? All five were seen
-# racing systemctl against a real daemon-reexec on Ubuntu 24.04. Only ever asked about systemctl's
+# Is this systemctl output systemd being briefly unreachable, not a real failure? All of them were seen
+# racing systemctl against a real daemon-reexec, the third on Ubuntu 26.04. Only ever asked about systemctl's
 # own output: "connection reset by peer" from curl or git means something else. The panel retries
 # the same answers (config/server.php transient.patterns and transient.systemctl_patterns).
 systemd_was_busy() {
@@ -334,6 +335,7 @@ systemd_was_busy() {
 
     [[ "$text" == *"disconnected from message bus"* \
         || "$text" == *"failed to connect to bus"* \
+        || "$text" == *"scope bus via local transport"* \
         || "$text" == *"transport endpoint is not connected"* \
         || "$text" == *"connection reset by peer"* \
         || "$text" == *"d-bus connection terminated"* ]]
@@ -863,6 +865,8 @@ Control panel installer
                                terminal to ask on, the default (lemp) is used.
   --domain=panel.example.com   Use your own domain instead of a nip.io name.
                                Point its A record at this server first.
+                               A server that has the panel keeps its stack and
+                               its domain when you run this again without them.
   --email=you@example.com      Contact address for the Let's Encrypt account.
   --branch=stable              Branch to install from: stable is the newest
                                release, main the development version.
@@ -988,6 +992,20 @@ validate_inputs() {
         || input_refused "APP_DIR must be an absolute path at least two levels deep, like /var/www/panel, with no spaces or '..'. Got: ${APP_DIR}"
 }
 
+# Asked of the processes, not of systemd: that one may be busy, and an update can run without a unit.
+update_is_running() {
+    pgrep -f "${UPDATE_STATE_DIR}/update-[0-9]+\.sh" >/dev/null 2>&1
+}
+
+# The panel's own update changes the same files. It ends by itself, also when it fails; one that hangs is
+# stopped by hand, and end_cut_off_update puts right what it left.
+no_update_running() {
+    update_is_running || return 0
+    die "the panel is being updated at this moment. Wait until that is done, then run this again.
+     If it has been stuck for half an hour, stop it first:  sudo systemctl stop 'panel-update-*'
+     Nothing has been changed on this server."
+}
+
 preflight() {
     validate_inputs
     validate_central_inputs
@@ -1101,14 +1119,14 @@ dry_run_plan() {
         step "Dry run — the checks passed; nothing was changed"
         printf '     A real run would, in order:\n'
     fi
-    printf '       - make sure there is swap for the build\n'
+    printf '       - make sure there is enough swap\n'
     printf '       - create the %s account\n' "$APP_USER"
     printf '       - install every package for the %s stack (%s) in one go\n' "$STACK" "$WEB_SERVER"
     printf '       - install Node\n'
     printf '       - fetch the panel into %s\n' "$APP_DIR"
     printf '       - configure Redis, mail, PHP and %s\n' "$WEB_SERVER"
     printf '       - get a certificate for %s\n' "$PANEL_HOST"
-    printf '       - set up the backend, build the frontend, start the services\n'
+    printf '       - set up the backend and the interface, start the services\n'
     printf '       - write the sudo grant and open ports 22, 80 and 443\n\n'
     printf '     Run again without --dry-run to install.\n\n'
 }
@@ -1623,8 +1641,21 @@ fresh_server_check() {
 
 # ─── Stack ───────────────────────────────────────────────────────────────────
 
+# The stack of the panel that is here already, or nothing.
+saved_stack() {
+    [[ -f "${APP_DIR}/backend/.env" ]] || return 0
+    sed -nE 's/^Stack: +([a-z]+)$/\1/p' "$DETAILS_FILE" 2>/dev/null | tail -n1 || true
+}
+
 resolve_stack() {
     step "Choosing the stack"
+
+    # A second run without the option is no wish for another stack: taking lemp put nginx beside
+    # the web server that was there.
+    if [[ -z "$STACK" ]]; then
+        STACK="$(saved_stack)"
+        [[ -z "$STACK" ]] || say "     as on the first run"
+    fi
 
     # Ask on /dev/tty, never stdin: under `curl … | bash` the script itself is on stdin, so a
     # plain `read` would swallow the rest of the script. No terminal means no question.
@@ -1747,8 +1778,18 @@ saved_panel_host() {
     sed -nE 's|^FRONTEND_URL="?https?://([^/":]+).*|\1|p' "$env_file" 2>/dev/null | tail -n1 || true
 }
 
+# The domain of their own an earlier run gave this panel, or nothing. The automatic names are made again
+# from the address the server has now.
+saved_domain() {
+    local host
+    host="$(saved_panel_host)"
+    [[ "$host" =~ ^panel\.[0-9]{1,3}(-[0-9]{1,3}){3}\.(nip|sslip)\.io$ ]] || printf '%s' "$host"
+}
+
 resolve_hostnames() {
     step "Working out the address"
+
+    [[ -n "$DOMAIN" ]] || DOMAIN="$(saved_domain)"
 
     # Saved for the panel too (SERVER_PUBLIC_IP), as its last way to know its own address when
     # the server sees only a private one and no cloud metadata service answers (e.g. behind a
@@ -1797,11 +1838,11 @@ resolve_hostnames() {
 
 # ─── Swap ────────────────────────────────────────────────────────────────────
 
-# RAM + swap the install needs while the frontend build runs, measured rather than assumed:
-# a clean `next build` peaks at ~3.3 GB and the panel's services already use ~0.6 GB.
-# With less (2 GB RAM + 1.1 GB swap) the kernel OOM-kills the build; with 1 GB RAM the box
-# thrashes until SSH stops answering. Keep in step with panel_update.preflight.min_free_memory_mb
-# (that check sees the running services, so it asks for the build alone: 3584).
+# RAM + swap a server needs to build the interface itself, measured rather than assumed: a clean
+# `next build` peaks at ~3.3 GB and the panel's services already use ~0.6 GB. With less (2 GB RAM +
+# 1.1 GB swap) the kernel OOM-kills the build; with 1 GB RAM the box thrashes until SSH stops
+# answering. A release brings its interface ready-made, so this is for the exceptions: changed code
+# in frontend/, or a download that fails (see build_frontend).
 BUILD_MEMORY_MB=4608
 
 # Every box gets swap, even with RAM to spare: with none, the first spike (backup, restore,
@@ -1862,6 +1903,9 @@ MIN_DISK_MB=5120
 # A Docker server also stores every application's images here: the install writes ~3.8 GB and
 # a large 1-Click Recipe can pull 8 GB or more.
 DOCKER_MIN_DISK_MB=20480
+# A server that has the panel already: as much as an update asks for (panel_update.php,
+# min_free_disk_mb). With the numbers above, a server in use could not be repaired.
+RERUN_MIN_DISK_MB=2048
 
 # Every failed requirement, collected so the refusal names them all at once
 # instead of one per run.
@@ -1988,6 +2032,9 @@ check_requirements() {
 
     need_disk=$MIN_DISK_MB
     [[ "$STACK" == "docker" ]] && need_disk=$DOCKER_MIN_DISK_MB
+    if [[ "${FRESH_CHECK:-}" == "rerun" && -f "${APP_DIR}/backend/.env" ]]; then
+        need_disk=$RERUN_MIN_DISK_MB
+    fi
     free_var=$(req_free_mb /var)
     free_var=${free_var:-0}
     # The swapfile is created on /; on the same disk as /var it uses the same free space.
@@ -2481,7 +2528,7 @@ early_work_next() {
     elif [[ "$EARLY_TRIED" != *"|fetch|"* ]] && command -v git >/dev/null 2>&1; then
         early_item fetch "fetching the panel" fetch_source_body
     elif [[ "$EARLY_TRIED" != *"|deps|"* && "$EARLY_DONE" == *"|node|"* && "$EARLY_DONE" == *"|fetch|"* ]]; then
-        early_item deps "downloading the interface's packages" frontend_deps
+        early_item deps "downloading the interface" frontend_download
     fi
     return 0
 }
@@ -3122,6 +3169,33 @@ fetch_source() {
     fetch_source_body
 }
 
+# The server went down in the middle of an update of the panel: the panel is closed for one, or one says
+# it is running, and there is none.
+update_was_cut_off() {
+    ! update_is_running || return 1
+    [[ -f "${APP_DIR}/backend/storage/framework/down" ]] \
+        || grep -qs '"status":"running"' "$UPDATE_STATE_DIR"/update-*.json
+}
+
+# What such an update wrote in its last half minute can be there as empty files: objects git then refuses
+# to work with, packages composer takes for installed, a cached configuration no artisan command starts
+# with. So the code and its packages come from the download alone. The settings, the database and the
+# backups are ignored by git and stay as they are. Everything else in here is from the update: it only
+# starts on a checkout without changes of its own.
+replace_code() {
+    local url fresh="${APP_DIR}.download" backend="${APP_DIR}/backend"
+    url="$(git -C "$APP_DIR" config --get remote.origin.url 2>/dev/null)" || url="$REPO_URL"
+
+    run rm -rf "$fresh"
+    run git clone --depth 1 --no-checkout --branch "$REPO_BRANCH" -- "$url" "$fresh"
+    run mv "${APP_DIR}/.git" "${fresh}/before"
+    run mv "${fresh}/.git" "${APP_DIR}/.git"
+    run git -C "$APP_DIR" reset --hard "origin/${REPO_BRANCH}"
+    run git -C "$APP_DIR" clean -qfd
+    run find "${backend}/bootstrap/cache" "${backend}/storage/framework/views" -name '*.php' -delete
+    run rm -rf "$fresh" "${backend}/vendor"
+}
+
 # The step without its header, for early_work_next — see install_node_body.
 fetch_source_body() {
     # git >=2.35.2 refuses a repo whose top-level directory belongs to another user ("dubious
@@ -3132,7 +3206,12 @@ fetch_source_body() {
         run git config --global --add safe.directory "$APP_DIR"
     fi
 
-    if [[ -d "${APP_DIR}/.git" ]]; then
+    if [[ -d "${APP_DIR}/.git" ]] && update_was_cut_off; then
+        progress_start "downloading the panel"
+        replace_code
+        progress_stop
+        ok "the last update was cut off; the panel's code is the latest ${REPO_BRANCH} again"
+    elif [[ -d "${APP_DIR}/.git" ]]; then
         # As ${APP_USER}: a fetch run as root leaves a root-owned .git/FETCH_HEAD that the
         # panel's own updater could never rewrite.
         # An explicit refspec, not a bare branch name: the --depth 1 clone pins remote.origin.fetch
@@ -3611,11 +3690,31 @@ prime_runtime_catalogues() {
 
 # ─── Frontend ────────────────────────────────────────────────────────────────
 
+# frontend/scripts/finished-interface.mjs, as the panel's account: `install` puts the interface that
+# comes with this code into frontend/.next, `fetch` only downloads it. Fails when there is none; the
+# caller builds then. Not through run(): a failure is an answer here.
+finished_interface() {
+    local dir="${APP_DIR}/frontend" node_dir
+
+    [[ -f "${dir}/scripts/finished-interface.mjs" ]] || return 1
+    [[ -x "${NODE_BIN:-}" ]] || NODE_BIN=$(find_node_bin)
+    [[ -x "${NODE_BIN:-}" ]] || return 1
+    node_dir=$(dirname "$NODE_BIN")
+
+    sudo -u "$APP_USER" -H env "PATH=${node_dir}:/usr/local/bin:/usr/bin:/bin" \
+        node "${dir}/scripts/finished-interface.mjs" "$1" >>"$LOG_FILE" 2>&1
+}
+
+# While the package lock is held: the finished interface, or the packages to build one.
+frontend_download() {
+    finished_interface fetch || frontend_deps
+}
+
 build_frontend() {
-    step "Building the panel"
+    step "Setting up the interface"
 
     local dir="${APP_DIR}/frontend"
-    # Next inlines NEXT_PUBLIC_* at build time, so this must be the final scheme (TLS is settled
+    # The interface reads both when it starts, so this must be the final scheme (TLS is settled
     # before this runs).
     local scheme="$SCHEME"
     local api_base="${scheme}://${API_HOST}"
@@ -3625,6 +3724,21 @@ build_frontend() {
     chown "${APP_USER}:${APP_USER}" "${dir}/.env.production"
 
     chown -R "${APP_USER}:${APP_USER}" "$dir"
+
+    local finished=1
+    progress_start "downloading the interface"
+    finished_interface install || finished=0
+    progress_stop
+    if (( finished )); then
+        # Up to v8.0.3 it was built here; what that needed (750 MB) is of no use any more.
+        run rm -rf "${dir}/node_modules"
+        ok "the interface of this release"
+        return 0
+    fi
+    say "     This code has no ready-made interface, or it could not be downloaded, so this server builds it"
+    # Not `build`, which would look for a finished one again. Releases up to v8.0.3 only have that one.
+    local target="build"
+    grep -qF '"build:source":' "${dir}/package.json" 2>/dev/null && target="build:source"
 
     # npm has a `#!/usr/bin/env node` shebang, so it runs under the first node on PATH; pinning
     # PATH makes the build use the version we installed.
@@ -3695,7 +3809,7 @@ build_frontend() {
             fi
             exec sudo -u "$APP_USER" -H env "PATH=${node_dir}:/usr/local/bin:/usr/bin:/bin" \
                 "NODE_OPTIONS=--max-old-space-size=${heap_mb}" \
-                npm --prefix "$dir" run build
+                npm --prefix "$dir" run "$target"
         ) >>"$LOG_FILE" 2>&1 || rc=$?
         progress_stop
         echo "$adj" >"/proc/$BASHPID/oom_score_adj" 2>/dev/null || true
@@ -3707,7 +3821,7 @@ build_frontend() {
                 continue
             fi
             build_was_killed "$rc" "$since" "$oom_before" && die "$(build_kill_message)"
-            report_failure "This command failed. Its output is in the log." "\$ npm --prefix ${dir} run build"
+            report_failure "This command failed. Its output is in the log." "\$ npm --prefix ${dir} run ${target}"
             exit 1
         fi
         break
@@ -4082,8 +4196,8 @@ test_ols_config() {
 #
 # OpenLiteSpeed resolves a context's `location` at config-load time and fails with
 # `path is not accessible` if it is missing (nginx/Apache resolve per request).
-# configure_web_server() runs before build_frontend() on purpose (Next inlines NEXT_PUBLIC_* at
-# build time), so frontend/.next and the acme-challenge directory do not exist yet.
+# configure_web_server() runs before build_frontend() on purpose (the interface starts with the final
+# addresses), so frontend/.next and the acme-challenge directory do not exist yet.
 # Dropping the acme-challenge context breaks `certbot --webroot`: issuance gets Laravel's 404.
 # Owned by the panel account because build_frontend() writes into .next as that user.
 ensure_ols_context_paths() {
@@ -6385,7 +6499,7 @@ send_progress() {
 write_details_file() {
     (( DRY_RUN )) && return 0
 
-    local file=/root/panel-details.txt tmp
+    local file="$DETAILS_FILE" tmp
     tmp="$(mktemp /root/.panel-details.XXXXXX 2>/dev/null)" || { warn "could not write ${file}"; return 0; }
 
     if {
@@ -6687,6 +6801,23 @@ certificate_hint() {
     esac
 }
 
+# An update that was cut off (the server went down in the middle of it) leaves the panel closed for
+# everybody, itself "running" so that no other can start, and the interface it kept. What was missing
+# has been done by now (see replace_code). Nothing to do otherwise.
+end_cut_off_update() {
+    # Started in the panel after no_update_running had looked: it needs the interface it kept to go back.
+    if update_is_running; then
+        warn "an update of the panel was started meanwhile. When it is done, run this again"
+        return 0
+    fi
+    run rm -rf "${APP_DIR}/frontend/.next.panel-previous"
+    sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan panel:end-cut-off-update' -- "${APP_DIR}/backend" "${PANEL_PHP_BIN}" >>"$LOG_FILE" 2>&1 \
+        || warn "an earlier update that was cut off could not be ended — see $LOG_FILE"
+    if update_was_cut_off; then
+        run sed -i 's/"status":"running"/"status":"cut_off"/' "$UPDATE_STATE_DIR"/update-*.json
+    fi
+}
+
 finish() {
     step "Finishing up"
 
@@ -6697,6 +6828,7 @@ finish() {
     run sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan config:cache' -- "$backend" "${PANEL_PHP_BIN}"
     run sudo -u "$APP_USER" -H sh -c 'cd "$1" && exec "$2" artisan route:cache' -- "$backend" "${PANEL_PHP_BIN}"
     ok "configuration cached"
+    end_cut_off_update
 
     # Close the checkout to every local account but the web server's: it is 755 all the way down,
     # and config:cache has just written the APP_KEY and the Redis password into a 644 file inside
@@ -6798,6 +6930,7 @@ main() {
 
     phase 1 "Checking the server"
     preflight
+    no_update_running
     resolve_stack
     resolve_hostnames
     check_requirements
@@ -6833,9 +6966,8 @@ main() {
     configure_redis
     configure_mail
     configure_fpm
-    # nginx and TLS come before the two things that bake URLs in, the backend's .env and the
-    # frontend's build: Next inlines NEXT_PUBLIC_* at build time, so building first ships a panel
-    # calling https on a server answering http.
+    # nginx and TLS come before the two files that hold the panel's addresses, the backend's .env and
+    # the interface's .env.production: written first, they would say https on a server answering http.
     configure_web_server
     phase 6 "Setting up HTTPS"
     # Ports first: the certificate request needs port 80 reachable through an active ufw.

@@ -21,7 +21,7 @@ function drainUpdateFlow(string $shape, string $failure = ''): array
     file_put_contents($root.'/backend/.env', '');
     symlink($root.'/releases/previous', $root.'/current');
     $stub = (string) file_get_contents(base_path('tests/Fixtures/queue-drain/update-command.sh'));
-    foreach (['sudo', 'git', 'systemctl', 'php', 'composer', 'npm', 'curl', 'chown', 'rm', 'ln', 'mv', 'tar', 'sleep'] as $name) {
+    foreach (['sudo', 'git', 'systemctl', 'php', 'composer', 'node', 'npm', 'curl', 'ss', 'chown', 'rm', 'ln', 'mv', 'tar', 'sleep'] as $name) {
         file_put_contents($root.'/bin/'.$name, $stub);
         chmod($root.'/bin/'.$name, 0700);
     }
@@ -90,6 +90,8 @@ it('does not advance or automatically retry queue actions when the initial drain
     expect($result['exit'])->toBe(1)->and(substr_count($result['log'], 'systemctl stop fixture-queue.service'))->toBe(2)
         // One sudo line plus its fixture systemctl invocation; no second stop.
         ->and($result['log'])->not->toContain('systemctl restart fixture-queue.service', 'restore-called', 'artisan migrate ');
+    // Nothing has changed yet, so the panel opens again.
+    expect(strrpos($result['log'], 'artisan up'))->toBeGreaterThan(strpos($result['log'], 'artisan down'));
 })->with(['in-place', 'release']);
 
 it('drains before rollback code or database undo instead of restoring over an active job', function (string $shape) {
@@ -162,3 +164,24 @@ it('checks the new version before the panel opens again', function (string $shap
     $failed = drainUpdateFlow($shape, 'health')['log'];
     expect(preg_match_all('#^php \S*artisan up$#m', $failed))->toBe(1);
 })->with(['in-place', 'release']);
+
+it('opens the panel again even when a service does not restart on the way back', function (string $shape) {
+    $result = drainUpdateFlow($shape, 'fpm');
+
+    expect($result['exit'])->toBe(1)->and($result['state']['status'])->toBe('failed')
+        ->and($result['state']['reason'])->toStartWith('restart_services')
+        ->and($result['state']['rolled_back'])->toBeTrue();
+    $lastTry = strrpos($result['log'], 'systemctl restart fixture-fpm.service');
+    foreach (['systemctl restart fixture-frontend.service', 'systemctl restart fixture-queue.service', 'artisan up'] as $after) {
+        expect(strrpos($result['log'], $after))->toBeGreaterThan($lastTry);
+    }
+})->with(['in-place', 'release']);
+
+it('opens the panel on the new code when the queue worker does not stop for the way back', function () {
+    $result = drainUpdateFlow('in-place', 'fpm-and-queue');
+
+    expect($result['exit'])->toBe(1)->and($result['state']['status'])->toBe('failed')
+        ->and($result['state']['rolled_back'])->toBeFalse()
+        ->and($result['log'])->not->toContain('checkout --force aaaaaaaaaa', 'restore-called');
+    expect(strrpos($result['log'], 'artisan up'))->toBeGreaterThan(strrpos($result['log'], 'systemctl stop'));
+});

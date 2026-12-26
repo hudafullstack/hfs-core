@@ -33,7 +33,7 @@ return [
         'resync_site_configs' => 'Обновление конфигураций приложений',
         'configure_services' => 'Настройка сервисов',
         'optimize' => 'Перестраиваются кэши',
-        'frontend_build' => 'Собирается интерфейс (это самая долгая часть)',
+        'frontend_build' => 'Настраивается интерфейс',
         'sync_privileges' => 'Обновляются права панели',
         'configure_app_shell' => 'Настройка входа в контейнер для приложений Docker',
         'configure_queue_worker' => 'Настраивается обработчик очереди',

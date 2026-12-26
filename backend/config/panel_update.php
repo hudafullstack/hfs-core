@@ -22,14 +22,6 @@ return [
     'timeout_seconds' => (int) env('PANEL_UPDATE_TIMEOUT', 8),
 
     /*
-     * Preflight thresholds for an in-place update. The frontend build (npm ci + next build) is
-     * the heaviest step and fails first on a small VPS.
-     *
-     * The memory floor is measured (the build is OOM-killed at 2000–2500 MB) and is checked
-     * against available memory *plus free swap* — see UpdatePreflight::freeMemory() and
-     * install.sh's configure_swap(). PANEL_UPDATE_MIN_MEMORY_MB is the escape hatch.
-     */
-    /*
      * One-time repairs a release brings to servers that already exist, run by
      * `panel:configure-services` after it has configured the drivers.
      *
@@ -109,8 +101,14 @@ return [
      */
     'app_user' => env('PANEL_APP_USER', 'panel'),
 
+    /*
+     * What an in-place update needs before it starts. Memory is available memory *plus free swap*
+     * (UpdatePreflight::freeMemory()) and covers composer and artisan: a release brings its
+     * interface ready-made. If the server has to build it after all and runs out of memory, the
+     * update rolls back and says so (`frontend_build_out_of_memory`).
+     */
     'preflight' => [
         'min_free_disk_mb' => (int) env('PANEL_UPDATE_MIN_DISK_MB', 2048),
-        'min_free_memory_mb' => (int) env('PANEL_UPDATE_MIN_MEMORY_MB', 3584),
+        'min_free_memory_mb' => (int) env('PANEL_UPDATE_MIN_MEMORY_MB', 768),
     ],
 ];

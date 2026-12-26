@@ -33,7 +33,7 @@ return [
         'resync_site_configs' => 'Actualisation des configurations des applications',
         'configure_services' => 'Réglage des services',
         'optimize' => 'Reconstruction des caches',
-        'frontend_build' => 'Compilation de l’interface (c’est la partie lente)',
+        'frontend_build' => 'Mise en place de l’interface',
         'sync_privileges' => 'Mise à jour des privilèges du panneau',
         'configure_app_shell' => 'Configuration de la connexion au conteneur pour les applications Docker',
         'configure_queue_worker' => 'Configuration du processus de file d’attente',

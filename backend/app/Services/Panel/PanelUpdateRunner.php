@@ -2,6 +2,7 @@
 
 namespace App\Services\Panel;
 
+use App\Console\Commands\PanelEndCutOffUpdate;
 use App\Enums\PanelUpdateStatus;
 use App\Models\PanelUpdate;
 use App\Services\ActivityLogger;
@@ -142,6 +143,35 @@ class PanelUpdateRunner
             return $update;
         }
 
+        return $this->record($update, $state);
+    }
+
+    /**
+     * End an update whose script is gone because the server went down in the middle of it. For
+     * install.sh, which has done by now what the update had not ({@see PanelEndCutOffUpdate}): it
+     * succeeded when the panel is on its version or a later one, and failed at its step otherwise.
+     *
+     * @param  array{version: ?string, commit_hash: ?string}  $installed
+     */
+    public function endCutOff(PanelUpdate $update, array $installed): PanelUpdate
+    {
+        $arrived = $update->to_version !== null && $installed['version'] !== null
+            && version_compare(ltrim($installed['version'], 'vV'), ltrim($update->to_version, 'vV'), '>=');
+        // No step yet: the script never ran.
+        $step = $update->current_step ?? 'launch';
+
+        return $this->record($update, [
+            'step' => $step,
+            'status' => $arrived ? 'succeeded' : 'failed',
+            'reason' => $step,
+            'rolled_back' => false,
+            'commit' => $installed['commit_hash'],
+        ]);
+    }
+
+    /** @param  array<string, mixed>  $state  as the script writes it */
+    private function record(PanelUpdate $update, array $state): PanelUpdate
+    {
         $attributes = ['current_step' => (string) $state['step']];
 
         if ($state['status'] === 'running') {

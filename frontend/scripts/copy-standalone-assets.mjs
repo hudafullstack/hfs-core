@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { linkSettings } from "./finished-interface.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const standalone = path.join(root, ".next", "standalone");
@@ -28,3 +29,5 @@ for (const { from, to } of copies) {
   const count = fs.readdirSync(from, { recursive: true }).length;
   console.log(`build: ${from} → ${to} (${count} entries)`);
 }
+
+linkSettings(root, standalone);

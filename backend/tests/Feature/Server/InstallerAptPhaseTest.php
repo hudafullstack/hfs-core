@@ -101,7 +101,7 @@ it('uses no apt after the package step', function () {
 });
 
 it('does only package-free work while it waits for the lock', function () {
-    foreach (['install_node_body', 'fetch_source_body', 'frontend_deps'] as $item) {
+    foreach (['install_node_body', 'fetch_source_body', 'frontend_download'] as $item) {
         foreach (installerCallClosure($item) as $fn => $source) {
             $code = implode("\n", array_filter(explode("\n", $source), fn ($l) => ! str_starts_with(ltrim($l), '#')));
 
@@ -124,7 +124,7 @@ it('runs the steps in the order the overlap depends on', function () {
         ->and($at('install_node'))->toBeLessThan($at('fetch_source'))
         ->and($at('fetch_source'))->toBeLessThan($at('configure_mail'))
         ->and($at('configure_mail'))->toBeLessThan($at('configure_tls'))
-        // The build stays after the API: it prerenders /api/branding.
+        // The interface stays after the certificate: its addresses say http or https.
         ->and($at('configure_tls'))->toBeLessThan($at('setup_backend'))
         ->and($at('setup_backend'))->toBeLessThan($at('build_frontend'));
 });
@@ -373,7 +373,7 @@ describe('work done while the lock is held', function () {
             run() { if ! "$@"; then report_failure "This command failed."; exit 1; fi; }
             install_node_body() { echo "ITEM node"; }
             fetch_source_body() { echo "ITEM fetch"; }
-            frontend_deps() { echo "ITEM deps"; }
+            frontend_download() { echo "ITEM deps"; }
             '.$tools.'
             '.$items.'
             wait_for_apt_lock
@@ -383,13 +383,13 @@ describe('work done while the lock is held', function () {
         return $run;
     }
 
-    it('installs Node, fetches the panel and runs npm ci while waiting, checking the lock between', function () {
+    it('installs Node, fetches the panel and its interface while waiting, checking the lock between', function () {
         $run = earlyWait(5);
 
         expect($run['code'])->toBe(0, $run['out'])
             ->and($run['out'])->toContain('→ while we wait: installing Node 24 (fnm)...')
             ->and($run['out'])->toContain('→ while we wait: fetching the panel...')
-            ->and($run['out'])->toContain("→ while we wait: downloading the interface's packages...")
+            ->and($run['out'])->toContain('→ while we wait: downloading the interface...')
             ->and($run['out'])->toContain('AFTER EARLY_DONE=|node|fetch|deps|');
 
         // The items' own output goes to the log, in order, the lock checked between each.
@@ -415,7 +415,7 @@ describe('work done while the lock is held', function () {
             ->and($run['out'])->not->toContain('SENT')
             ->and($run['out'])->not->toContain('NOT REACHED')
             ->and($run['out'])->toContain('LOG:while waiting: stopped: This command failed.')
-            // npm ci needs Node, so it is not tried without it.
+            // The interface's download needs Node, so it is not tried without it.
             ->and($run['out'])->not->toContain('LOG:ITEM deps')
             ->and($run['out'])->toContain('AFTER EARLY_DONE=|fetch|');
     });

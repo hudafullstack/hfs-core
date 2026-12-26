@@ -395,6 +395,7 @@ describe('nothing long runs unwatched', function () {
         ['fetch_source_body', 'downloading the panel'],
         ['setup_backend', "installing the API's PHP dependencies"],
         ['frontend_deps', "downloading the interface's packages"],
+        ['build_frontend', 'downloading the interface'],
         ['build_frontend', 'building the interface'],
         ['certbot_issue', "getting a certificate from Let's Encrypt"],
         ['finish', 'checking the installation'],

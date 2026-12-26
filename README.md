@@ -130,8 +130,10 @@ What you see in your panel depends on the type of server you choose during the i
 
 The installer checks your server first. If something doesn't fit, it tells you and changes nothing.
 
-Building the panel needs 4.5 GB of memory. If your server has less, the installer uses part of the disk as
-extra memory (swap). On a server with 2 GB, that takes about 2.6 GB on top of the disk space above.
+The interface comes ready-made with every release, so your server doesn't have to build it. It only does that if
+you change the interface's code, or if the download fails. Building the panel needs 4.5 GB of memory. If your
+server has less, the installer uses part of the disk as extra memory (swap). On a server with 2 GB, that takes
+about 2.6 GB on top of the disk space above.
 
 Not every program is available for every Ubuntu version. For example, there is no MongoDB for Ubuntu 26.04
 yet. [Supported platforms](SUPPORTED_PLATFORMS.md) has the details, also about ARM processors and LXC servers.
@@ -175,7 +177,8 @@ already done.
 ## Update
 
 In the panel, open **Admin → Panel Update**. Your websites stay online. The panel first makes a copy of its own
-database. If something goes wrong, it goes back to the old version.
+database. If something goes wrong, it goes back to the old version. If your server goes down in the middle of
+an update, run the install command again. It finishes the job and opens the panel.
 
 v8.0.0 is the first public version. If you have one of our earlier test versions, install the panel again on a
 new server, even if its version number is higher. You can't upgrade from ServerAvatar v7 yet.

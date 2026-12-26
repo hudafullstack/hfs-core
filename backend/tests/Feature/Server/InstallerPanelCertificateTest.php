@@ -74,7 +74,7 @@ describe('the names of a panel without its own domain', function () {
     function panelCertNames(string $root, string $before = ''): array
     {
         $functions = str_replace('/etc/letsencrypt/', $root.'/etc/letsencrypt/', installerFunctions(
-            'wildcard_dns_names', 'extra_certificate_name', 'saved_panel_host', 'resolve_hostnames',
+            'wildcard_dns_names', 'extra_certificate_name', 'saved_panel_host', 'saved_domain', 'resolve_hostnames',
         ));
 
         return panelCertBash($functions.'
@@ -126,6 +126,14 @@ describe('the names of a panel without its own domain', function () {
         'plain' => ['FRONTEND_URL=https://panel.203-0-113-5.sslip.io'],
         'quoted' => ['FRONTEND_URL="https://panel.203-0-113-5.sslip.io"'],
     ]);
+
+    it('leaves a panel on its own domain there on a re-run, and moves it only when asked', function () {
+        $root = panelCertRoot();
+        file_put_contents($root.'/panel/backend/.env', "FRONTEND_URL=https://panel.example.com\n");
+
+        expect(panelCertNames($root)['out'])->toContain('NAMES panel.example.com panel.example.com panel.example.com []')
+            ->and(panelCertNames($root, 'DOMAIN=new.example.com')['out'])->toContain('NAMES new.example.com new.example.com');
+    });
 
     it('starts with nip.io when the server has a new address since', function () {
         $root = panelCertRoot();

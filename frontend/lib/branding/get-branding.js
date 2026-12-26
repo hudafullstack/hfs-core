@@ -1,10 +1,14 @@
 import { cache } from "react";
+import { apiUrl } from "@/lib/api/address";
 import { brandingSchema } from "@/lib/schemas/branding";
 import { DEFAULT_BRANDING, mergeBranding } from "@/lib/branding/merge-branding";
 
 export const getBranding = cache(async () => {
+  // While the interface is built there is no API yet.
+  if (!apiUrl()) return { ...DEFAULT_BRANDING };
+
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/api/branding`, {
+    const res = await fetch(`${apiUrl()}/api/branding`, {
       next: { revalidate: 3600, tags: ["branding"] },
     });
 

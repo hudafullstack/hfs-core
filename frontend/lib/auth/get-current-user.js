@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { serverLocale } from "@/lib/i18n/server-locale";
+import { apiUrl, panelUrl } from "@/lib/api/address";
 import { fetchWithRetry } from "@/lib/api/retry";
 import { RateLimitedError } from "@/lib/api/rate-limited";
 import { PanelUnavailableError } from "@/lib/api/unavailable";
@@ -12,7 +13,7 @@ export const getMe = cache(async () => {
   const locale = await serverLocale();
 
   // Only 401/419 mean signed out; anything else goes to the error boundary.
-  const url = `${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`;
+  const url = `${apiUrl()}/api/auth/me`;
 
   let res;
   try {
@@ -22,8 +23,8 @@ export const getMe = cache(async () => {
           Accept: "application/json",
           "Accept-Language": locale,
           cookie: cookieStore.toString(),
-          Referer: process.env.NEXT_PUBLIC_APP_URL,
-          Origin: process.env.NEXT_PUBLIC_APP_URL,
+          Referer: panelUrl(),
+          Origin: panelUrl(),
         },
         cache: "no-store",
         signal,

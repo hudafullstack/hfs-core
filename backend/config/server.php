@@ -508,6 +508,8 @@ return [
             // same answers (systemd_was_busy).
             'disconnected from message bus',
             'failed to connect to bus',
+            // Ubuntu 26.04: "Failed to connect to system scope bus via local transport".
+            'scope bus via local transport',
             'transport endpoint is not connected',
         ],
 

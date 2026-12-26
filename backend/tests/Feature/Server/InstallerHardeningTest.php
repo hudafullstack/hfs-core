@@ -463,18 +463,44 @@ describe('running the installer again on a panel', function () {
         };
         $this->installed = fn (string $branch) => ($this->git)("clone -q --depth 1 --branch {$branch} file://{$this->root}/origin {$this->root}/panel");
         $this->again = function (): array {
-            $run = installerBash(installerFunctions('panel_is_ahead', 'fetch_source_body').'
+            $run = installerBash(installerFunctions('panel_is_ahead', 'update_is_running', 'update_was_cut_off', 'fetch_source_body').'
                 run() { "$@"; }; sudo() { shift 3; "$@"; }; chown() { :; }
                 progress_start() { :; }; progress_stop() { :; }
                 assert_panel_knows_stack() { :; }; fetch_release_tags() { :; }
                 export HOME='.escapeshellarg($this->root).'; DRY_RUN=0; LOG_FILE=/dev/null
-                APP_DIR='.escapeshellarg($this->root.'/panel').'; APP_USER=panel; REPO_BRANCH=stable; REPO_URL=file://'.$this->root.'/origin
+                APP_DIR='.escapeshellarg($this->root.'/panel').'; APP_USER=panel; REPO_BRANCH=stable; REPO_URL=file://'.$this->root.'/origin UPDATE_STATE_DIR=/nowhere
                 fetch_source_body >'.escapeshellarg($this->root.'/run.txt').'; cat '.escapeshellarg($this->root.'/run.txt'));
             expect($run['code'])->toBe(0, $run['out']);
 
             return [($this->git)("-C {$this->root}/panel rev-parse HEAD"), $run['out']];
         };
     });
+
+    /*
+     * The README's command has no --stack. On an OpenLiteSpeed server it installed nginx beside it and
+     * stopped there, with nginx waiting for port 80 at the next restart.
+     */
+    it('keeps the stack of the panel unless another one is named', function (string $given, bool $panel, string $expected) {
+        mkdir($this->root.'/app/backend', recursive: true);
+        file_put_contents($this->root.'/details', "ServerAvatar\nStack:          ols\nWeb server:     openlitespeed\n");
+        if ($panel) {
+            touch($this->root.'/app/backend/.env');
+        }
+
+        $run = installerBash(installerFunctions('saved_stack', 'resolve_stack').'
+            step() { :; }; say() { :; }; ok() { :; }
+            derive_php_runtime() { :; }; resolve_node_version() { :; }; PHP_VERSION=8.4; NODE_VERSION=26
+            DIM=""; RESET=""; APP_DIR='.escapeshellarg($this->root.'/app').'; DETAILS_FILE='.escapeshellarg($this->root.'/details').'
+            STACK='.$given.'
+            resolve_stack </dev/null; echo "STACK=$STACK $WEB_SERVER"');
+
+        expect($run['out'])->toContain($expected);
+    })->with([
+        'none named' => ['""', true, 'STACK=ols openlitespeed'],
+        'another one' => ['lamp', true, 'STACK=lamp apache'],
+        // Only the file is left of an earlier one.
+        'no panel' => ['lemp', false, 'STACK=lemp nginx'],
+    ]);
 
     it('keeps newer code instead of going back to the last release', function () {
         ($this->commit)('release', 'stable');
