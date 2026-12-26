@@ -19,9 +19,9 @@
     "catalog_order": 30,
     "images": {
         "app": {
-            "ref": "gitea/gitea:1",
+            "ref": "gitea/gitea:28",
             "tested": [
-                "gitea/gitea:1"
+                "gitea/gitea:28"
             ]
         }
     },

@@ -20,15 +20,15 @@
     "docs_url": "https://umami.is/docs/install",
     "images": {
         "app": {
-            "ref": "ghcr.io/umami-software/umami:3.4.0",
+            "ref": "ghcr.io/umami-software/umami:3.5.1",
             "tested": [
-                "ghcr.io/umami-software/umami:3.4.0"
+                "ghcr.io/umami-software/umami:3.5.1"
             ]
         },
         "db": {
-            "ref": "postgres:16.15-alpine",
+            "ref": "postgres:16.16-alpine",
             "tested": [
-                "postgres:16.15-alpine"
+                "postgres:16.16-alpine"
             ]
         }
     },
@@ -78,10 +78,9 @@
     "after_install": null,
     "hook": null,
     "notes": [
-        "Change the default admin password immediately after the first login. Umami creates admin/umami when initializing a new database; existing passwords are preserved.",
-        "Umami v3 uses the exact GHCR tag 3.4.0, not the older postgresql-v-prefixed tag scheme. Its official startup runs database migrations before starting the application.",
-        "PostgreSQL 16.15 is supported by Umami's documented PostgreSQL 12.14 minimum. The database has no published port and persists in its own named volume.",
-        "Two-factor authentication is not configured: Umami requires a separate persistent 64-character hexadecimal TWO_FACTOR_ENCRYPTION_KEY before users can enable 2FA.",
-        "The 512m application floor is provisional until measured on both supported Ubuntu releases; tested image lists remain empty until live verification."
+        "Umami requires a password change on first login. Umami creates admin/umami when initializing a new database; existing passwords are preserved.",
+        "Umami v3 uses the exact GHCR tag 3.5.1, not the older postgresql-v-prefixed tag scheme. Its official startup runs database migrations before starting the application.",
+        "PostgreSQL 16.16 is supported by Umami's documented PostgreSQL 12.14 minimum. The database has no published port and persists in its own named volume.",
+        "Two-factor authentication is not configured: Umami requires a separate persistent 64-character hexadecimal TWO_FACTOR_ENCRYPTION_KEY before users can enable 2FA."
     ]
 }
