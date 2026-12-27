@@ -2,6 +2,7 @@
 
 namespace App\Services\CrashReports;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 
@@ -62,7 +63,8 @@ class KnownNames
     /**
      * Every name with what stands in its place, longest first, so `shop.example.com` goes before `shop`.
      *
-     * Fails when a table can't be read: a report whose names could not be looked up must not leave.
+     * Fails when a table can't be read: a report whose names could not be looked up must not leave. A table
+     * or column that isn't there holds no names, and such an error is just what we want to hear about.
      *
      * @return array<string, string>
      */
@@ -72,7 +74,7 @@ class KnownNames
 
         foreach (self::COLUMNS as $table => $columns) {
             foreach ($columns as $column => $what) {
-                foreach (DB::table($table)->whereNotNull($column)->distinct()->pluck($column) as $value) {
+                foreach (self::read($table, $column) as $value) {
                     self::add($names, $value, $what);
                 }
             }
@@ -80,7 +82,7 @@ class KnownNames
 
         foreach (self::JSON_COLUMNS as $table => $columns) {
             foreach ($columns as $column => $what) {
-                foreach (DB::table($table)->whereNotNull($column)->pluck($column) as $json) {
+                foreach (self::read($table, $column) as $json) {
                     $values = json_decode((string) $json, true);
 
                     foreach (is_array($values) ? Arr::flatten($values) : [] as $value) {
@@ -126,6 +128,20 @@ class KnownNames
         }
 
         return $text;
+    }
+
+    /** @return array<int, mixed> */
+    private static function read(string $table, string $column): array
+    {
+        try {
+            return DB::table($table)->whereNotNull($column)->distinct()->pluck($column)->all();
+        } catch (QueryException $e) {
+            if (preg_match('/no such (?:table|column)/', (string) $e->getPrevious()?->getMessage()) === 1) {
+                return [];
+            }
+
+            throw $e;
+        }
     }
 
     /** @param  array<string, string>  $names */

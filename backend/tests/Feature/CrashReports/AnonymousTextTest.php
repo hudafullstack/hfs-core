@@ -5,7 +5,6 @@ use App\Models\Database;
 use App\Models\User;
 use App\Services\CrashReports\AnonymousText;
 use App\Services\CrashReports\KnownNames;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -162,9 +161,15 @@ it('looks up every column that can hold a name', function () {
 });
 
 it('says nothing at all when the names cannot be looked up', function () {
+    DB::beforeExecuting(fn (string $sql) => str_contains($sql, '"workers"') ? throw new RuntimeException('disk I/O error') : null);
+
+    expect(fn () => anonymous('a text'))->toThrow(RuntimeException::class);
+});
+
+it('still reports that a table is missing: it holds no names', function () {
     Schema::drop('workers');
 
-    expect(fn () => anonymous('a text'))->toThrow(QueryException::class);
+    expect(anonymous('SQLSTATE[HY000]: General error: 1 no such table: workers of Blue Shop'))->toBe('SQLSTATE[HY000]: General error: 1 no such table: workers of <site>');
 });
 
 describe('the log of an update', function () {
