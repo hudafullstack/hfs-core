@@ -71,7 +71,7 @@
         "Sign in as admin with the generated password. ArchiveBox creates the account on first start. Change the password in the admin pages, not in the environment.",
         "The panel supplies a persistent SECRET_KEY for Django sessions. Keep it and the data volume with your backups.",
         "The index, snapshots and Add page are private. The single-domain security mode disables JavaScript in archived pages so untrusted scripts cannot act as the signed-in administrator.",
-        "ArchiveBox listens on port 8000 inside the container. After changing the primary domain in the panel, also update BASE_URL (the HTTPS address), ALLOWED_HOSTS (the hostname) and the healthcheck’s Host header in Compose.",
+        "ArchiveBox listens on port 8000 inside the container. When you change the primary domain, the panel updates BASE_URL, ALLOWED_HOSTS and the healthcheck’s Host header automatically.",
         "The data volume (/data) holds the SQLite index and saved pages. Back up the entire volume before upgrading an older collection: version 0.9 changes the on-disk layout and migration can take time.",
         "ArchiveBox can submit URLs to the Internet Archive by default. Set ARCHIVEDOTORG_ENABLED=False if you do not want URLs sent to that service.",
         "The 2g memory floor leaves room for Chromium and other extractors when archiving pages."
