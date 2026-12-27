@@ -60,7 +60,7 @@ class UpdateContainerCompose
         }
 
         try {
-            $this->containers->apply($application, $documentRoot);
+            $this->containers->apply($application, $documentRoot, newImages: true);
         } catch (ProvisioningFailedException $e) {
             $this->rollBack($application, $documentRoot, $compose, $previous, $previousPort, $before, $began, vhost: false);
 

@@ -95,7 +95,7 @@ class ContainerSupervisor
         return $rendered;
     }
 
-    public function apply(Application $application, string $documentRoot, bool $start = true, bool $install = false, ?CarbonInterface $until = null): void
+    public function apply(Application $application, string $documentRoot, bool $start = true, bool $install = false, ?CarbonInterface $until = null, bool $newImages = false): void
     {
         $context = ['feature' => 'application', 'op' => 'compose_write', 'application' => $application->id];
 
@@ -108,7 +108,11 @@ class ContainerSupervisor
         }
 
         // The credential exists only inside `with()`; removed in a `finally` even if the pull fails.
-        $timeout = $install ? (int) config('server.docker.install_timeout', 1200) : null;
+        //
+        // New images are downloaded inside `up`, and `up` also waits while a new version migrates its data
+        // (`depends_on: service_healthy`). Cut off there, the old version would come back to a database
+        // that is half migrated, so a changed file gets as long as an installation.
+        $timeout = $install || $newImages ? (int) config('server.docker.install_timeout', 1200) : null;
 
         $result = $this->registryAuth->with(
             $application->registry,

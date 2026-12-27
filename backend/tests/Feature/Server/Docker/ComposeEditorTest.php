@@ -233,6 +233,29 @@ it('writes the file and recreates the container', function () {
     expect($this->application->fresh()->compose)->toBe(validCompose());
 });
 
+it('gives a changed file as long as an installation, and its way back no longer than before', function () {
+    // The images of a new version are downloaded inside `up`, and it may migrate its data for minutes. Cut
+    // off after ten, the old version came back to a database that was half migrated.
+    config(['server.docker.command_timeout' => 600, 'server.docker.install_timeout' => 1200]);
+    $this->application->forceFill(['compose' => validCompose()])->save();
+    $allowed = [];
+    Process::fake(function ($process) use (&$allowed) {
+        if (in_array('up', $process->command, true)) {
+            $allowed[] = $process->timeout;
+
+            return Process::result(errorOutput: 'manifest unknown', exitCode: 18);
+        }
+
+        return Process::result(output: in_array('config', $process->command, true) ? resolvedCompose() : '');
+    });
+
+    $this->withHeaders(composeHeaders())
+        ->putJson(composeUrl(), ['compose' => validCompose()."# newer\n"])
+        ->assertJsonPath('rolled_back', true);
+
+    expect($allowed)->toBe([1200, 600]);
+});
+
 it('refuses a file that publishes to every address', function () {
     // The reason the editor cannot be a plain file write: a container published on 0.0.0.0 is
     // reachable past the firewall. Answered the same whatever is sent, so the loopback rewrite's
