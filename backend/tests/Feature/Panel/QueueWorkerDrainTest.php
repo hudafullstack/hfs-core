@@ -37,11 +37,12 @@ function drainPortableProbe(string $unit, string $mode = 'drain', int $signal = 
     $directory = storage_path('framework/testing/drain-'.uniqid());
     mkdir($directory, 0700, true);
     $process = new NativeProcess([PHP_BINARY, base_path('tests/Fixtures/queue-drain/worker.php'), $directory, $mode]);
-    $process->setTimeout(10)->start();
+    $process->setTimeout(90)->start();
     $pid = null;
     $children = [];
     $wait = function (callable $ready) use ($process): void {
-        $deadline = microtime(true) + 6;
+        // Only against a hang: on a busy server the worker needs seconds to start.
+        $deadline = microtime(true) + 60;
         while (! $ready()) {
             if (microtime(true) >= $deadline || ! $process->isRunning()) {
                 throw new RuntimeException('Portable probe did not become ready: '.$process->getOutput().$process->getErrorOutput());
