@@ -15,5 +15,8 @@
         "files": [
             "autoload.php"
         ]
+    },
+    "extra": {
+        "files-sha256": "be538ef48b9186b0a203cc61728cf2276956114ff660b7547504a751e7bd76f0"
     }
 }

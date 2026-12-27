@@ -953,12 +953,15 @@
             "dist": {
                 "type": "path",
                 "url": "packages/google-apiclient-services",
-                "reference": "de80d2f6d31faa4207defe35fdac398bd842a01d"
+                "reference": "38e31b90730c9ca7e547cf8c7ea1a1c876886e7a"
             },
             "require": {
                 "php": "^8.1"
             },
             "type": "library",
+            "extra": {
+                "files-sha256": "be538ef48b9186b0a203cc61728cf2276956114ff660b7547504a751e7bd76f0"
+            },
             "autoload": {
                 "psr-4": {
                     "Google\\Service\\": "src"

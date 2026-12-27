@@ -15,7 +15,8 @@ git clone --depth 1 --branch "$V" https://github.com/googleapis/google-api-php-c
 rm -rf packages/google-apiclient-services/src && mkdir packages/google-apiclient-services/src
 cp -r /tmp/google/src/Drive /tmp/google/src/Drive.php packages/google-apiclient-services/src/
 cp /tmp/google/autoload.php /tmp/google/LICENSE packages/google-apiclient-services/
-# Then the new number as "version" in packages/google-apiclient-services/composer.json: without it,
-# servers that have the panel keep the old files.
+# Then the new number as "version" in packages/google-apiclient-services/composer.json, here and in NOTICE.
+vendor/bin/pest tests/Feature/GoogleDrivePackageTest.php   # names the new checksum for "files-sha256" there:
+                                                           # servers take new files only when composer.json changes
 composer update google/apiclient-services
 ```

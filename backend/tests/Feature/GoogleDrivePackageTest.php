@@ -22,6 +22,25 @@ it('takes the Google classes from its own code instead of downloading them', fun
         ->and($package['version'])->toBe($own['version']);
 });
 
+it('reaches existing servers when its files change', function () {
+    $root = base_path('packages/google-apiclient-services');
+    $sum = hash('sha256', collect(File::allFiles($root.'/src'))
+        ->map(fn ($file) => 'src/'.$file->getRelativePathname())
+        ->push('autoload.php')->sort()->values()
+        ->map(fn (string $file) => $file.' '.hash_file('sha256', $root.'/'.$file))
+        ->implode("\n"));
+
+    $own = json_decode(File::get($root.'/composer.json'), true);
+    $lock = json_decode(File::get(base_path('composer.lock')), true);
+    $package = collect($lock['packages'])->firstWhere('name', 'google/apiclient-services');
+
+    // Composer installs the package again only when its composer.json has changed.
+    expect($own['extra']['files-sha256'])->toBe($sum, "The files changed. Write {$sum} into packages/google-apiclient-services/composer.json.")
+        ->and($package['extra']['files-sha256'] ?? null)->toBe($sum, 'Run: composer update google/apiclient-services')
+        ->and(File::get($root.'/README.md'))->toContain('v'.$own['version'])
+        ->and(File::get(base_path('../NOTICE')))->toContain('google/apiclient-services v'.$own['version'].',');
+});
+
 it('has every Google class the panel and its packages use', function () {
     $used = collect([app_path(), base_path('vendor/masbug/flysystem-google-drive-ext/src'), base_path('vendor/google/apiclient/src'), base_path('packages/google-apiclient-services/src')])
         ->flatMap(fn (string $folder) => File::allFiles($folder))
