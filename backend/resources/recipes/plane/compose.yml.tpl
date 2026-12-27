@@ -22,6 +22,7 @@ services:
 
     environment:
       SITE_ADDRESS: ":80"
+      TRUSTED_PROXIES: "127.0.0.1/32 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
       FILE_SIZE_LIMIT: "5242880"
       BUCKET_NAME: uploads
 
@@ -114,6 +115,7 @@ services:
       APP_DOMAIN: "{{ domain }}"
       DEBUG: "0"
       GUNICORN_WORKERS: "1"
+      NUM_PROXIES: "2"
       SECRET_KEY: "{{ secret.SECRET_KEY }}"
       LIVE_SERVER_SECRET_KEY: "{{ secret.LIVE_SERVER_SECRET_KEY }}"
       API_KEY_RATE_LIMIT: 60/minute

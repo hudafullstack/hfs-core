@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   proxy:
-    image: makeplane/plane-proxy:v1.4.2
+    image: makeplane/plane-proxy:v1.5.3
     restart: unless-stopped
     mem_limit: 256m
     logging:
@@ -16,6 +16,7 @@ services:
 
     environment:
       SITE_ADDRESS: ":80"
+      TRUSTED_PROXIES: "127.0.0.1/32 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
       FILE_SIZE_LIMIT: "5242880"
       BUCKET_NAME: uploads
 
@@ -27,7 +28,7 @@ services:
       - api
 
   web:
-    image: makeplane/plane-frontend:v1.4.2
+    image: makeplane/plane-frontend:v1.5.3
     restart: unless-stopped
     mem_limit: 256m
     logging:
@@ -41,7 +42,7 @@ services:
       - worker
 
   space:
-    image: makeplane/plane-space:v1.4.2
+    image: makeplane/plane-space:v1.5.3
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -56,7 +57,7 @@ services:
       - web
 
   admin:
-    image: makeplane/plane-admin:v1.4.2
+    image: makeplane/plane-admin:v1.5.3
     restart: unless-stopped
     mem_limit: 256m
     logging:
@@ -70,7 +71,7 @@ services:
       - web
 
   live:
-    image: makeplane/plane-live:v1.4.2
+    image: makeplane/plane-live:v1.5.3
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -91,7 +92,7 @@ services:
       - web
 
   api:
-    image: makeplane/plane-backend:v1.4.2
+    image: makeplane/plane-backend:v1.5.3
     restart: unless-stopped
     mem_limit: 1g
     logging:
@@ -108,6 +109,7 @@ services:
       APP_DOMAIN: "plane.golden.test"
       DEBUG: "0"
       GUNICORN_WORKERS: "1"
+      NUM_PROXIES: "2"
       SECRET_KEY: "45f8246170178af7652447eea3594807"
       LIVE_SERVER_SECRET_KEY: "8fcbe712e0abc523668e5fb1d5fccc93"
       API_KEY_RATE_LIMIT: 60/minute
@@ -152,7 +154,7 @@ services:
       start_period: 600s
 
   worker:
-    image: makeplane/plane-backend:v1.4.2
+    image: makeplane/plane-backend:v1.5.3
     restart: unless-stopped
     mem_limit: 1g
     logging:
@@ -197,7 +199,7 @@ services:
       - api
 
   beat-worker:
-    image: makeplane/plane-backend:v1.4.2
+    image: makeplane/plane-backend:v1.5.3
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -242,7 +244,7 @@ services:
       - api
 
   plane-db:
-    image: postgres:15.19-alpine
+    image: postgres:15.20-alpine
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -270,7 +272,7 @@ services:
       start_period: 30s
 
   plane-redis:
-    image: valkey/valkey:7.2.14-alpine
+    image: valkey/valkey:7.2.17-alpine
     restart: unless-stopped
     mem_limit: 512m
     logging:

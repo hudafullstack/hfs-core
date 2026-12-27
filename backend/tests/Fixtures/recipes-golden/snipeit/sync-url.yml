@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   snipeit:
-    image: snipe/snipe-it:v8.8.0
+    image: snipe/snipe-it:v8.8.7
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -46,7 +46,7 @@ services:
         condition: service_healthy
 
   db:
-    image: mariadb:11.4.13
+    image: mariadb:11.4.14
     restart: unless-stopped
     mem_limit: 512m
     logging:

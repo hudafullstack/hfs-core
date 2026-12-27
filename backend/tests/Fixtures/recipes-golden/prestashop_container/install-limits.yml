@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   prestashop:
-    image: prestashop/prestashop:9.2.0-apache
+    image: prestashop/prestashop:9.2.2-apache
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5
@@ -47,7 +47,7 @@ services:
         condition: service_healthy
 
   db:
-    image: mariadb:11.8.9
+    image: mariadb:11.8.10
     restart: unless-stopped
     mem_limit: 512m
     logging:

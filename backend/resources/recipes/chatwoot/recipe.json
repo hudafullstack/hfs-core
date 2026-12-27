@@ -19,9 +19,9 @@
     "catalog_order": 130,
     "images": {
         "app": {
-            "ref": "chatwoot/chatwoot:v4.17.1",
+            "ref": "chatwoot/chatwoot:v4.21.0",
             "tested": [
-                "chatwoot/chatwoot:v4.17.1"
+                "chatwoot/chatwoot:v4.21.0"
             ]
         },
         "db": {
