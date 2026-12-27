@@ -91,6 +91,10 @@ Schedule::command('restores:prune-rollbacks')->daily()->withoutOverlapping(120);
 // so Retry setup or Delete works.
 Schedule::command('applications:close-stranded')->everyFiveMinutes()->withoutOverlapping(10);
 
+// A container site that answered too late for its check stayed "not answering" until somebody restarted
+// or changed it. One short question each; see LookAgainAtContainers.
+Schedule::command('containers:look-again')->everyFiveMinutes()->withoutOverlapping(10);
+
 // Prepared backup downloads (SFTP/FTP): a whole site plus database copied to the panel's disk,
 // promised for an hour. Every five minutes so "an hour" is about that.
 Schedule::command('backups:prune-downloads')->everyFiveMinutes()->withoutOverlapping(10);
