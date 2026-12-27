@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   rails:
-    image: chatwoot/chatwoot:v4.17.1
+    image: chatwoot/chatwoot:v4.21.0
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5
@@ -43,7 +43,7 @@ services:
       - redis
 
   sidekiq:
-    image: chatwoot/chatwoot:v4.17.1
+    image: chatwoot/chatwoot:v4.21.0
     
     restart: unless-stopped
     mem_limit: 1g
@@ -76,7 +76,7 @@ services:
       - redis
 
   db:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:1.0.0-pg16
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -95,7 +95,7 @@ services:
       - sv-app-4242_db:/var/lib/postgresql/data
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     restart: unless-stopped
     mem_limit: 512m
     logging:

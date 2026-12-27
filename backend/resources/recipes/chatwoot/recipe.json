@@ -19,21 +19,21 @@
     "catalog_order": 130,
     "images": {
         "app": {
-            "ref": "chatwoot/chatwoot:v4.17.1",
+            "ref": "chatwoot/chatwoot:v4.21.0",
             "tested": [
-                "chatwoot/chatwoot:v4.17.1"
+                "chatwoot/chatwoot:v4.21.0"
             ]
         },
         "db": {
-            "ref": "pgvector/pgvector:pg16",
+            "ref": "pgvector/pgvector:1.0.0-pg16",
             "tested": [
-                "pgvector/pgvector:pg16"
+                "pgvector/pgvector:1.0.0-pg16"
             ]
         },
         "redis": {
-            "ref": "redis:7-alpine",
+            "ref": "redis:7.4.12-alpine",
             "tested": [
-                "redis:7-alpine"
+                "redis:7.4.12-alpine"
             ]
         }
     },
