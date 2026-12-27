@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { CheckCircle2, FileCog, GitCompare, Loader2, RotateCcw, TriangleAlert, Undo2 } from "lucide-react";
+import { CheckCircle2, FileCog, FolderLock, GitCompare, Loader2, RotateCcw, TriangleAlert, Undo2 } from "lucide-react";
 import { resetWebConfig, saveWebConfig, testWebConfig } from "@/lib/api/web-config";
 import { webConfigResponseSchema, webConfigTestResponseSchema } from "@/lib/schemas/web-config";
 import { errorLocations, errorOutput } from "@/lib/web-config/error-lines";
@@ -32,6 +32,33 @@ export const ConfigDiff = dynamic(() => import("@/components/applications/web-co
   ssr: false,
   loading: EditorLoading,
 });
+
+function RulesFolderHint({ folder, testLabel }) {
+  const t = useTranslations("applications.webConfig.rulesFolder");
+  return (
+    <div className="flex items-start gap-2.5 border-b bg-muted/30 px-5 py-3 text-sm">
+      <FolderLock className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      <div className="min-w-0 space-y-1">
+        <p>{t("keep")}</p>
+        <div className="flex items-center gap-1">
+          <code className="min-w-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs [overflow-wrap:anywhere]">{folder}</code>
+          <CopyButton value={folder} label={t("copy")} className="size-6" />
+        </div>
+        {testLabel ? (
+          <>
+            <p className="text-xs text-muted-foreground">
+              {t("access", { test: testLabel })}
+              {folder.endsWith("/openlitespeed") ? (
+                <> {t.rich("rewrites", { code: (chunks) => <code className="font-mono text-foreground">{chunks}</code> })}</>
+              ) : null}
+            </p>
+            <p className="text-xs">{t("mistake")}</p>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 const draftOf = (files) => Object.fromEntries(files.map((file) => [file.path, file.contents]));
 
@@ -176,6 +203,8 @@ export function WebConfigEditor({ appId, config, canManage }) {
           ) : null}
         </div>
       </div>
+
+      {config.rules_folder ? <RulesFolderHint folder={config.rules_folder} testLabel={canManage ? t("test") : null} /> : null}
 
       <Tabs value={activeTab} onValueChange={setTab} className="gap-0">
         {files.length > 1 ? (

@@ -133,6 +133,15 @@ describe('reading', function () {
 });
 
 describe('testing', function () {
+    it('names the folder for the user\'s own rules, which the default loads', function () {
+        $folder = $this->application->siteConfPath();
+        $config = $this->actingAs($this->admin)->getJson(wcUrl())->assertOk()->json('web_config');
+
+        expect($config['rules_folder'])->toBe($folder)
+            ->and($folder)->toEndWith('/shop/conf/nginx')
+            ->and($config['default_files'][0]['contents'])->toContain("include {$folder}/*.conf;");
+    });
+
     it('tests an edit without saving or reloading it', function () {
         $before = $this->disk[$this->main];
 

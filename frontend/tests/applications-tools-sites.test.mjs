@@ -453,11 +453,13 @@ describe("Web configuration", () => {
         mode: "custom",
         web_server: "nginx",
         current_revision_id: 4,
+        rules_folder: "/home/shopowner/shop/conf/nginx",
         files: [{ path: "/a.conf", name: "a.conf", kind: "main", kind_title: "Main", contents: "x\n" }],
         default_files: [],
       },
     });
     assert.equal(config.web_config.files[0].contents, "x\n");
+    assert.equal(config.web_config.rules_folder, "/home/shopowner/shop/conf/nginx");
     const list = webConfigRevisionsResponseSchema.parse({
       revisions: [{
         id: 1, source: "outside", source_title: "Changed outside the panel", current: true,
@@ -515,6 +517,31 @@ describe("Web configuration", () => {
     for (const name of [app.webConfig.test, app.webConfig.save, app.webConfig.reset]) {
       assert.equal(screen.queryByRole("button", { name }), null);
     }
+  });
+
+  test("the folder for own rules shows for default and custom files, and only when the API names it", () => {
+    const hint = app.webConfig.rulesFolder;
+    const rewrites = () => screen.queryByText((_, node) => node.tagName === "CODE" && node.textContent === "rewrites");
+    for (const mode of ["managed", "custom"]) {
+      const folder = "/home/shopowner/shop/conf/nginx";
+      const view = mount(tools.WebConfigEditor, { appId: 4, config: { ...config, mode, rules_folder: folder }, canManage: true });
+      assert.ok(screen.getByText(hint.keep));
+      assert.ok(screen.getByText(folder));
+      assert.ok(screen.getByRole("button", { name: hint.copy }));
+      assert.ok(screen.getByText(hint.access.replace("{test}", app.webConfig.test)));
+      assert.ok(screen.getByText(hint.mistake));
+      assert.equal(rewrites(), null);
+      view.unmount();
+    }
+    const ols = mount(tools.WebConfigEditor, { appId: 4, config: { ...config, rules_folder: "/home/shopowner/shop/conf/openlitespeed" }, canManage: true });
+    assert.ok(rewrites());
+    ols.unmount();
+    const viewer = mount(tools.WebConfigEditor, { appId: 4, config: { ...config, rules_folder: "/home/shopowner/shop/conf/nginx" }, canManage: false });
+    assert.ok(screen.getByText(hint.keep));
+    assert.equal(screen.queryByText(hint.mistake), null);
+    viewer.unmount();
+    mount(tools.WebConfigEditor, { appId: 4, config, canManage: true });
+    assert.equal(screen.queryByText(hint.keep), null);
   });
 
   test("Ctrl+S sends the exact draft and a failed reload leaves it available for correction", async (t) => {

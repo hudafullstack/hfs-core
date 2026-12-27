@@ -6933,6 +6933,13 @@
         "descManaged": "Der Standard des Panels. Wenn Sie eine eigene Version speichern, wird sie benutzerdefiniert.",
         "descCustom": "Ihre eigene Version. Eine Änderung unter Domains und SSL, PHP, Web-Root oder auf den Schutzseiten ersetzt sie durch den Standard des Panels."
       },
+      "rulesFolder": {
+        "keep": "Regeln, die immer bleiben sollen, gehören in eine .conf-Datei in diesem Ordner. Das Panel ändert Ihre Dateien dort nie.",
+        "access": "Fügen Sie die Datei über SSH mit sudo hinzu und klicken Sie dann unten auf „{test}“. Ist der Test erfolgreich, laden Sie den Webserver neu.",
+        "mistake": "Ein Fehler in der Datei blockiert auch Änderungen an anderen Anwendungen, bis Sie ihn beheben.",
+        "rewrites": "Rewrite-Regeln gehören in den Unterordner <code>rewrites</code>.",
+        "copy": "Ordnerpfad kopieren"
+      },
       "unsavedHere": "Nicht gespeicherte Änderungen in dieser Datei",
       "copy": "Kopieren",
       "compare": "Mit Standard vergleichen",
