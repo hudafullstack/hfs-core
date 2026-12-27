@@ -28,6 +28,11 @@ set -Eeuo pipefail
 # runtime inaccessible to the users that must serve and run them.
 umask 022
 
+# This script reads what apt, ufw and others answer ("Candidate:", "inactive"), so they answer in English
+# on every server. LANGUAGE=C only turns translations off, and sudo passes it on; LC_ALL=C would also
+# change how names with umlauts are handled.
+export LANGUAGE=C
+
 # ─── Defaults ────────────────────────────────────────────────────────────────
 
 REPO_URL="${REPO_URL:-https://github.com/srvrsoorg/serveravatar-core.git}"

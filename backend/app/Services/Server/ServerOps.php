@@ -61,6 +61,7 @@ class ServerOps
     {
         // Asked of the command as the caller wrote it, before elevation adds sudo.
         $systemctl = basename((string) ($command[0] ?? '')) === 'systemctl';
+        $processEnv = [...$this->inEnglish($command), ...$env];
         $command = $this->elevate($command, $env);
 
         $reference = (string) Str::uuid();
@@ -103,8 +104,8 @@ class ServerOps
                 if ($cwd !== null) {
                     $pending = $pending->path($cwd);
                 }
-                if ($env !== []) {
-                    $pending = $pending->env($env);
+                if ($processEnv !== []) {
+                    $pending = $pending->env($processEnv);
                 }
                 $result = $onOutput === null
                     ? $pending->run($command)
@@ -537,6 +538,40 @@ class ServerOps
         }
 
         return false;
+    }
+
+    /**
+     * Programs that answer in the server's language and whose words the panel reads ("No such file",
+     * "Status: active", "Candidate:", "cannot lock").
+     */
+    private const READ_BY_THEIR_WORDS = [
+        'cat', 'find', 'stat', 'tar', 'chattr', 'lsattr', 'git', 'ufw',
+        'useradd', 'userdel', 'usermod', 'groupadd', 'gpasswd', 'chpasswd',
+        'apt-get', 'apt-cache', 'dpkg', 'dpkg-query', 'unattended-upgrade',
+    ];
+
+    /**
+     * The variable that makes those programs answer in English on every server.
+     *
+     * Needed although php-fpm passes no language on: sudo takes the server's from /etc/default/locale.
+     * It lets LANGUAGE through and prefers it. `LANGUAGE=C` only turns translations off; `LC_ALL=C`
+     * would also change how file names are matched and which encoding a new database gets.
+     *
+     * Not for every command: a site's own programs keep the server's language.
+     *
+     * @param  array<int, string>  $command  As the caller wrote it.
+     * @return array<string, string>
+     */
+    private function inEnglish(array $command): array
+    {
+        $program = $command[0] ?? '';
+
+        // `runuser -u <user> -- cat …`: cat is the one that answers.
+        if (basename($program) === 'runuser' && ($separator = array_search('--', $command, true)) !== false) {
+            $program = $command[$separator + 1] ?? '';
+        }
+
+        return in_array(basename($program), self::READ_BY_THEIR_WORDS, true) ? ['LANGUAGE' => 'C'] : [];
     }
 
     /**

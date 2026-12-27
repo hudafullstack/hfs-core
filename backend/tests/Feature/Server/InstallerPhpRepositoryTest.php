@@ -188,3 +188,22 @@ it('converges on a re-run and on a server that never had the PPA', function () {
         ->and(is_dir($fresh['dir'].'/retired'))->toBeFalse()
         ->and(file_exists($fresh['dir'].'/sources/sury-php.list'))->toBeTrue();
 });
+
+it('finds PHP on a server that is set to another language', function () {
+    // apt answers in the server's language: on a German Ubuntu the install stopped here.
+    $dir = sys_get_temp_dir().'/installer-language-'.bin2hex(random_bytes(4));
+    mkdir($dir);
+    file_put_contents($dir.'/apt-cache', <<<'SH'
+    #!/bin/sh
+    [ "$LANGUAGE" = C ] && echo '  Candidate: 8.4.29-1' || echo '  Installationskandidat: 8.4.29-1'
+    SH);
+    chmod($dir.'/apt-cache', 0755);
+
+    // From its first line to its defaults, as every run starts, whatever language it was called in.
+    $start = strstr(installerSource(), '# ─── Defaults ', true);
+    $script = $start."\nPHP_VERSION=8.4\n".installerFn('php_candidate')."\nphp_candidate";
+    exec('LANG=de_DE.UTF-8 LANGUAGE=de:en PATH='.escapeshellarg($dir).':$PATH bash -c '.escapeshellarg($script).' 2>&1', $out, $code);
+    exec('rm -rf '.escapeshellarg($dir));
+
+    expect(implode("\n", $out))->toBe('8.4.29-1')->and($code)->toBe(0);
+});
