@@ -268,6 +268,11 @@ it('schedules Moodle\'s cron every minute, on the site\'s own PHP', function () 
         ->and($job->expression)->toBe('* * * * *');
 });
 
+it('gives every site its own folder for the files of one request', function () {
+    // The default is /tmp/requestdir for all of them: the second Moodle on a server had no working cron.
+    expect(moodleConfig(installMoodle()))->toContain("\$CFG->localrequestdir = \$CFG->dataroot . '/requestdir';");
+});
+
 /** The archive the installer fetched. */
 function moodlePackage(ArrayObject $runs): string
 {
