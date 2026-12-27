@@ -4,6 +4,7 @@ namespace App\Services\Server\Applications;
 
 use App\Models\Application;
 use App\Services\Server\Settings\SystemUpdatesActivity;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
@@ -15,6 +16,9 @@ use Illuminate\Support\Sleep;
  * database server. An installer that is creating its tables then loses its connection and stops halfway.
  * So a setup that needs a database waits for the updates, up to a limit. They can also start in the
  * middle of a setup: {@see databaseStarts()} tells whether the database server was restarted meanwhile.
+ *
+ * The panel has one queue worker, so everything queued behind this setup waits too, certificates
+ * included, as it does behind a package install that waits for apt.
  */
 class SetupWindow
 {
@@ -36,7 +40,7 @@ class SetupWindow
         $key = self::key($application->id);
 
         try {
-            for ($waited = 0; $waited < self::limit() && $this->updates->running(); $waited += self::EVERY_SECONDS) {
+            for ($waited = 0; $waited < self::limit() && $this->updates->mayBeRunning(); $waited += self::EVERY_SECONDS) {
                 Cache::put($key, true, 60);
                 Sleep::for(self::EVERY_SECONDS)->seconds();
             }
@@ -53,7 +57,12 @@ class SetupWindow
     /** When each database server last started. Null when systemd did not say. */
     public function databaseStarts(): ?string
     {
-        $result = Process::timeout(10)->run(['systemctl', 'show', ...self::UNITS, '--property=Id,ActiveEnterTimestampMonotonic']);
+        try {
+            $result = Process::timeout(10)->run(['systemctl', 'show', ...self::UNITS, '--property=Id,ActiveEnterTimestampMonotonic']);
+        } catch (ProcessTimedOutException) {
+            return null;
+        }
+
         $output = trim($result->output());
 
         return $result->successful() && $output !== '' ? $output : null;

@@ -13,6 +13,7 @@ use App\Services\Recipes\ApplicationOrigin;
 use App\Services\Server\Applications\ContainerLiveness;
 use App\Services\Server\Applications\ContainerSupervisor;
 use App\Services\Server\Applications\ProcessSupervisor;
+use App\Services\Server\Applications\SetupReset;
 use App\Services\Server\Applications\SetupWindow;
 use App\Services\Server\Runtimes\PhpRuntime;
 use App\Services\Server\WebServers\WebServerManager;
@@ -269,6 +270,9 @@ class ApplicationResource extends JsonResource
             'setup_notice' => $this->resource->status === ApplicationStatus::Provisioning && SetupWindow::isWaiting($this->resource->id)
                 ? __('application.setup_notice.system_updates')
                 : null,
+
+            // What "Retry setup" deletes (`files`, `database`), to be confirmed first; null: nothing.
+            'retry_deletes' => app(SetupReset::class)->deletes($this->resource),
 
             // Provisioning progress, so the UI can show which stage it reached.
             'steps' => $this->steps ?? [],

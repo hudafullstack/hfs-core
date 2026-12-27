@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { StepList } from "@/components/applications/step-list";
+import { RetrySetupDialog } from "@/components/applications/retry-setup-dialog";
 import { listOperations } from "@/lib/api/operations";
 import { operationsResponseSchema } from "@/lib/schemas/operation";
 import { queueText } from "@/lib/operations/queue-line";
@@ -29,6 +30,7 @@ export function ProvisioningCard({ application, canManage = false }) {
   const quietRefresh = useQuietRefresh();
   const [retrying, setRetrying] = useState(false);
   const [stalled, setStalled] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
 
   const working = application.status === "pending" || application.status === "provisioning";
   const failed = application.status === "failed";
@@ -69,7 +71,10 @@ export function ProvisioningCard({ application, canManage = false }) {
     setRetrying(true);
     try {
       await retryProvisioning(application.id);
-      refreshThen(() => setRetrying(false));
+      refreshThen(() => {
+        setRetrying(false);
+        setAskOpen(false);
+      });
     } catch (error) {
       toast.error(
         apiMessage(error, t("retryFailed")),
@@ -171,7 +176,7 @@ export function ProvisioningCard({ application, canManage = false }) {
 
         {failed && canManage ? (
           <div className="flex justify-end border-t pt-4">
-            <Button onClick={retry} disabled={retrying}>
+            <Button onClick={() => (application.retry_deletes ? setAskOpen(true) : retry())} disabled={retrying}>
               {retrying ? (
                 <Loader2 className="size-4 animate-spin" />
               ) : (
@@ -181,6 +186,7 @@ export function ProvisioningCard({ application, canManage = false }) {
             </Button>
           </div>
         ) : null}
+        <RetrySetupDialog application={application} open={askOpen} onOpenChange={setAskOpen} pending={retrying} onConfirm={retry} />
       </CardContent>
     </Card>
   );

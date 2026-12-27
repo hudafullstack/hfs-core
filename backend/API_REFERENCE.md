@@ -1252,6 +1252,10 @@ that needs a different one is a new site.
 
 Re-run provisioning after a failure. Dispatches `ProvisionApplication` job.
 
+🔴 **It can delete data, and it does not ask.** A one-click site that was never active starts from nothing: everything in the site's folder and the database this setup created are deleted, files somebody put there by hand included. `application.retry_deletes` says so beforehand: `["files"]` or `["files", "database"]`, or `null` when nothing would be deleted. Show it and ask before calling this. It is `null` for a site that has been active once, for one whose application had finished installing, for one created before this was recorded, and for container sites. A database somebody attached to the site is never deleted.
+
+A setup that needs a database first waits for Ubuntu's own updates, for up to 15 minutes, because they restart the database server; `application.setup_notice` is then a sentence to show, otherwise `null`. The panel has one queue worker, so jobs queued behind it (certificates, installs) wait as well. When the database server is restarted in the middle of a setup, the setup runs once more by itself, from nothing.
+
 Until then, a one-click **PHP** site whose setup stopped before the application was installed answers every visitor with `503` and the "unavailable" page. Its files are in the web root by then, the application's own install page included, and whoever opened that first would become the administrator. This call serves the site again, for its installer. A site whose application had finished installing stays online, and its application is not installed a second time. On a working (`active`) site the call changes nothing and returns the application as it is.
 
 **Response `202`:** `{"application": {"id": 1, "status": "provisioning", "failed_step": null, "reference": null}}`

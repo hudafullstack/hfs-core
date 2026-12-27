@@ -4194,6 +4194,13 @@
       "stalledBody": "Die Einrichtung hat seit einer Weile keinen Fortschritt gemeldet. Möglicherweise läuft sie noch — prüfen Sie erneut oder wenden Sie sich an den Support, wenn es so bleibt.",
       "checkAgain": "Erneut prüfen",
       "startedAgo": "Gestartet {ago}. Die meisten Anwendungen sind in wenigen Minuten fertig; ein Ein-Klick-Installer braucht länger.",
+      "retryAsk": {
+        "title": "Einrichtung ganz neu beginnen?",
+        "files": "! Alles im Ordner dieser Website wird gelöscht",
+        "database": "! Die Datenbank, die diese Einrichtung angelegt hat, wird gelöscht",
+        "save": "- Sichere vorher Dateien, die du selbst dort abgelegt hast",
+        "confirm": "Löschen und neu beginnen"
+      },
       "retryFailed": "Die Einrichtung konnte nicht erneut gestartet werden.",
       "keepsGoing": "Es läuft weiter, auch wenn Sie diese Seite verlassen."
     },

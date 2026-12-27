@@ -267,16 +267,15 @@ class ProvisionApplication implements ShouldBeUnique, ShouldQueue
             $window->wait($application);
         }
 
-        // Steps are there only when an earlier attempt got somewhere.
-        if ((array) $application->steps !== []) {
-            $reset->run($application);
-        }
+        $reset->run($application);
 
         $starts = $needsDatabase ? $window->databaseStarts() : null;
 
         try {
             return $provisioner->provision($application);
         } catch (ProvisioningFailedException $e) {
+            $application->refresh();
+
             // Half of the time must be left, or the second setup would be cut off by the job's own limit.
             if ($starts === null || ! $reset->allowed($application) || $began->diffInSeconds(now()) > $this->timeout / 2) {
                 throw $e;
@@ -284,7 +283,8 @@ class ProvisionApplication implements ShouldBeUnique, ShouldQueue
 
             $window->wait($application);
 
-            if ($window->databaseStarts() === $starts) {
+            // Unknown is no reason to repeat it: that would delete the files for nothing.
+            if (in_array($window->databaseStarts(), [$starts, null], true)) {
                 throw $e;
             }
 

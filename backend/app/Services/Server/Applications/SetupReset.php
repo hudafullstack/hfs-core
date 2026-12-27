@@ -23,6 +23,7 @@ use Throwable;
  *  - `unfinished_setup` is set when the panel creates a one-click site and cleared the moment the site
  *    is active ({@see Application::booted()}). Null, also for every site from before the column: hands off.
  *  - an application whose own installer finished is kept too; its retry only does what came after.
+ *  - a setup that never got to its first step has nothing to delete.
  *  - only the database this setup created is deleted, never one somebody attached to the site.
  */
 class SetupReset
@@ -42,7 +43,22 @@ class SetupReset
             && $application->status !== ApplicationStatus::Active
             && $application->serving_profile !== 'container'
             && $this->installers->hasInstaller((string) $application->site_type)
+            && (array) $application->steps !== []
             && ! in_array('install_app', (array) $application->steps, true);
+    }
+
+    /**
+     * What "Retry setup" would delete, so it can be asked for first. Null when it deletes nothing.
+     *
+     * @return list<string>|null
+     */
+    public function deletes(Application $application): ?array
+    {
+        if ($application->status !== ApplicationStatus::Failed || ! $this->allowed($application)) {
+            return null;
+        }
+
+        return isset($application->unfinished_setup['database_id']) ? ['files', 'database'] : ['files'];
     }
 
     /**

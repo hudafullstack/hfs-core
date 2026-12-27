@@ -15,9 +15,13 @@ use App\Services\Server\Applications\SetupReset;
 use App\Services\Server\Applications\SetupWindow;
 use App\Services\Server\Settings\SystemUpdatesActivity;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Symfony\Component\Process\Exception\ProcessTimedOutException as SymfonyTimeout;
+use Symfony\Component\Process\Process as Symfony;
 
 /*
  * On a new server Ubuntu's first automatic updates restart the database server. A setup in the middle
@@ -60,13 +64,18 @@ beforeEach(function () {
     };
     $this->ran = fn (ArrayObject $ran, string $needle): int => count(array_filter($ran->getArrayCopy(), fn (string $line): bool => str_contains($line, $needle)));
 
+    $this->timedOut = fn (): ProcessTimedOutException => new ProcessTimedOutException(
+        new SymfonyTimeout(new Symfony(['systemctl']), SymfonyTimeout::TYPE_GENERAL), new ProcessResult(new Symfony(['systemctl'])),
+    );
+
     // `$outcomes`: what each setup in a row does, true for success.
     $this->provisioner = function (array $outcomes): object {
         $calls = (object) ['count' => 0];
         $this->mock(ApplicationProvisioner::class, function ($mock) use (&$outcomes, $calls) {
             $mock->shouldReceive('closeFailedSetup')->zeroOrMoreTimes();
-            $mock->shouldReceive('provision')->andReturnUsing(function () use (&$outcomes, $calls) {
+            $mock->shouldReceive('provision')->andReturnUsing(function (Application $site) use (&$outcomes, $calls) {
                 $calls->count++;
+                Application::whereKey($site->id)->update(['steps' => json_encode(['create_database', 'extract'])]);
 
                 return array_shift($outcomes) ? ['install_app'] : throw new ProvisioningFailedException('install_app', 'ref');
             });
@@ -75,7 +84,7 @@ beforeEach(function () {
         return $calls;
     };
     $this->updates = function (int $checks): void {
-        $this->mock(SystemUpdatesActivity::class)->shouldReceive('running')->andReturnUsing(function () use (&$checks) {
+        $this->mock(SystemUpdatesActivity::class)->shouldReceive('mayBeRunning')->andReturnUsing(function () use (&$checks) {
             return $checks-- > 0;
         });
     };
@@ -251,6 +260,38 @@ describe('the setup', function () {
         expect($site->fresh()->unfinished_setup)->toBe($unfinished === null ? null : ['database_id' => Database::query()->sole()->id]);
     })->with(['unfinished' => [[]], 'not recorded' => [null]]);
 
+    it('keeps waiting while systemd is too busy to answer, and then sets the site up', function () {
+        $asked = 0;
+        Process::fake(function ($process) use (&$asked) {
+            $line = implode(' ', $process->command);
+            if (str_contains($line, 'ActiveState')) {
+                return ++$asked < 3 ? throw ($this->timedOut)() : Process::result(output: "inactive\ninactive");
+            }
+
+            return str_contains($line, 'ActiveEnterTimestampMonotonic') ? throw ($this->timedOut)() : (fakeDatabaseAnswer($process) ?? Process::result());
+        });
+        $this->instance(SystemUpdatesActivity::class, new SystemUpdatesActivity('/nonexistent'));
+        $calls = ($this->provisioner)([true]);
+
+        expect(($this->run)(($this->site)(['steps' => []]))->status)->toBe(ApplicationStatus::Active)->and($calls->count)->toBe(1);
+        Sleep::assertSleptTimes(2);
+    });
+
+    it('does not repeat a setup when nobody knows whether the database server was restarted', function (array $answers) {
+        Process::fake(function ($process) use (&$answers) {
+            if (str_contains(implode(' ', $process->command), 'ActiveEnterTimestampMonotonic')) {
+                return array_shift($answers) ? Process::result(output: 'Id=mariadb.service') : throw ($this->timedOut)();
+            }
+
+            return fakeDatabaseAnswer($process) ?? Process::result();
+        });
+        ($this->updates)(0);
+        $calls = ($this->provisioner)([false, true]);
+        $site = ($this->run)(($this->site)(['steps' => []]));
+
+        expect($site->status)->toBe(ApplicationStatus::Failed)->and($site->failed_step)->toBe('install_app')->and($calls->count)->toBe(1);
+    })->with(['before' => [[false, true]], 'after' => [[true, false]]]);
+
     it('is given the time to wait', function () {
         config(['server.setup_updates_wait' => 0]);
         $budget = app(ProvisioningBudget::class);
@@ -260,6 +301,21 @@ describe('the setup', function () {
         expect($budget->forSiteType('moodle'))->toBe($moodle + 900)->and($budget->forSiteType('php'))->toBe($php);
     });
 });
+
+it('says through the API what a retry would delete', function (array $attributes, ?array $expected) {
+    ($this->server)();
+    $site = ($this->site)($attributes);
+
+    $this->actingAs($this->admin)->getJson("/api/applications/{$site->id}")->assertOk()->assertJsonPath('application.retry_deletes', $expected);
+})->with([
+    'with its database' => [['unfinished_setup' => ['database_id' => 7]], ['files', 'database']],
+    'before the database' => [[], ['files']],
+    'running' => [['status' => 'provisioning'], null],
+    'active' => [['status' => 'active'], null],
+    'not recorded' => [['unfinished_setup' => null], null],
+    'installed' => [['steps' => ['install_app']], null],
+    'never got anywhere' => [['steps' => []], null],
+]);
 
 it('marks only new one-click sites as unfinished, through the API', function (string $type, array $fields, ?array $expected) {
     Queue::fake();
