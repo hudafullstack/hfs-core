@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   server:
-    image: twentycrm/twenty:v2.46.0@sha256:bb4e94f0215cbd14c7356b0324d9b7ac10ccd077042cd6d5058ad02ef2080605
+    image: twentycrm/twenty:v2.75.2@sha256:22bf95ef7e3205107913689073e5da8a8a60f8376c70488172d5395085a1e28a
     restart: unless-stopped
     mem_limit: 2g
     logging:
@@ -10,6 +10,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+    entrypoint: ["sh", "-c", "timeout 60 sh -c 'until pg_isready -q -h db; do sleep 1; done'; exec /app/entrypoint.sh \"$$@\"", "--"]
+    command: ["node", "dist/main"]
 
     ports:
       - "127.0.0.1:20101:3000"
@@ -43,7 +46,7 @@ services:
       start_period: 300s
 
   worker:
-    image: twentycrm/twenty:v2.46.0@sha256:bb4e94f0215cbd14c7356b0324d9b7ac10ccd077042cd6d5058ad02ef2080605
+    image: twentycrm/twenty:v2.75.2@sha256:22bf95ef7e3205107913689073e5da8a8a60f8376c70488172d5395085a1e28a
     restart: unless-stopped
     mem_limit: 2g
     logging:
@@ -74,7 +77,7 @@ services:
         condition: service_healthy
 
   db:
-    image: postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+    image: postgres:16.16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -98,7 +101,7 @@ services:
       retries: 10
 
   redis:
-    image: redis:8.2.2@sha256:4521b581dbddea6e7d81f8fe95ede93f5648aaa66a9dacd581611bf6fe7527bd
+    image: redis:8.2.13@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8
     restart: unless-stopped
     mem_limit: 512m
     logging:

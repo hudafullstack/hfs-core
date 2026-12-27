@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   openclaw:
-    image: ghcr.io/openclaw/openclaw:2026.10.2
+    image: ghcr.io/openclaw/openclaw:2026.12.21
     restart: unless-stopped
     mem_limit: 2g
     logging:

@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   api:
-    image: ghcr.io/librechat-ai/librechat:v0.8.8
+    image: ghcr.io/librechat-ai/librechat:v0.8.9
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5
@@ -63,7 +63,7 @@ services:
       start_period: 60s
 
   mongodb:
-    image: mongo:8.0.20
+    image: mongo:8.0.40
     restart: unless-stopped
     mem_limit: 512m
     logging:

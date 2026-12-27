@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   code:
-    image: codercom/code-server:4.141.0
+    image: codercom/code-server:4.151.0
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5

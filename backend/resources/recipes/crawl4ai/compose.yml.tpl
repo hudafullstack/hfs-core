@@ -1,5 +1,5 @@
 {{-- Managed by the panel. Manual edits are overwritten on the next deploy.
-     Crawl4AI 0.9.5 API and playground with upstream's token auth on.
+     Crawl4AI API and playground with upstream's token auth on.
      The browser pool limits live in the starter config.yml. --}}
 name: {{ project }}
 

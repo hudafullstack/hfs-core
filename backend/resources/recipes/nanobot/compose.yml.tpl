@@ -24,7 +24,7 @@ services:
       PATH: /home/nanobot/.venv/bin:/usr/local/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
       PYTHONUNBUFFERED: "1"
       PIP_DISABLE_PIP_VERSION_CHECK: "1"
-      NANOBOT_PACKAGE: nanobot-ai==0.3.5
+      NANOBOT_PACKAGE: nanobot-ai==0.5.1
       NANOBOT_WEB_TOKEN: "{{ secret.NANOBOT_WEB_TOKEN }}"
       NANOBOT_PUBLIC_URL: "{{ url }}"
 

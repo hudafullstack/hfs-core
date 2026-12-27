@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   open_notebook:
-    image: lfnovo/open_notebook:1.15.0
+    image: lfnovo/open_notebook:1.16.0
     restart: unless-stopped
     mem_limit: 2g
     logging:

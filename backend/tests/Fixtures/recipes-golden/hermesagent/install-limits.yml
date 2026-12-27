@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   hermes:
-    image: nousresearch/hermes-agent:v0.22.2
+    image: nousresearch/hermes-agent:v1.1.1
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5

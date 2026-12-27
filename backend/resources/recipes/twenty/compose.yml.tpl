@@ -1,5 +1,5 @@
 {{-- Managed by the panel. Manual edits are overwritten on the next deploy.
-     Twenty v2.46.0 with its worker and private PostgreSQL/Redis. --}}
+     Twenty with its worker and private PostgreSQL/Redis. --}}
 name: {{ project }}
 
 services:
@@ -15,6 +15,9 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+    entrypoint: ["sh", "-c", "timeout 60 sh -c 'until pg_isready -q -h db; do sleep 1; done'; exec /app/entrypoint.sh \"$$@\"", "--"]
+    command: ["node", "dist/main"]
 
     ports:
       - "127.0.0.1:{{ app_port }}:{{ container_port }}"
