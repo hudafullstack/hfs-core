@@ -18,7 +18,7 @@ namespace App\Services\Panel;
  * The database servers and Redis follow the same way: every restart cuts the sites' connections and
  * breaks an installer or a restore that is running. They are restarted once, while the queue worker
  * has no job and starts none ({@see WorkerLock}), however long that takes. What could not be done is
- * tried again every hour, and never forgotten. An update of the database's own package still restarts
+ * tried again every ten minutes, and never forgotten. An update of the database's own package still restarts
  * it at once: its package script does that, not needrestart.
  *
  * install.sh writes the same files (`keep_web_from_needrestart`, `install_apply_updates`);
