@@ -4194,6 +4194,13 @@
       "stalledBody": "Setup has not reported progress for a while. It may still be running — check again, or contact support if it stays like this.",
       "checkAgain": "Check again",
       "startedAgo": "Started {ago}. Most applications are ready within a few minutes; a one-click installer takes longer.",
+      "retryAsk": {
+        "title": "Start the setup again from nothing?",
+        "files": "! Everything in this site's folder is deleted",
+        "database": "! The database this setup created is deleted",
+        "save": "- Save files you put there yourself first",
+        "confirm": "Delete and retry"
+      },
       "retryFailed": "Setup could not be started again.",
       "keepsGoing": "It keeps going if you leave this page."
     },
@@ -6686,7 +6693,7 @@
       "viewLogs": "View full logs",
       "redeploy": "Redeploy",
       "redeploying": "Redeploying…",
-      "waitNote": "Waiting for the app to answer. This can take up to a minute and a half.",
+      "waitNote": "Waiting for the app to answer. This can take up to two and a half minutes.",
       "fixed": "The container is answering now.",
       "queued": "Deploying again. This page updates when it's done.",
       "queuedPort": "Port set to {port}. Deploying again; this page updates when it's done.",

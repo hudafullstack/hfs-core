@@ -3,12 +3,15 @@
 namespace App\Services\Server\Applications;
 
 use App\Exceptions\Server\Application\ProvisioningFailedException;
+use App\Jobs\CheckContainer;
 use App\Models\Application;
 use App\Services\Recipes\RecipeRegistry;
 use App\Services\Server\Docker\RegistryAuth;
 use App\Services\Server\ManagedFile;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
+use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Sleep;
@@ -24,6 +27,9 @@ class ContainerSupervisor
 {
     /** Ceiling for `ps`/`logs` queries; `up`/`pull` use `server.docker.command_timeout`. */
     public const QUERY_TIMEOUT = 30;
+
+    /** Seconds for a change and, when it is refused, the way back; the request ends at 300 ({@see putBack()}). */
+    public const CHANGE_AND_BACK = 250;
 
     public function __construct(
         private ServerOps $serverOps,
@@ -89,7 +95,7 @@ class ContainerSupervisor
         return $rendered;
     }
 
-    public function apply(Application $application, string $documentRoot, bool $start = true, bool $install = false): void
+    public function apply(Application $application, string $documentRoot, bool $start = true, bool $install = false, ?CarbonInterface $until = null): void
     {
         $context = ['feature' => 'application', 'op' => 'compose_write', 'application' => $application->id];
 
@@ -137,7 +143,7 @@ class ContainerSupervisor
         // change) is checked like any other site: a one-click app whose port was edited wrong otherwise
         // showed "running" while the site answered 503.
         if ((! $this->panelRendered($application) || ! $install) && (int) $application->app_port > 0) {
-            $this->readiness()->verify($application, $documentRoot, $this);
+            $this->readiness()->verify($application, $documentRoot, $this, $until);
 
             return;
         }
@@ -153,6 +159,47 @@ class ContainerSupervisor
         }
 
         $this->recordUp($application);
+    }
+
+    /**
+     * The way back after a refused change: the file the site ran before, already stored again on `$application`.
+     *
+     * Both waits happen in one request, which the web server cuts off at 300 s. So this one gets what is left
+     * since `$began`, or the owner would see a broken connection instead of the reason. When it is still
+     * starting by then (this file served the site a moment ago), or restarts because its database isn't there
+     * yet, the site keeps the state it had, `$before`, and {@see CheckContainer} looks again a little later.
+     *
+     * @param  array{container_status: ?string, last_failure: mixed}  $before
+     *
+     * @throws ProvisioningFailedException
+     */
+    public function putBack(Application $application, string $documentRoot, CarbonInterface $began, array $before): void
+    {
+        $until = $began->copy()->addSeconds(self::CHANGE_AND_BACK);
+
+        try {
+            $this->apply($application, $documentRoot, until: $until);
+        } catch (ProvisioningFailedException $e) {
+            // Only when the wait was cut short: after a full one, this is what was seen.
+            if (in_array($e->reason, ['container_not_answering', 'container_restarting'], true) && ! $until->isFuture()) {
+                $application->forceFill($before)->save();
+
+                // A queue that is down must not hide why the change was refused.
+                rescue(fn () => Bus::dispatch((new CheckContainer((int) $application->id, $before['container_status']))->delay(CheckContainer::DELAY_SECONDS)));
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Ask whether the site answers and record it, without starting anything.
+     *
+     * @throws ProvisioningFailedException
+     */
+    public function check(Application $application, string $documentRoot): void
+    {
+        $this->readiness()->verify($application, $documentRoot, $this);
     }
 
     /** Record `running`, the word an image site's readiness check stores. */
@@ -907,6 +954,14 @@ class ContainerSupervisor
         );
 
         return $result->answered && trim($result->output()) !== '';
+    }
+
+    /** Whether Docker has containers of this site, running or stopped. Null when it did not say. */
+    public function exists(Application $application, string $documentRoot): ?bool
+    {
+        $result = $this->compose($application, $documentRoot, ['ps', '--all', '--quiet'], 'compose_ps', timeout: self::QUERY_TIMEOUT);
+
+        return $result->ok ? trim($result->output()) !== '' : null;
     }
 
     public function start(Application $application, string $documentRoot): ServerOpsResult

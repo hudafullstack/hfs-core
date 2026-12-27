@@ -6,6 +6,7 @@ use App\Actions\Server\Application\AddDomain;
 use App\Actions\Server\Application\ChangePrimaryDomain;
 use App\Actions\Server\Application\RemoveDomain;
 use App\Actions\Server\Application\UpdateDomain;
+use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Server\Application\StoreApplicationDomainRequest;
 use App\Http\Requests\Server\Application\UpdateApplicationDomainRequest;
@@ -81,7 +82,14 @@ class ApplicationDomainController extends Controller
     {
         abort_unless($domain->application_id === $application->id, 404);
 
-        $action->execute($application, $domain);
+        try {
+            $action->execute($application, $domain);
+        } catch (ProvisioningFailedException $e) {
+            // Answered here only to add that the site keeps its domain; the error log still gets it.
+            report($e);
+
+            return $e->answer(__('errors/application.primary_domain_unchanged', ['reason' => $e->why()]));
+        }
 
         return response()->json([
             'domains' => ApplicationDomainResource::collection(

@@ -19,9 +19,9 @@
     "catalog_order": 40,
     "images": {
         "app": {
-            "ref": "codeberg.org/forgejo/forgejo:9",
+            "ref": "codeberg.org/forgejo/forgejo:15",
             "tested": [
-                "codeberg.org/forgejo/forgejo:9"
+                "codeberg.org/forgejo/forgejo:15"
             ]
         }
     },
@@ -49,6 +49,7 @@
     "notes": [
         "Offered alongside Gitea because existing sites are not interchangeable and community governance is part of the choice.",
         "Like Gitea, persists SQLite in /data and does not publish SSH; the server owns host port 22.",
+        "Forgejo 15 LTS trusts all proxies by default. This recipe limits trusted proxies to loopback and the standard Docker bridge ranges. Add your bridge subnet if you use a custom Docker address pool.",
         "ROOT_URL keeps clone commands, webhooks and emails pointed at the site domain."
     ]
 }

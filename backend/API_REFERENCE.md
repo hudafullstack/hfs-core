@@ -18,7 +18,7 @@
 | 403 | `{"message": "…"}` | Permission denied |
 | 404 | `{"message": "Not Found."}` | Resource not found |
 | 422 | `{"message": "…", "errors": {"field": ["…"]}}` | Validation failure |
-| 500 | `{"message": "…", "reference": "…"}` | Server-op failure; `reference` locates the log entry |
+| 500 | `{"message": "…", "reference": "…"}` | Server-op failure; `reference` locates the log entry. A refused change of a site (its domain, certificate, …) also carries `code`, `step` and `reason`, a `failed_reason` code or `null` |
 
 **Timestamps:** `DD-MM-YYYY HH:mm:ss` + `_human` sibling (e.g. `created_at_human: "3 minutes ago"`).
 
@@ -687,7 +687,7 @@ Today that is NodeBB alone, on a server with both MongoDB and PostgreSQL. The ei
 
 `POST /applications` answers `422` on `database_engine` for three distinct cases — an engine the application does not accept, one the server does not have, and one that is **installed and too old**. They are separate messages on purpose: pick again, install it first, upgrade what you have.
 
-The version floor is per site type, not global: `moodle` and `nextcloud` need PostgreSQL **14+**, `craftcms` **13+**, `joomla` **12+**, and every other type names no minimum at all — so the same PostgreSQL 13 refuses Moodle and accepts Joomla on one server. A type whose floor is not met is also dropped from the `database_engine` picker in `fields`, and reports `available: false` with `unavailable_code: "database"` when it is the only engine — the card and the create endpoint cannot disagree. An engine whose version cannot be read is never refused.
+The version floor is per site type, not global: `moodle` needs PostgreSQL **16+**, `nextcloud` **14+**, `craftcms` **13+**, `joomla` **12+**, and every other type names no minimum at all — so the same PostgreSQL 13 refuses Moodle and accepts Joomla on one server. A type whose floor is not met is also dropped from the `database_engine` picker in `fields`, and reports `available: false` with `unavailable_code: "database"` when it is the only engine — the card and the create endpoint cannot disagree. An engine whose version cannot be read is never refused.
 
 `accepted_engines` is which engines this type can be installed against — `[]` when it needs no database, so "no constraint" and "no database" are the same value rather than a null to special-case. Do not infer this list from the type's name. There are now four distinct lists, and **NodeBB accepts `["mongodb", "postgresql"]`** — the first type in the catalog naming two unrelated engines, which is exactly the case any inference gets wrong. Order is meaningful: the first engine the server actually has is the one used, so a box with both MongoDB and PostgreSQL keeps making Mongo-backed forums.
 
@@ -833,13 +833,13 @@ Example Ghost response on a Docker server (the existing field labels/help are lo
       "images": [
         {
           "role": "app",
-          "ref": "ghost:5-alpine",
-          "tested": ["ghost:5-alpine"]
+          "ref": "ghost:6-alpine",
+          "tested": ["ghost:6-alpine"]
         },
         {
           "role": "db",
-          "ref": "mysql:8.0",
-          "tested": ["mysql:8.0"]
+          "ref": "mysql:8.4",
+          "tested": ["mysql:8.4"]
         }
       ],
       "memory_floor": null,
@@ -1106,7 +1106,8 @@ It is set only where the cause is genuinely identified. For the download
 reasons the title is a fixed, translated sentence — curl's own output is never
 put in it; it stays in the server-ops log under `reference`. Render
 `failed_reason_title` when present — it is localized in the viewer's locale —
-and fall back to `failed_step` + `reference` when it is `null`.
+and fall back to `failed_step` + `reference` when it is `null`. On the step
+`compose_invalid`, reason and title are the compose check's own sentences.
 
 | `failed_reason` | Meaning |
 |---|---|
@@ -1252,6 +1253,10 @@ that needs a different one is a new site.
 
 Re-run provisioning after a failure. Dispatches `ProvisionApplication` job.
 
+🔴 **It can delete data, and it does not ask.** A one-click site that was never active starts from nothing: everything in the site's folder and the database this setup created are deleted, files somebody put there by hand included. `application.retry_deletes` says so beforehand: `["files"]` or `["files", "database"]`, or `null` when nothing would be deleted. Show it and ask before calling this. It is `null` for a site that has been active once, for one whose application had finished installing, for one created before this was recorded, and for container sites. A database somebody attached to the site is never deleted.
+
+A setup that needs a database first waits for Ubuntu's own updates, for up to 15 minutes, because they restart the database server; `application.setup_notice` is then a sentence to show, otherwise `null`. The panel has one queue worker, so jobs queued behind it (certificates, installs) wait as well. When the database server is restarted in the middle of a setup, the setup runs once more by itself, from nothing.
+
 Until then, a one-click **PHP** site whose setup stopped before the application was installed answers every visitor with `503` and the "unavailable" page. Its files are in the web root by then, the application's own install page included, and whoever opened that first would become the administrator. This call serves the site again, for its installer. A site whose application had finished installing stays online, and its application is not installed a second time. On a working (`active`) site the call changes nothing and returns the application as it is.
 
 **Response `202`:** `{"application": {"id": 1, "status": "provisioning", "failed_step": null, "reference": null}}`
@@ -1298,7 +1303,7 @@ Reverse `disable` — restore the live vhost.
 
 **Response `200`:** `{"application": {...}}`
 
-`500 {"message": "…", "code": "server_operation_failed", "reference": "…"}` on failure; the site stays disabled. For a container site, when the container step refused for a known reason, the message names it and the body also carries `"reason"` — the same codes as `failed_reason` (e.g. `container_restarting`, `registry_credentials_rejected`). Absent when there is no known reason.
+`500 {"message": "…", "code": "server_operation_failed", "reference": "…"}` on failure; the site stays disabled. For a container site, when the container step refused for a known reason, the message names it and the body also carries `"reason"` — the same codes as `failed_reason` (e.g. `container_restarting`, `registry_credentials_rejected`), or the compose check's sentences when the file is not accepted (any more). Absent when there is no known reason.
 
 ---
 
@@ -1610,7 +1615,7 @@ Re-check DNS for this domain. Returns the full domain object with `dns_verified`
 
 Promote this domain to primary and synchronize the application's own canonical URL before applying the vhost. The canonical URL uses HTTPS only when the current certificate is servable **and covers the new hostname**; otherwise it uses HTTP, avoiding an application-level redirect to a name whose certificate is invalid.
 
-The transition is atomic from the caller's point of view. If URL synchronization or vhost application fails, the previous primary domain, application-domain mirror, canonical URL, and vhost are restored best-effort and the request fails; do not update the UI optimistically before the `200` response.
+The transition is atomic from the caller's point of view. If URL synchronization or vhost application fails, the previous primary domain, application-domain mirror, canonical URL, and vhost are restored best-effort and the request fails with `500`; its `message` says that the primary domain was not changed, and why. A container app is given up to 150 seconds to come up with the new name, and the answer to a refused change can take 250. Do not update the UI optimistically before the `200` response.
 
 **Which types reconcile a canonical URL.** Only applications that keep their own copy of the site address have anything to synchronize — the rest are a deliberate no-op, and this is the same list for certificate issue, certificate removal and the primary-domain change above:
 
@@ -3787,7 +3792,7 @@ On failure: `status: "failed", "status_title: "Clone failed", "reason": "…"`.
 ## Application — One-click update
 
 Updates a site's own software in place, as v7 did, for **Moodle, Mautic, Statamic, Craft CMS, Uptime Kuma, phpMyAdmin, n8n and Node-RED**.
-Updates stay **inside the installed line** — the major version (Moodle: the branch, e.g. 5.0). A newer line is reported in
+Updates stay **inside the installed line** — the major version (Moodle: the branch, e.g. 5.0). A new Moodle site gets 5.3, or 5.2 when its database is too old for 5.3 (it needs MariaDB 11.4, MySQL 8.4 or PostgreSQL 17); both are served from `/public`, the only `web_root` accepted on create. Sites from before keep 5.0 and their own web root. A newer line is reported in
 `newer_major` and never applied. The panel does **not** take a backup: the screen offers one first (backups screen) and shows
 `last_backup_at`. Every command runs as the site's user on the site's own PHP/Node.
 
@@ -7572,7 +7577,7 @@ Response `201`: `{ application, warnings: [] }`. `warnings` is always a list of 
 
 ### Readiness check, `container_status`, `last_failure`
 
-After `compose up`, a simple-mode or pasted-compose site (not the one-click apps, whose installers wait themselves) is checked until anything answers HTTP on `127.0.0.1:<app_port>` — **any status counts** — or until `DOCKER_READINESS_TIMEOUT` seconds (90) of wall-clock time have passed, capped at 150. The cap bounds the check, not the request: the wait and the diagnostics after it (`compose ps`/`logs`, at most 30 s each) stay inside the panel's 300 s request timeout, but the `compose up` and pull before it may take up to `DOCKER_COMMAND_TIMEOUT` (600 s) because an image can be gigabytes (the first install, which runs in the queued provisioning job rather than a request, gives that `compose up` `DOCKER_INSTALL_TIMEOUT` instead: 1200 s, for every one-click app and every Container-tab site) — so on a slow pull the synchronous `PUT …/container` can still end in a gateway timeout (Pull and redeploy is queued and cannot). PHP normally carries on past the gateway and stores the outcome on the site, so re-read the application rather than treating a timeout as a failure. A container that exits fails at once. One that keeps restarting with nothing answering fails after `DOCKER_READINESS_RESTART_GRACE` seconds (30) — except in a pasted compose file, whose services may restart while they wait for each other: there it fails only at the deadline. The same check runs on `PUT …/container` and on Pull and redeploy, and a pass clears the previous failure. `seconds` in a `container_not_answering` failure is the time actually waited. A pasted compose file has no single container port, so its message names none rather than the host port.
+After `compose up`, a simple-mode or pasted-compose site (not the one-click apps, whose installers wait themselves) is checked until anything answers HTTP on `127.0.0.1:<app_port>` — **any status counts** — or until `DOCKER_READINESS_TIMEOUT` seconds (150, also the most it can be) of wall-clock time have passed. The cap bounds the check, not the request: the wait and the diagnostics after it (`compose ps`/`logs`, at most 30 s each) stay inside the panel's 300 s request timeout, but the `compose up` and pull before it may take up to `DOCKER_COMMAND_TIMEOUT` (600 s) because an image can be gigabytes (the first install, which runs in the queued provisioning job rather than a request, gives that `compose up` `DOCKER_INSTALL_TIMEOUT` instead: 1200 s, for every one-click app and every Container-tab site) — so on a slow pull the synchronous `PUT …/container` can still end in a gateway timeout (Pull and redeploy is queued and cannot). PHP normally carries on past the gateway and stores the outcome on the site, so re-read the application rather than treating a timeout as a failure. When a change is refused, the way back to the previous file waits only for what is left of 250 s since the change began (at least 15 s), so the reason reaches the caller; a site that is up again by then but still starting keeps the status it had before. A container that exits fails at once. One that keeps restarting with nothing answering fails after `DOCKER_READINESS_RESTART_GRACE` seconds (30) — except in a pasted compose file, whose services may restart while they wait for each other: there it fails only at the deadline. The same check runs on `PUT …/container` and on Pull and redeploy, and a pass clears the previous failure. `seconds` in a `container_not_answering` failure is the time actually waited. A pasted compose file has no single container port, so its message names none rather than the host port.
 
 **An image with its own `HEALTHCHECK` is judged by it instead.** `healthy` passes, `unhealthy` fails at once with `container_unhealthy`, and while Docker still says `starting` the panel does not request `/` at all — Docker's check is already asking, and a second requester during a first boot is what left Kanboard's lazy migration half applied. If the check is still `starting` at the deadline, one request to `/` decides: an answer passes the deploy with `container_status: starting`, which the live read below turns into `running` or `unhealthy` once Docker has a verdict. Images without a healthcheck are checked exactly as before.
 

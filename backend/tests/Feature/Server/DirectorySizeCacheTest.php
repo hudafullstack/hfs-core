@@ -384,6 +384,15 @@ it('measures the least recently measured sites first when sweeping', function ()
         ->and($this->application->fresh()->directory_size_bytes)->toBe(3);
 });
 
+it('leaves a site that is being set up out of the sweep', function (string $status) {
+    // Its folder may not exist yet: a setup that waited for Ubuntu's updates logged an error every minute.
+    Process::fake(fn ($process) => Process::result(errorOutput: 'No such file or directory', exitCode: 1));
+    $this->application->update(['status' => $status, 'directory_size_bytes' => null, 'directory_size_updated_at' => null]);
+
+    $this->artisan('applications:measure-sizes --stale=0 --limit=0')->assertExitCode(0);
+    $this->artisan('applications:measure-sizes --id='.$this->application->id)->assertExitCode(1);
+})->with(['pending', 'provisioning']);
+
 it('never measures more than the limit in one sweep', function () {
     // The bound that keeps one tick from walking every inode on the server.
     Process::fake(fn ($process) => match (true) {

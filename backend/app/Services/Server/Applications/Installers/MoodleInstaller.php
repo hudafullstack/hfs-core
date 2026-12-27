@@ -4,6 +4,7 @@ namespace App\Services\Server\Applications\Installers;
 
 use App\Contracts\ApplicationUpdater;
 use App\Models\Application;
+use App\Services\Server\Applications\EngineVersionSupport;
 use App\Services\Server\Applications\Installers\Concerns\ResolvesUpdates;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
@@ -36,6 +37,23 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
      */
     private const MIN_INPUT_VARS = 5000;
 
+    /**
+     * The release lines offered, newest first, with the database versions each requires (its
+     * `admin/environment.xml`). A new site gets the first one its database is new enough for:
+     * Ubuntu 24.04's MariaDB 10.11 and PostgreSQL 16 are too old for 5.3.
+     *
+     * A new line goes on top; drop a line when its security support ends (5.2: October 2027).
+     *
+     * @var array<int, array<string, string>> branch code => engine => minimum version
+     */
+    private const RELEASE_LINES = [
+        503 => ['mysql' => '8.4', 'mariadb' => '11.4.0', 'postgresql' => '17'],
+        502 => ['mysql' => '8.4', 'mariadb' => '10.11.0', 'postgresql' => '16'],
+    ];
+
+    /** The last line without a `public/` folder. */
+    private const LAST_WITHOUT_PUBLIC = 500;
+
     public function siteType(): string
     {
         return 'moodle';
@@ -54,17 +72,14 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
     }
 
     /**
-     * Moodle 5.0's floors, from `admin/environment.xml` on `MOODLE_500_STABLE` (the line
-     * `server.installers.moodle.download_url` pins).
-     *
-     * 🔴 MySQL needs an entry: 5.0 raised its minimum to 8.4 and Ubuntu 24.04 ships 8.0, so
-     * Moodle would be offered and then refused by its own installer.
+     * The lowest version any offered release line takes. MySQL needs an entry: Ubuntu 24.04 ships
+     * 8.0, so Moodle would be offered and then refused by its own installer.
      *
      * @return array<string, string>
      */
     public function minimumEngineVersions(): array
     {
-        return ['mysql' => '8.4', 'mariadb' => '10.11.0', 'postgresql' => '14'];
+        return self::RELEASE_LINES[array_key_last(self::RELEASE_LINES)];
     }
 
     /**
@@ -73,15 +88,17 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
     public function install(Application $application, string $documentRoot, array $context): void
     {
         $settings = $application->installSettings();
+        // Moodle's own folder: `config.php` and `admin/cli` sit above the served `public/`.
+        $codePath = $application->codePath();
         // Moodle refuses to install twice.
         $installed = $this->progress->installed();
 
         if (! $installed) {
-            $this->downloadAndExtract($application, null, $documentRoot);
+            $this->downloadAndExtract($application, $this->packageUrl($application, $context), $codePath);
         }
 
         // Uploads, caches and sessions: must stay outside the web root, or every submission is a URL.
-        $dataDir = dirname($documentRoot).'/moodledata';
+        $dataDir = dirname($codePath).'/moodledata';
         $this->run('configure', ['mkdir', '-p', $dataDir], $application);
         $this->run('configure', [
             'chown', '-R', "{$application->systemUser->username}:{$application->systemUser->username}", $dataDir,
@@ -90,7 +107,7 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
 
         $isPostgres = ($context['engine'] ?? '') === 'postgresql';
 
-        $this->writeSecretFile($application, "{$documentRoot}/config.php", View::make('server.apps.moodle.config', [
+        $this->writeSecretFile($application, "{$codePath}/config.php", View::make('server.apps.moodle.config', [
             'dbType' => $this->dbType($context),
             // `dbcollation` is MySQL-only (config-dist.php: remove it for other databases).
             'collation' => $isPostgres ? null : 'utf8mb4_unicode_ci',
@@ -122,22 +139,59 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
                 '--fullname='.($settings['site_name'] ?? $application->name),
                 '--shortname='.($settings['short_name'] ?? Str::limit(Str::slug((string) $application->name), 20, '')),
                 '--adminpass='.$this->throwawayPassword(),
-            ], null, $documentRoot);
+            ], null, $codePath);
         }
 
         // The real password, on stdin: with a username, reset_password.php asks for one thing only.
         $this->runAsSiteUser('set_password', $application, [
             ...$php, '-d', 'max_input_vars='.self::MIN_INPUT_VARS,
             'admin/cli/reset_password.php', '--username='.$adminUser,
-        ], ($settings['admin_password'] ?? '')."\n", $documentRoot);
+        ], ($settings['admin_password'] ?? '')."\n", $codePath);
 
         // Every minute: without it Moodle sends no mail and runs no backups or cleanup.
-        $this->scheduleCron($application, $documentRoot, 'admin/cli/cron.php', '* * * * *');
+        $this->scheduleCron($application, $codePath, 'admin/cli/cron.php', '* * * * *');
+    }
+
+    /**
+     * The newest package of the line this site can run.
+     *
+     * A site created before 5.1's layout whose setup is retried has its vhost on `public_html`
+     * itself; a newer release there would be served from the wrong folder, so it stays on 5.0.
+     *
+     * @param  array<string, mixed>  $context
+     */
+    private function packageUrl(Application $application, array $context): string
+    {
+        $pinned = $this->downloadUrl();
+
+        if ($pinned !== '') {
+            return $pinned;
+        }
+
+        $branch = $application->codePath() === $application->documentRoot()
+            ? self::LAST_WITHOUT_PUBLIC
+            : $this->releaseLine((string) ($context['engine'] ?? ''));
+
+        return str_replace('{branch}', (string) $branch, (string) config('server.installers.moodle.latest_url'));
+    }
+
+    /** An unreadable database version gets the line that asks the least of it. */
+    private function releaseLine(string $engine): int
+    {
+        $version = $engine === '' ? null : app(EngineVersionSupport::class)->version($engine);
+
+        foreach (self::RELEASE_LINES as $branch => $minimums) {
+            if ($version !== null && isset($minimums[$engine]) && version_compare($version, $minimums[$engine], '>=')) {
+                return $branch;
+            }
+        }
+
+        return array_key_last(self::RELEASE_LINES);
     }
 
     public function syncUrl(Application $application, string $url): void
     {
-        $path = $application->documentRoot().'/config.php';
+        $path = $application->codePath().'/config.php';
 
         $this->configMutator->transform($application, $path, function (string $contents) use ($url): string {
             $replacement = '$CFG->wwwroot   = '.var_export($url, true).';';
@@ -191,9 +245,9 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
     }
 
     /**
-     * Moodle's line is the branch (5.0, 4.5), not the major: 5.0 → 5.1 moved the code under
+     * Moodle's line is the branch (5.0, 5.3), not the major: 5.0 → 5.1 moved the code under
      * `public/`. The newest release of a branch is its highest release tag, not the branch's
-     * `version.php` or the `moodle-latest-500` package, which can lag behind.
+     * `version.php` or its `moodle-latest` package, which can lag behind.
      */
     public function availableVersions(Application $application, string $installed): array
     {
@@ -216,7 +270,7 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
      */
     public function update(Application $application, string $from, string $to): void
     {
-        $documentRoot = $application->documentRoot();
+        $codePath = $application->codePath();
         $php = [...$this->phpCommand($application), '-d', 'max_input_vars='.self::MIN_INPUT_VARS];
         // The exact release, so the version installed is the one asked for.
         $url = str_replace(['{branch}', '{version}'], [$this->branchCode($to), $to], (string) config(
@@ -224,18 +278,18 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
             'https://packaging.moodle.org/stable{branch}/moodle-{version}.tgz',
         ));
 
-        $this->runAsSiteUser('maintenance_on', $application, [...$php, 'admin/cli/maintenance.php', '--enable'], null, $documentRoot);
+        $this->runAsSiteUser('maintenance_on', $application, [...$php, 'admin/cli/maintenance.php', '--enable'], null, $codePath);
 
         try {
-            $this->downloadAndExtract($application, $url, $documentRoot);
-            $this->runAsSiteUser('upgrade', $application, [...$php, 'admin/cli/upgrade.php', '--non-interactive'], null, $documentRoot);
+            $this->downloadAndExtract($application, $url, $codePath);
+            $this->runAsSiteUser('upgrade', $application, [...$php, 'admin/cli/upgrade.php', '--non-interactive'], null, $codePath);
         } finally {
             // Best effort: a failed upgrade is reported by the step that failed,
             // and Moodle itself refuses to serve a half-upgraded site.
             $this->serverOps->run(
                 ['runuser', '-u', $application->systemUser->username, '--', ...$php, 'admin/cli/maintenance.php', '--disable'],
                 ['feature' => 'application', 'op' => 'update.maintenance_off', 'application' => $application->id],
-                cwd: $documentRoot,
+                cwd: $codePath,
             );
         }
     }

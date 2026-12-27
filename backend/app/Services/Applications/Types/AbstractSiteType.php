@@ -343,6 +343,11 @@ abstract class AbstractSiteType implements SiteType
         return null;
     }
 
+    public function hasCodeAboveWebRoot(Application $application): bool
+    {
+        return $this->fixedWebRoot() !== null;
+    }
+
     public function supportedPhpRangeFor(Application $application): ?array
     {
         return $this->supportedPhpRange();

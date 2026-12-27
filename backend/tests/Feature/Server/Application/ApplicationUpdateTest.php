@@ -324,6 +324,20 @@ it('updates Moodle: maintenance on, new code of its branch, upgrade, maintenance
     expect(ActivityLog::where('action', 'update_completed')->exists())->toBeTrue();
 });
 
+it('updates a Moodle with a public folder inside its own line, from the folder above', function () {
+    $application = updateApp('moodle', '/public', '8.4');
+    UpdateHost::$files[$application->documentRoot().'/version.php'] = [
+        "<?php\n\$release  = '5.3.1 (Build: 20261101)';\n", "<?php\n\$release  = '5.3.2 (Build: 20261207)';\n",
+    ];
+    UpdateHost::$finalStep = 'admin/cli/upgrade.php';
+
+    $update = runUpdateJob(pendingUpdate($application, '5.3.1', '5.3.2'));
+
+    expect($update->status)->toBe(ApplicationUpdateStatus::Completed)
+        ->and(UpdateHost::ran('https://packaging.moodle.org/stable503/moodle-5.3.2.tgz'))->toBeTrue()
+        ->and(UpdateHost::run('admin/cli/upgrade.php')['path'])->toBe(dirname($application->documentRoot()));
+});
+
 it('turns Moodle maintenance off even when the upgrade fails, and records the step', function () {
     $application = updateApp('moodle');
     moodleFixture($application);

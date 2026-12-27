@@ -121,6 +121,12 @@ interface SiteType
     public function supportedPhpRange(): ?array;
 
     /**
+     * Whether this site's code sits one level above the folder it is served from (`web/`,
+     * `public/`). See {@see Application::codePath()}.
+     */
+    public function hasCodeAboveWebRoot(Application $application): bool;
+
+    /**
      * The range for a site that already exists — which may not be the type's.
      *
      * The same for almost every type, except where the installer picks a release by PHP: a

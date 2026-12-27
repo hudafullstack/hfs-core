@@ -232,6 +232,10 @@ return [
         'no_evidence' => 'Nichts in dieser Anwendung sieht nach :type aus. Laden Sie zuerst die Anwendung hoch und führen Sie „Erkennen“ erneut aus – das Panel ändert den Typ einer Anwendung nur, wenn es sie in ihrem Verzeichnis sehen kann.',
     ],
 
+    'setup_notice' => [
+        'system_updates' => 'Ubuntu installiert gerade eigene Updates auf diesem Server. Die Einrichtung startet danach von selbst, meist in wenigen Minuten.',
+    ],
+
     'failure_reason' => [
         'setup_not_queued' => 'Die Einrichtung wurde nicht gestartet: Ein früherer Einrichtungslauf dieser Anwendung belegte noch ihren Platz in der Warteschlange. Einrichtung erneut versuchen.',
 

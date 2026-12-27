@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   mattermost:
-    image: mattermost/mattermost-team-edition:release-10
+    image: mattermost/mattermost-team-edition:release-11.7
     restart: unless-stopped
     mem_limit: 1g
     logging:

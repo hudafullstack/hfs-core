@@ -41,6 +41,7 @@ return [
 
     'primary_domain_not_removable' => 'プライマリドメインは削除できません。先に別のドメインをプライマリに設定してください。',
     'primary_domain_not_editable' => 'プライマリドメインは編集できません。先に別のドメインをプライマリにしてください。',
+    'primary_domain_unchanged' => 'プライマリドメインは変更されませんでした。:reason',
     'domain_taken' => 'このドメインはこのサーバーで既に使用されています。',
     'domain_is_ip' => 'IP アドレスではなくドメイン名を入力してください。',
     'invalid_domain' => 'example.com のような有効なドメイン名を入力してください。各部分には英字・数字・ハイフンを使えますが、ハイフンで始めたり終えたりすることはできず、空にもできません。',
@@ -52,6 +53,7 @@ return [
     'unsupported_web_server' => ':web_server 用のアプリケーション設定は作成できません。',
     'no_web_server' => 'ウェブサーバーが検出されません',
     'provision_failed' => 'アプリケーションのセットアップが「:step」の段階で失敗しました。',
+    'step_failed' => '変更が「:step」の段階で失敗しました。',
     'not_a_git_application' => 'このアプリケーションはgitデプロイではないため、取得するものがありません。',
     'not_a_container' => 'このアプリケーションはコンテナで動作していないため、コンテナ設定はありません。',
     'container_not_running' => 'このコンテナは稼働していないため、更新するものがありません。先にアプリケーションをプロビジョニングするか有効化してください。',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\ApplicationRun;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -31,7 +32,7 @@ class ApplicationRunResource extends JsonResource
             'in_flight' => $run->isInFlight(),
             'failed_step' => $stranded ? 'worker' : $run->failed_step,
             'failed_reason' => $run->failed_reason,
-            'failed_reason_title' => $run->failed_reason === null ? null : __('application.failure_reason.'.$run->failed_reason),
+            'failed_reason_title' => ProvisioningFailedException::describe($run->failed_reason),
             'reference' => $run->reference,
             'created_at' => $run->created_at?->format('d-m-Y H:i:s'),
             'started_at' => $run->started_at?->format('d-m-Y H:i:s'),

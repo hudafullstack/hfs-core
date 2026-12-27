@@ -232,6 +232,10 @@ return [
         'no_evidence' => 'Nada en esta aplicación parece :type. Sube primero ese software y vuelve a ejecutar Detectar: el panel solo cambia el tipo de una aplicación cuando puede ver ese software en su propio directorio.',
     ],
 
+    'setup_notice' => [
+        'system_updates' => 'Ubuntu está instalando sus propias actualizaciones en este servidor. La configuración empezará sola cuando terminen, normalmente en unos minutos.',
+    ],
+
     'failure_reason' => [
         'setup_not_queued' => 'La instalación no se inició: una ejecución anterior de esta aplicación aún ocupaba su lugar en la cola. Vuelve a intentar la instalación.',
 

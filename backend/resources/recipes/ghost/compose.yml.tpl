@@ -24,6 +24,7 @@ services:
       {{-- --}}
       url: {{ url }}
       NODE_ENV: production
+      security__staffDeviceVerification: "false"
       database__client: mysql
       database__connection__host: db
       database__connection__user: ghost
@@ -35,10 +36,12 @@ services:
 
     {{-- --}}
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   db:
     image: {{ image.db }}
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=64M"]
     restart: unless-stopped
     mem_limit: {{ db_memory_limit }}
     logging:
@@ -56,6 +59,12 @@ services:
 
     volumes:
       - {{ volume.db }}:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
 
 volumes:
   {{ volume.content }}:

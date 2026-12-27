@@ -4,6 +4,8 @@ namespace App\Exceptions\Server\Application;
 
 use App\Services\Server\ServerOpsResult;
 use Exception;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Lang;
 
 /**
  * A provisioning step failed on the server. Carries the step that broke and
@@ -29,6 +31,48 @@ class ProvisioningFailedException extends Exception
         public readonly ?string $reason = null,
     ) {
         parent::__construct("Provisioning failed at step [{$step}] (reference {$reference})");
+    }
+
+    /**
+     * A stored or thrown `reason` in words. `compose_invalid` carries the sentences of the compose check
+     * instead of a code; they are shown as they are. Null for a code without a sentence of its own.
+     */
+    public static function describe(?string $reason): ?string
+    {
+        $key = 'application.failure_reason.'.$reason;
+
+        return match (true) {
+            $reason === null || $reason === '' => null,
+            Lang::has($key) => __($key),
+            str_contains($reason, ' ') => $reason,
+            default => null,
+        };
+    }
+
+    /** What went wrong, for the person who asked for the change: the reason, or else the step. */
+    public function why(): string
+    {
+        return self::describe($this->reason) ?? __('errors/application.step_failed', ['step' => $this->step]);
+    }
+
+    /**
+     * The answer when a request lets this through, such as a certificate change: the shape of every other
+     * failed server operation. The framework's own is "Server Error", without the reason or the reference.
+     */
+    public function render(): JsonResponse
+    {
+        return $this->answer($this->why());
+    }
+
+    public function answer(string $message): JsonResponse
+    {
+        return response()->json([
+            'message' => $message,
+            'code' => 'server_operation_failed',
+            'step' => $this->step,
+            'reason' => $this->reason,
+            'reference' => $this->reference,
+        ], 500);
     }
 
     /**

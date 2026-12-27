@@ -123,7 +123,7 @@ class ApplicationContainerController extends Controller
         } catch (ProvisioningFailedException $e) {
             // No container port: no file to show, and the user's to fix, not a server fault.
             return response()->json([
-                'message' => __('application.failure_reason.'.$e->reason),
+                'message' => $e->why(),
                 'reason' => $e->reason,
             ], 422);
         }
@@ -203,7 +203,7 @@ class ApplicationContainerController extends Controller
         } catch (ProvisioningFailedException $e) {
             // As in compose(): a Simple-mode site with no container port has nothing to name yet.
             return response()->json([
-                'message' => __('application.failure_reason.'.$e->reason),
+                'message' => $e->why(),
                 'reason' => $e->reason,
             ], 422);
         }
@@ -259,11 +259,8 @@ class ApplicationContainerController extends Controller
             $updated = $action->execute($application, (string) $request->validated('compose'));
         } catch (ProvisioningFailedException $e) {
             return response()->json([
-                'message' => $e->reason !== null
-                    ? __('application.failure_reason.'.$e->reason)
-                    : ($e->getMessage() !== '' && $e->step === 'compose_invalid'
-                        ? $e->getMessage()
-                        : __('errors/application.compose_apply_failed')),
+                'message' => ProvisioningFailedException::describe($e->reason)
+                    ?? __('errors/application.compose_apply_failed', ['reference' => $e->reference]),
                 'step' => $e->step,
                 'reason' => $e->reason,
                 'reference' => $e->reference,
@@ -335,9 +332,8 @@ class ApplicationContainerController extends Controller
         } catch (ProvisioningFailedException $e) {
             // The settings were saved; bringing the container up on them failed.
             return response()->json([
-                'message' => $e->reason !== null
-                    ? __('application.failure_reason.'.$e->reason)
-                    : __('errors/application.container_apply_failed'),
+                'message' => ProvisioningFailedException::describe($e->reason)
+                    ?? __('errors/application.container_apply_failed', ['reference' => $e->reference]),
                 'step' => $e->step,
                 'reason' => $e->reason,
                 'reference' => $e->reference,

@@ -149,6 +149,8 @@ class DockerAppInstaller implements SiteInstaller
             return;
         }
 
+        $began = now();
+        $before = $application->only(['container_status', 'last_failure']);
         $application->forceFill(['compose' => $rendered])->save();
 
         try {
@@ -158,7 +160,7 @@ class DockerAppInstaller implements SiteInstaller
                 // Restore the bytes that were actually serving, not a database
                 // render that may already have drifted from them.
                 $application->forceFill(['compose' => $published])->save();
-                $this->containers->apply($application, $root);
+                $this->containers->putBack($application, $root, $began, $before);
             } catch (Throwable) {
                 // Preserve the original publish failure and its reference.
             } finally {
@@ -358,6 +360,16 @@ class DockerAppInstaller implements SiteInstaller
         // (`POSTGRES_PASSWORD` and `MYSQL_*` apply to an EMPTY data directory only).
         // `$stored + $fresh`, in that order: PHP's `+` keeps the LEFT operand on a shared key.
         $secrets = $this->storedSecrets($application) + $this->generate($type);
+        $compose = $this->render($type, $application, $this->url($application), $secrets, $documentRoot);
+
+        // A retry after a panel update: a site that has containers, running or stopped, stays on the versions
+        // its volumes were made with. A recipe with newer ones is for new sites, and for a setup that never
+        // got this far. A Docker that does not answer is no proof of that.
+        $stored = (string) $application->compose;
+
+        if (trim($stored) !== '' && $this->images($stored) !== $this->images($compose) && $this->containers->exists($application, $documentRoot) !== false) {
+            return;
+        }
 
         // Files the app cannot start without, bind-mounted into the site's directory. Written
         // before the compose file, so a failure stops provisioning rather than producing a
@@ -370,14 +382,17 @@ class DockerAppInstaller implements SiteInstaller
             // Stored before the render that uses them, so a failure part-way
             // leaves the panel knowing what the file on disk contains.
             'docker_secrets' => $secrets,
-            'compose' => $this->render(
-                $type,
-                $application,
-                $this->url($application),
-                $secrets,
-                $documentRoot,
-            ),
+            'compose' => $compose,
         ])->save();
+    }
+
+    /** @return list<string> the images a compose file names, sorted */
+    private function images(string $compose): array
+    {
+        preg_match_all('/^\s*image:\s*["\']?([^\s"\'#]+)/m', $compose, $found);
+        sort($found[1]);
+
+        return $found[1];
     }
 
     /**

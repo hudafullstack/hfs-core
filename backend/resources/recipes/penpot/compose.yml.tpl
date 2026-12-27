@@ -1,5 +1,5 @@
 {{-- Managed by the panel. Manual edits are overwritten on the next deploy.
-     Penpot 2.18.3: frontend, backend, exporter, private PostgreSQL and Valkey. --}}
+     Penpot 2.20.0: frontend, backend, exporter, private PostgreSQL and Valkey. --}}
 name: {{ project }}
 
 services:
@@ -20,7 +20,7 @@ services:
       - "127.0.0.1:{{ app_port }}:{{ container_port }}"
 
     environment:
-      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp
+      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp disable-admin-console
       PENPOT_PUBLIC_URI: "{{ url }}"
       PENPOT_HTTP_SERVER_MAX_BODY_SIZE: "367001600"
       PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: "367001600"
@@ -43,7 +43,7 @@ services:
         max-file: "3"
 
     environment:
-      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp
+      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp disable-admin-console
       PENPOT_PUBLIC_URI: "{{ url }}"
       PENPOT_HTTP_SERVER_MAX_BODY_SIZE: "367001600"
       PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: "367001600"
@@ -67,7 +67,7 @@ services:
   penpot-exporter:
     image: {{ image.exporter }}
     restart: unless-stopped
-    mem_limit: 1g
+    mem_limit: 1536m
     logging:
       driver: json-file
       options:
@@ -75,7 +75,7 @@ services:
         max-file: "3"
 
     environment:
-      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp
+      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp disable-admin-console
       PENPOT_PUBLIC_URI: "{{ url }}"
       PENPOT_SECRET_KEY: "{{ secret.PENPOT_SECRET_KEY }}"
       PENPOT_INTERNAL_URI: http://penpot-frontend:8080

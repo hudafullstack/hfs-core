@@ -232,6 +232,10 @@ return [
         'no_evidence' => 'Nada nesta aplicação parece :type. Envie esse software primeiro e execute Detectar novamente — o painel só altera o tipo de uma aplicação quando consegue ver esse software no diretório da própria aplicação.',
     ],
 
+    'setup_notice' => [
+        'system_updates' => 'O Ubuntu está instalando as próprias atualizações neste servidor. A configuração começa sozinha quando elas terminarem, normalmente em poucos minutos.',
+    ],
+
     'failure_reason' => [
         'setup_not_queued' => 'A instalação não foi iniciada: uma execução anterior desta aplicação ainda ocupava o seu lugar na fila. Tente a instalação novamente.',
 

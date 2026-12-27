@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\ApplicationStatus;
 use App\Exceptions\Server\ServerOperationException;
 use App\Models\Application;
 use App\Services\Server\Applications\FileBrowser;
@@ -48,6 +49,10 @@ class MeasureApplicationSizes extends Command
                 ->where(fn ($q) => $q
                     ->whereNull('directory_size_updated_at')
                     ->orWhere('directory_size_updated_at', '<', now()->subMinutes((int) $stale))))
+            // The scheduler's sweep leaves out a site that is being set up: it may have no folder yet, which
+            // logged an error every minute, and its setup measures it at the end.
+            ->when($stale !== null, fn ($query) => $query
+                ->whereNotIn('status', [ApplicationStatus::Pending->value, ApplicationStatus::Provisioning->value]))
             // Least-recently-measured first, so a capped run takes a different slice each time.
             ->when($stale !== null, fn ($query) => $query
                 ->orderByRaw('directory_size_updated_at IS NOT NULL')

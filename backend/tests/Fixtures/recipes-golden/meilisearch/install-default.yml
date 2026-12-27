@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   meilisearch:
-    image: getmeili/meilisearch:v1.55.0
+    image: getmeili/meilisearch:v1.60.2
     restart: unless-stopped
     mem_limit: 512m
     logging:
