@@ -309,13 +309,18 @@ class MongoEngine implements DatabaseEngine
 
     public function tables(string $database): array
     {
+        return $this->readTables($database) ?? [];
+    }
+
+    public function readTables(string $database): ?array
+    {
         $result = $this->run(
             'const d = db.getSiblingDB('.$this->js($database).'); '
             .'d.getCollectionNames().forEach(n => { const st = d.getCollection(n).stats(); '
             .'print([n, (st.count||0), (st.size||0)].join("\t")); });'
         );
         if ($result->failed()) {
-            return [];
+            return null;
         }
 
         $tables = [];

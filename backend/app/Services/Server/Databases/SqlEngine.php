@@ -545,12 +545,17 @@ class SqlEngine implements DatabaseEngine, ListensRemotely
 
     public function tables(string $database): array
     {
+        return $this->readTables($database) ?? [];
+    }
+
+    public function readTables(string $database): ?array
+    {
         $result = $this->run(
             'SELECT table_name, COALESCE(table_rows,0), COALESCE(data_length+index_length,0) '
             ."FROM information_schema.tables WHERE table_schema = '".$this->esc($database)."' ORDER BY table_name;"
         );
         if ($result->failed()) {
-            return [];
+            return null;
         }
 
         $tables = [];

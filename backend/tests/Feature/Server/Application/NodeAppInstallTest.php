@@ -93,6 +93,8 @@ function oneClickApp(string $type, array $settings = []): Application
         'site_type' => $type, 'serving_profile' => 'node', 'status' => 'pending',
         'web_root' => '/', 'app_port' => 3300, 'node_version' => '22',
         'settings' => $settings,
+        // As the panel creates it: a first setup of its own.
+        'unfinished_setup' => [],
     ]);
 }
 
@@ -1310,7 +1312,7 @@ describe('Retry setup of an installed application', function () {
 
     it('clears the read-only git files of a setup that stopped halfway before it copies again', function () {
         $app = oneClickApp('uptimekuma');
-        $app->forceFill(['steps' => ['download', 'extract'], 'status' => 'failed'])->save();
+        $app->forceFill(['steps' => ['download', 'extract'], 'status' => 'failed', 'unfinished_setup' => null])->save();
 
         // Never started, so it has no database of its own yet.
         Process::fake(function ($process) {

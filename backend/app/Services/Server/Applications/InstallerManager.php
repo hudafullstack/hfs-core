@@ -102,14 +102,22 @@ class InstallerManager
      * retry in 8.0.3 or 8.0.4 forgot it, and the next one then set up the running application again,
      * with new secrets, on top of its data.
      *
-     * @throws ProvisioningFailedException when it cannot be told; nothing was touched
+     * Asked whenever the panel does not know: not for a first setup of its own (`unfinished_setup` is
+     * set, and {@see SetupReset} knows what to do with it), and not from the steps alone, which a
+     * retry that was killed leaves empty.
+     *
+     * @throws ProvisioningFailedException when the server gives no answer; nothing was touched
      */
     public function recognise(Application $application): void
     {
+        if ($application->unfinished_setup !== null || in_array('install_app', (array) $application->steps, true)) {
+            return;
+        }
+
         $installer = $this->installerFor($application);
 
         if ($installer instanceof AbstractNodeInstaller && $installer->alreadyInstalled($application)) {
-            $this->progress->record('install_app');
+            $application->forceFill(['steps' => ['install_app']])->save();
         }
     }
 

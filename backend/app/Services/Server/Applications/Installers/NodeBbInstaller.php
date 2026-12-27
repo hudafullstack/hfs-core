@@ -87,14 +87,10 @@ class NodeBbInstaller extends AbstractNodeInstaller
             return false;
         }
 
-        $engine = app(DatabaseManager::class)->engine((string) $database->engine);
+        $tables = app(DatabaseManager::class)->engine((string) $database->engine)->readTables((string) $database->name);
 
-        if ($engine->tables((string) $database->name) !== []) {
-            return true;
-        }
-
-        // No tables, or no answer: the list is empty for both.
-        if (! $engine->available()) {
+        // Not known, also when the server answers something else: only this database's own list says empty.
+        if ($tables === null) {
             $reference = (string) Str::uuid();
             Log::channel('server-ops')->error('retry stopped: the database server did not say whether the forum is installed', [
                 'feature' => 'application', 'op' => 'installer.already_installed', 'application' => $application->id, 'reference' => $reference,
@@ -103,7 +99,7 @@ class NodeBbInstaller extends AbstractNodeInstaller
             throw new ProvisioningFailedException('create_database', $reference);
         }
 
-        return false;
+        return $tables !== [];
     }
 
     /**

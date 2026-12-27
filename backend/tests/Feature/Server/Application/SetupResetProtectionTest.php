@@ -124,6 +124,46 @@ it('recognises an installed forum that a retry of an older release forgot', func
     'a database server that does not answer' => [['config' => '{"secret": "kept"}', 'tables' => null], 'create_database', false],
 ]);
 
+it('asks again on every retry until the server has answered', function (string $silent, array $steps) {
+    $this->site->forceFill(['steps' => $steps, 'failed_step' => 'extract', 'unfinished_setup' => null])->save();
+    $answers = false;
+    $ran = new ArrayObject;
+    Process::fake(function ($process) use ($ran, $silent, &$answers) {
+        $line = implode(' ', (array) $process->command).' '.$process->input;
+        $ran[] = $line;
+
+        return match (true) {
+            str_contains($line, 'pg_stat_user_tables') => $answers ? Process::result(output: "legacy_object\t5\t8192") : Process::result(exitCode: 2),
+            // "only the list": the server itself answers, so it is not simply down.
+            ! $answers && $silent === 'the server' && str_contains($line, 'psql') => Process::result(exitCode: 2, errorOutput: 'connection refused'),
+            str_contains($line, 'cat ') && str_contains($line, 'config.json') => Process::result(output: '{"secret": "kept"}'),
+            default => fakePostgresOnlyAnswer($process) ?? Process::result(),
+        };
+    });
+    $touched = fn (): array => array_values(array_filter($ran->getArrayCopy(), fn (string $line) => preg_match('/git clone|NODEBB_ADMIN|rm -rf \S+\.git|tee \S+config\.json/', $line) === 1 && ! str_contains($line, 'panel-tmp')));
+
+    foreach ([1, 2] as $attempt) {
+        ($this->retry)();
+        expect($this->site->fresh()->failed_step)->toBe('create_database')->and($touched())->toBe([]);
+    }
+
+    $answers = true;
+    ($this->retry)();
+    expect($touched())->toBe([])->and($this->site->fresh()->steps)->toContain('install_app');
+})->with(['the server', 'only the list'])->with([
+    'after a failed copy' => [['create_database', 'download', 'extract']],
+    'after a retry that was killed at its start' => [[]],
+]);
+
+it('asks for Kuma\'s own database too when no step is left', function () {
+    $this->site->forceFill(['site_type' => 'uptimekuma', 'steps' => [], 'unfinished_setup' => null, 'settings' => []])->save();
+    $ran = ($this->server)(['1']);
+    ($this->retry)();
+    $lines = implode("\n", $ran->getArrayCopy());
+
+    expect($lines)->toContain('test -s /home/forumowner/forum/public_html/data/kuma.db')->not->toContain('git clone')->not->toContain('npm run setup');
+});
+
 it('does not set it up again from nothing, unasked, when the database server restarts during the retry', function () {
     $ran = ($this->server)(['100', '200']);
     expect(($this->deletes)())->toBeNull();
