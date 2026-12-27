@@ -21,7 +21,7 @@ class CrashReportSender
     /** Whether there is anything to send or to forget, without starting a process for it. */
     public static function due(): bool
     {
-        return CrashReport::query()->whereNull('sent_at')->where('send_after', '<=', now())->exists() || self::old()->exists();
+        return self::waiting()->exists() || self::old()->exists();
     }
 
     /** How many were sent. */
@@ -29,59 +29,59 @@ class CrashReportSender
     {
         self::old()->delete();
 
-        $address = $this->crashReports->enabled() ? $this->crashReports->address() : null;
-
-        if ($address === null) {
-            return 0;
-        }
-
+        // Not more than so many a day, also when many old errors come back at once.
+        $left = min(self::AT_ONCE, (int) config('crash_reports.per_day') - CrashReport::query()->where('sent_at', '>=', now()->subDay())->count());
         $sent = 0;
 
-        foreach (CrashReport::query()->whereNull('sent_at')->where('send_after', '<=', now())->orderBy('id')->limit(self::AT_ONCE)->get() as $report) {
-            // Written down before it goes out, so that the panel shows exactly this.
-            $report->event = [
-                'event_id' => $report->event_id,
-                'timestamp' => $report->last_at->toIso8601ZuluString(),
-                ...array_diff_key($report->event, ['event_id' => 0, 'timestamp' => 0]),
-                'extra' => [
-                    ...($report->event['extra'] ?? []),
-                    'times' => $report->times,
-                    'first' => $report->first_at->toIso8601ZuluString(),
-                ],
-            ];
+        while ($sent < $left) {
+            $report = self::waiting()->orderBy('id')->first();
+
+            // Asked before each one: the administrator can say no at any moment, and so can Central.
+            if ($report === null || ! $this->crashReports->enabled(sure: true) || ($address = $this->crashReports->address()) === null) {
+                break;
+            }
+
+            // Written down first: whatever happens next, the administrator can read what has gone out.
+            $report->sent_at = now();
+            $report->save();
 
             $answer = $this->handIn($address, $report);
 
-            if ($answer?->successful()) {
-                $report->sent_at = now();
-                $report->save();
+            // Refused for what it is, it was sent all the same, and trying again would not change the answer.
+            if ($answer?->successful() || in_array($answer?->status(), [400, 413, 422], true)) {
                 $sent++;
 
                 continue;
             }
 
-            // Refused for what it is: trying again would not change that.
-            if (in_array($answer?->status(), [400, 413, 422], true)) {
-                $report->delete();
-
-                continue;
-            }
-
-            $report->attempts++;
-            $report->send_after = now()->addMinutes(min(1440, 10 * 2 ** min($report->attempts - 1, 10)));
-            $wait = (int) $answer?->header('Retry-After');
-
-            if ($wait > 0) {
-                $report->send_after = max($report->send_after, now()->addSeconds(min($wait, 86400)));
-            }
-
-            $report->save();
+            $this->later($report, $answer);
 
             // Nobody there, or too busy for us: the others would fare the same.
             break;
         }
 
         return $sent;
+    }
+
+    private function later(CrashReport $report, ?Response $answer): void
+    {
+        // In the meantime somebody has said no.
+        if (! $this->crashReports->enabled()) {
+            $report->delete();
+
+            return;
+        }
+
+        $report->sent_at = null;
+        $report->attempts++;
+        $report->send_after = now()->addMinutes(min(1440, 10 * 2 ** min($report->attempts - 1, 10)));
+        $wait = (int) $answer?->header('Retry-After');
+
+        if ($wait > 0) {
+            $report->send_after = max($report->send_after, now()->addSeconds(min($wait, 86400)));
+        }
+
+        $report->save();
     }
 
     /** @param  array{url: string, key: string}  $address */
@@ -103,6 +103,12 @@ class CrashReportSender
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /** @return Builder<CrashReport> */
+    private static function waiting(): Builder
+    {
+        return CrashReport::query()->whereNull('sent_at')->where('send_after', '<=', now());
     }
 
     /** @return Builder<CrashReport> */

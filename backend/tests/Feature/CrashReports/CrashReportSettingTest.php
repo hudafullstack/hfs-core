@@ -66,6 +66,30 @@ it('takes a no, and drops what was waiting to be sent', function () {
         ->and(app(CrashReports::class)->panelId())->toBe($number);
 });
 
+it('keeps the day of the first answer when the same one comes again', function () {
+    $this->freezeSecond();
+    $this->actingAs($this->admin)->putJson('/api/admin/crash-reports/setting', ['enabled' => true])->assertOk();
+    $day = now()->format('d-m-Y H:i:s');
+    $this->travel(2)->days();
+
+    $this->putJson('/api/admin/crash-reports/setting', ['enabled' => true])->assertOk()->assertJsonPath('crash_reports.decided_at', $day);
+    expect(ActivityLog::where('action', 'crash_reports_enabled')->count())->toBe(1);
+});
+
+it('lists every report that was sent, page by page', function () {
+    foreach (range(1, 60) as $i) {
+        crashReportRow(['title' => "error {$i}", 'sent_at' => now(), 'last_at' => now()->subMinutes($i)]);
+    }
+
+    $this->actingAs($this->admin)->getJson('/api/admin/crash-reports')
+        ->assertJsonCount(50, 'crash_reports.reports')
+        ->assertJsonPath('crash_reports.reports.0.title', 'error 1')
+        ->assertJsonPath('meta', ['current_page' => 1, 'per_page' => 50, 'total' => 60, 'last_page' => 2]);
+    $this->getJson('/api/admin/crash-reports?page=2')
+        ->assertJsonCount(10, 'crash_reports.reports')
+        ->assertJsonPath('crash_reports.reports.9.title', 'error 60');
+});
+
 it('refuses an answer that is neither yes nor no', function (array $body) {
     $this->actingAs($this->admin)->putJson('/api/admin/crash-reports/setting', $body)
         ->assertJsonValidationErrors('enabled');

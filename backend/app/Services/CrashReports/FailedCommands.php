@@ -36,8 +36,10 @@ class FailedCommands
     /**
      * @param  array<int, string>  $command  as the caller wrote it, without sudo
      * @param  array<string, mixed>  $context
+     * @param  mixed  $input  what the command read: `chpasswd` gets a name and a password there. Kept only
+     *                        to take both out of what it printed
      */
-    public function remember(string $reference, array $command, array $context, ?int $exitCode, string $output, bool $timedOut = false, bool $denied = false): void
+    public function remember(string $reference, array $command, array $context, ?int $exitCode, string $output, bool $timedOut = false, bool $denied = false, mixed $input = null): void
     {
         $this->failures[$reference] = [
             'feature' => $context['feature'] ?? null,
@@ -46,6 +48,10 @@ class FailedCommands
             'exit_code' => $exitCode,
             'timed_out' => $timedOut,
             'refused_by_sudo' => $denied,
+            'private' => [
+                ...AnonymousText::valuesIn(array_diff_key($context, ['feature' => 0, 'op' => 0])),
+                ...(is_string($input) && strlen($input) <= 500 ? (preg_split('/[:\s]+/', $input, -1, PREG_SPLIT_NO_EMPTY) ?: []) : []),
+            ],
             // The reason comes last.
             'output' => mb_strcut($output, max(0, strlen($output) - 4000)),
         ];
@@ -85,7 +91,7 @@ class FailedCommands
             'timed_out' => $failure['timed_out'] ?: null,
             'refused_by_sudo' => $failure['refused_by_sudo'] ?: null,
             'output' => $output !== '' && ($ours || (! $asSite && in_array($program, self::SYSTEM_PROGRAMS, true)))
-                ? $this->text->clean(self::lastLines($output), 1500, values: $this->values($command))
+                ? $this->text->clean(self::lastLines($output), 1500, values: [...$failure['private'], ...$this->values($command)])
                 : null,
         ], fn ($value): bool => $value !== null);
     }

@@ -23,6 +23,19 @@ class CrashReport extends Model
 {
     public $timestamps = false;
 
+    /** The same error once more, before it was sent. */
+    public function happenedAgain(): void
+    {
+        $this->times++;
+        $this->last_at = now();
+        $this->event = [
+            ...$this->event,
+            'timestamp' => $this->last_at->toIso8601ZuluString(),
+            'extra' => [...($this->event['extra'] ?? []), 'times' => $this->times],
+        ];
+        $this->save();
+    }
+
     /**
      * @return array<string, string>
      */

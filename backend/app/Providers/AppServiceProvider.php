@@ -9,6 +9,7 @@ use App\Models\SystemUser;
 use App\Models\User;
 use App\Observers\AppShellMapObserver;
 use App\Services\Admin\ApiErrorLogWriter;
+use App\Services\CrashReports\AnonymousText;
 use App\Services\CrashReports\CrashReporter;
 use App\Services\CrashReports\FailedCommands;
 use App\Services\Panel\WorkerLock;
@@ -123,6 +124,7 @@ class AppServiceProvider extends ServiceProvider
         // One for the whole process: they remember what has been told already, and which command failed.
         $this->app->singleton(CrashReporter::class);
         $this->app->singleton(FailedCommands::class);
+        $this->app->singleton(AnonymousText::class);
 
         // One progress recorder per job, shared by the provisioner and the installer it calls
         // (two instances would each keep half the steps).

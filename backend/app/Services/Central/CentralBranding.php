@@ -32,6 +32,9 @@ class CentralBranding
     /** Central's last answer, for when it can't be reached. */
     private const LAST_KEY = 'central.branding.last';
 
+    /** Its answer from the last minute, also when there was none: {@see fetchNow()}. */
+    private const NOW_KEY = 'central.branding.now';
+
     // Fixed, not settings: a cache time from .env could keep a white label for good.
     private const KEEP_SECONDS = 3600;
 
@@ -78,6 +81,26 @@ class CentralBranding
         return $branding;
     }
 
+    /**
+     * Central's values as of now (a minute at most), or null when it doesn't answer; the kept ones stay.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function fetchNow(): ?array
+    {
+        $url = $this->address->url();
+
+        return $url === '' ? null : Cache::remember(self::NOW_KEY, 60, function () use ($url): array {
+            $branding = $this->ask($url);
+
+            if ($branding !== null) {
+                $this->store(['branding' => $branding]);
+            }
+
+            return ['branding' => $branding];
+        })['branding'];
+    }
+
     /** Whether there is a Central whose branding this panel shows. */
     public function applies(): bool
     {
@@ -100,6 +123,7 @@ class CentralBranding
     {
         Cache::forget(self::CACHE_KEY);
         Cache::forget(self::LAST_KEY);
+        Cache::forget(self::NOW_KEY);
     }
 
     /** @param  array{branding: array<string, mixed>, version?: string}  $answer */

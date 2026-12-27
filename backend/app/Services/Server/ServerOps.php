@@ -184,7 +184,7 @@ class ServerOps
         ]));
 
         if (! $ok && ! $expectedExit) {
-            app(FailedCommands::class)->remember($reference, $asked, $context, $exitCode, trim($stderr) === '' ? $stdout : $stderr, $timedOut, $denied);
+            app(FailedCommands::class)->remember($reference, $asked, $context, $exitCode, trim($stderr) === '' ? $stdout : $stderr, $timedOut, $denied, $input);
         }
 
         return new ServerOpsResult(

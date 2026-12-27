@@ -14,6 +14,7 @@ let ui;
 let server;
 before(async () => {
   const stubs = "tests/support/crash-reports-stubs.js";
+  document.documentElement.dataset.apiUrl = "https://api.panel.example";
   ui = await loadComponent("tests/support/crash-reports-harness.jsx", {
     "@/lib/api/crash-reports": stubs,
     "@/lib/api/read": stubs,
@@ -194,7 +195,9 @@ describe("a page that crashes in the browser", () => {
   }
   const crash = (error) => render(createElement(Boundary, { error }));
 
-  test("is told once, with the pattern of the page", () => {
+  test("is told once, with the pattern of the page, also when the last error page has replaced the document", () => {
+    delete document.documentElement.dataset.apiUrl;
+    delete process.env.NEXT_PUBLIC_API_URL;
     const error = new TypeError("Cannot read properties of undefined (reading 'version')");
     const { rerender } = crash(error);
     globalThis.__crashReports.pathname = "/dashboard";
@@ -223,6 +226,13 @@ describe("a page that crashes in the browser", () => {
     };
     crash(new TypeError("x"));
     await new Promise((done) => setTimeout(done, 10));
+  });
+
+  // Seen on a server: the last error page crashed itself, and told the panel fifty times in ten seconds.
+  test("tells three times at most, however often it crashes", () => {
+    for (let i = 0; i < 9; i += 1) crash(new TypeError(`again ${i}`));
+    // Two of the three were told in the tests above.
+    assert.equal(sent.length, 1);
   });
 });
 

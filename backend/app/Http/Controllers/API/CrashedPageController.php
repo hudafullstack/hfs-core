@@ -12,8 +12,7 @@ class CrashedPageController extends Controller
     /** The same answer whether or not crash reports are on: that is nobody's business but the administrators'. */
     public function __invoke(CrashedPageRequest $request, CrashReporter $reporter): Response
     {
-        $crash = $request->validated();
-        app()->terminating(fn () => $reporter->pageCrashed($crash));
+        $reporter->pageCrashed($request->validated(), (int) $request->user()?->getKey());
 
         return response()->noContent();
     }

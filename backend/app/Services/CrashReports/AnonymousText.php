@@ -3,15 +3,15 @@
 namespace App\Services\CrashReports;
 
 use App\Support\CommandRedactor;
+use Illuminate\Support\Arr;
 
 /**
  * An error text without anything that says whose server it is from.
  *
- * Several nets, one behind the other, because none is enough alone: credentials by their shape
- * (CommandRedactor), the names the panel knows ({@see KnownNames}), everything that looks like an address,
- * a link or a path, and every quoted value. A quoted word stays only when it is ours: a class, a system
- * package, or a word that stands in the code at the place of the error. When in doubt the word goes: a
- * vaguer report costs us time, a name that left can't be taken back.
+ * What is known to be ours or everybody's is kept (our classes and files, system packages, package sources),
+ * what looks private is replaced by what it is (`<domain>`, `<site>`, `<value>`), and of the rest only
+ * {@see HarmlessWords} stay. So something new or odd is dropped rather than sent. A vaguer report costs us
+ * time; a name that left can't be taken back.
  */
 class AnonymousText
 {
@@ -57,14 +57,44 @@ class AnonymousText
     /** @var array<string, true>|null */
     private ?array $folders = null;
 
+    /** @var array<string, true>|null */
+    private ?array $namespaces = null;
+
     /** @var array<string, string>|null */
     private ?array $names = null;
 
-    private float $namesReadAt = 0;
+    private int $namesReadAt = 0;
+
+    /** @var list<string> */
+    private array $withheld = [];
 
     private string $code = '';
 
-    public function __construct(private KnownNames $knownNames) {}
+    public function __construct(private KnownNames $knownNames, private HarmlessWords $harmless) {}
+
+    /**
+     * Values that belong to the error at hand and must go from every text about it: what the request
+     * carried. The panel's own tables may not have them, or not any more.
+     *
+     * @param  array<mixed>  $values
+     */
+    public function withhold(array $values): void
+    {
+        $this->withheld = self::valuesIn($values);
+    }
+
+    /**
+     * The texts among some values that could name something: not too short, not whole files.
+     *
+     * @param  array<mixed>  $values
+     * @return list<string>
+     */
+    public static function valuesIn(array $values): array
+    {
+        $texts = array_filter(Arr::flatten($values), fn ($value): bool => is_string($value) && mb_strlen(trim($value)) >= 2 && strlen($value) <= 300);
+
+        return array_values(array_unique(array_map(trim(...), $texts)));
+    }
 
     /**
      * @param  string  $code  text of our own (the source around the error, an SQL statement with question
@@ -76,40 +106,50 @@ class AnonymousText
         $this->code = $code;
         $text = $this->begin($text, 8 * $limit);
 
+        return $this->end($this->nets($text, $values), $limit);
+    }
+
+    /** @param  list<string>  $values */
+    private function nets(string $text, array $values = []): string
+    {
+        // Laravel quotes a failed statement with its values, and others quote Laravel.
+        $text = preg_replace('/\(Connection: [^\n]*/', '(…)', $text) ?? '';
+        // PostgreSQL shows the row it stumbled over in lines of its own.
+        $text = preg_replace('/^\s*(?:DETAIL|CONTEXT|STATEMENT|QUERY|LINE \d+):.*$/mu', '', $text) ?? '';
+
         foreach (['credentials', 'links', 'accounts', 'code'] as $net) {
             $text = $this->{$net}($text);
         }
 
         $text = $this->names($text, $values);
 
-        foreach (['addresses', 'paths', 'dotted', 'quoted', 'random'] as $net) {
+        foreach (['addresses', 'paths', 'dotted', 'quoted', 'random', 'words'] as $net) {
             $text = $this->{$net}($text);
         }
 
-        return $this->end($text, $limit);
+        return $text;
     }
 
     /**
-     * What one of the panel's own scripts printed. It has no words of customers except the ones the nets
-     * below catch, so file names, packages and steps stay: they are what we need to read.
+     * What the update printed. The same nets; but our packages, migrations and steps are known words here,
+     * and the end is kept, which tells why it stopped.
      */
     public function cleanLog(string $log, int $limit): string
     {
-        $this->code = '';
-        // The end tells why it stopped.
+        $this->code = $this->ownParts();
         $text = $this->begin(mb_substr($log, -4 * $limit), 4 * $limit);
-        // Laravel prints a failed statement with its values.
-        $text = preg_replace('/\(Connection: [^\n]*/', '(…)', $text) ?? '';
-
-        foreach (['credentials', 'links', 'accounts', 'code'] as $net) {
-            $text = $this->{$net}($text);
-        }
-
-        $text = $this->addresses($this->names($text, []));
-        $text = $this->replace('~(?<![\w/])/(?:home|srv|mnt|media)/\S+~u', $text, fn (array $m): string => $this->path($m[0]));
-        $text = $this->end($text, PHP_INT_MAX);
+        $text = $this->end($this->nets($text), PHP_INT_MAX);
 
         return mb_strlen($text) > $limit ? '…'.mb_substr($text, -$limit) : $text;
+    }
+
+    /** The names of what a release consists of, as they stand in the log of an update. */
+    private function ownParts(): string
+    {
+        preg_match_all('/"name": "([\w.-]+\/[\w.-]+)"/', (string) @file_get_contents(base_path('composer.lock')), $packages);
+        $files = array_map(fn (string $file): string => basename($file, '.php'), glob(database_path('migrations/*.php')) ?: []);
+
+        return implode(' ', [...$packages[1], ...$files, ...array_keys((array) trans('panel_update.steps', [], 'en'))]);
     }
 
     /** Whether the text is a name from our code or of the system, and not a value from this server. */
@@ -118,12 +158,10 @@ class AnonymousText
         $word = trim($word);
 
         return $word === ''
-            || preg_match('/\A[\d.,:;%\s\x01\x02()+-]*\z/', $word) === 1
+            // An exit code or a port, but no telephone number and no birthday.
+            || (preg_match('/\A[\d.,:;%\s()+-]*\z/', $word) === 1 && strlen((string) preg_replace('/\D+/', '', $word)) <= 4)
             || in_array(mb_strtolower($word), self::PLAIN, true)
-            // SQLSTATE codes.
-            || preg_match('/\A(?=.*\d)[0-9A-Z]{5}\z/', $word) === 1
-            // Class names, with a method or without.
-            || preg_match('/\A\\\\?(?:[A-Z]\w*\\\\)+\w+(?:(?:::|->)\w+(?:\(\))?)?\z/', $word) === 1
+            || $this->isClass($word)
             || preg_match(self::SYSTEM, $word) === 1
             || $this->standsInCode($word);
     }
@@ -224,10 +262,26 @@ class AnonymousText
         return $this->replace('~(?<![\w.])[\w.+-]+@[\w-]+(?![\w.])~u', $text, fn (array $m): string => $this->hold(in_array($m[0], ['root@localhost', 'class@anonymous'], true) ? $m[0] : '<account>'));
     }
 
+    /** A class of ours or of a package: the first part of its name is one Composer knows. */
+    private function isClass(string $word): bool
+    {
+        if (preg_match('/\A\\\\?([A-Z]\w*)\\\\(?:\w+\\\\)*\w+(?:(?:::|->)\w+(?:\(\))?)?\z/', $word, $m) !== 1) {
+            return false;
+        }
+
+        if ($this->namespaces === null) {
+            $known = @include base_path('vendor/composer/autoload_psr4.php');
+            $this->namespaces = array_fill_keys(array_map(fn (string $prefix): string => explode('\\', $prefix)[0], array_keys(is_array($known) ? $known : [])), true) + ['App' => true];
+        }
+
+        return isset($this->namespaces[$m[1]]);
+    }
+
     /** Our classes and files, before the names: with a site called "app" they could not be read any more. */
     private function code(string $text): string
     {
-        $text = $this->replace('/\\\\?(?:[A-Z]\w*\\\\)+\w+(?:(?:::|->)\w+(?:\(\))?)?/', $text, fn (array $m): string => $this->hold($m[0]));
+        $text = $this->replace('/\\\\?(?:[A-Z]\w*\\\\)+\w+(?:(?:::|->)\w+(?:\(\))?)?/', $text, fn (array $m): string => $this->isClass($m[0]) ? $this->hold($m[0]) : $m[0]);
+        $text = $this->replace('/\bSQLSTATE\[\w{5}\](?: \[\d{4}\])?/', $text, fn (array $m): string => $this->hold($m[0]));
 
         return $this->replace('#(?<![\w.-])/?(?:[\w.@-]+/)+[\w.@-]+\.php\b#', $text, function (array $m): string {
             $ours = self::inPanel($m[0]);
@@ -240,15 +294,20 @@ class AnonymousText
     private function names(string $text, array $values): string
     {
         // One error cleans several texts, but a worker lives for hours, and there are new sites meanwhile.
-        if ($this->names === null || microtime(true) - $this->namesReadAt > 5) {
+        if ($this->names === null || abs(now()->getTimestamp() - $this->namesReadAt) > 5) {
             $this->names = $this->knownNames->all();
-            $this->namesReadAt = microtime(true);
+            $this->namesReadAt = now()->getTimestamp();
         }
 
         $names = $this->names;
 
-        foreach ($values as $value) {
-            $names[$value] ??= 'argument';
+        foreach (['argument' => $values, 'input' => $this->withheld] as $what => $texts) {
+            foreach ($texts as $value) {
+                // A value such as "yes" or "8.4" names nothing, and its loss would hurt.
+                if (! isset($names[$value]) && ! KnownNames::isCommon($value)) {
+                    $names[$value] = $what;
+                }
+            }
         }
 
         uksort($names, fn (string|int $a, string|int $b): int => strlen((string) $b) <=> strlen((string) $a));
@@ -263,20 +322,25 @@ class AnonymousText
         ));
         $text = $this->replace('/(?<![\w:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![\w:])/i', $text, fn (): string => $this->hold('<address>'));
 
-        return $this->replace('/(?<![\w:.])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*(?![\w:])/i', $text, fn (array $m): string => match (true) {
-            filter_var(rtrim($m[0], '.'), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false => $m[0],
-            in_array($m[0], ['::', '::1'], true) => $this->hold($m[0]),
-            default => $this->hold('<address>'),
+        return $this->replace('/(?<![\w:.])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*(?![\w:])/i', $text, function (array $m): string {
+            preg_match('/(?:(?<!:):|\.)?\z/', $m[0], $after);
+            $address = substr($m[0], 0, strlen($m[0]) - strlen($after[0]));
+
+            return match (true) {
+                filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false => $m[0],
+                in_array($address, ['::', '::1'], true) => $this->hold($address).$after[0],
+                default => $this->hold('<address>').$after[0],
+            };
         });
     }
 
     private function paths(string $text): string
     {
-        $part = '[\w.@+%:,$*~\x01\x02-]';
+        $part = '[\w\p{M}.@+%:,$*~\x01\x02-]';
         $text = $this->replace("#(?<![\\w/\\x02])(?:\\.{0,2}|~)/?(?:{$part}+/)+{$part}*#u", $text, fn (array $m): string => $this->path($m[0]));
 
         // A folder right under the root.
-        return $this->replace('~(?<![\w/.\x02])/[\w.-]+(?![\w/])~u', $text, fn (array $m): string => $this->path($m[0]));
+        return $this->replace('~(?<![\w/.\x02])/[\w\p{M}.-]+(?![\w/])~u', $text, fn (array $m): string => $this->path($m[0]));
     }
 
     private function path(string $path): string
@@ -286,6 +350,11 @@ class AnonymousText
         $path = substr($path, 0, strlen($path) - strlen($after[0]));
 
         $ours = self::inPanel($path);
+
+        // A package such as laravel/framework, or a path our code names itself.
+        if ($ours === null && $path !== '/' && $this->code !== '' && preg_match('#(?<![\w/.-])'.preg_quote($path, '#').'(?![\w/-])#', $this->code) === 1) {
+            $ours = $path;
+        }
 
         if ($ours !== null) {
             return $this->hold($ours).$after[0];
@@ -320,7 +389,7 @@ class AnonymousText
 
     private function dotted(string $text): string
     {
-        return $this->replace('~(?<![\w.@/$\x02-])[\p{L}\d_-]+(?:\.[\p{L}\d_-]+)+(?![\w/])~u', $text, function (array $m): string {
+        return $this->replace('~(?<![\w.@/$\x02-])[\p{L}\p{M}\d_-]+(?:\.[\p{L}\p{M}\d_-]+)+(?![\w/])~u', $text, function (array $m): string {
             $name = $m[0];
 
             // A version, or an abbreviation such as "e.g".
@@ -336,7 +405,7 @@ class AnonymousText
     private function quoted(string $text): string
     {
         foreach ([
-            ['(?<![\p{L}\d])"', '[^"\n]*', '"'], ["(?<![\\p{L}\\d])'", "[^'\\n]*", "'(?![\\p{L}\\d])"], ['`', '[^`\n]*', '`'],
+            ['(?<![\p{L}\d])"', '(?:[^"\\\\\n]|\\\\.)*+', '"'], ["(?<![\\p{L}\\d])'", "(?:[^'\\n]|'(?=\\p{L}))*+", "'(?![\\p{L}\\d])"], ['`', '[^`\n]*', '`'],
             ['“', '[^”\n]*', '”'], ['„', '[^“”\n]*', '[“”]'], ['‘', '[^’\n]*', '’'], ['«', '[^»\n]*', '»'], ['‹', '[^›\n]*', '›'], ['「', '[^」\n]*', '」'], ['『', '[^』\n]*', '』'],
             ['\[', '[^\]\n]*', '\]'],
         ] as [$open, $inside, $close]) {
@@ -346,6 +415,31 @@ class AnonymousText
         }
 
         return $text;
+    }
+
+    /** What none of the others knew: only harmless words stay, and short numbers. */
+    private function words(string $text): string
+    {
+        $pieces = preg_split('/(\x01\d+\x02)/', $text, -1, PREG_SPLIT_DELIM_CAPTURE) ?: [];
+
+        foreach ($pieces as $i => $piece) {
+            if ($i % 2 === 0) {
+                $pieces[$i] = $this->replace('/[\p{L}\p{M}\p{N}_]+(?: ?(?:bytes|KB|MB|GB|ms|seconds)\b)?/u', $piece, fn (array $m): string => match (true) {
+                    preg_match('/\A\d+(?: ?[A-Za-z]+)\z/', $m[0]) === 1, $this->harmless->knows($m[0]), $this->standsInCode($m[0]) => $m[0],
+                    preg_match('/\A\d+\z/', $m[0]) === 1 => $this->hold('<number>'),
+                    default => $this->hold('<word>'),
+                });
+            }
+        }
+
+        $text = implode('', $pieces);
+
+        // A name of several words is one, and nobody has to know how many.
+        return $this->replace('/\x01\d+\x02(?:[\s.,&+\'’-]{1,3}\x01\d+\x02)+/u', $text, function (array $m): string {
+            preg_match_all('/\x01(\d+)\x02/', $m[0], $all);
+
+            return array_filter($all[1], fn (string $i): bool => $this->held[(int) $i] !== '<word>') === [] ? $this->hold('<word>') : $m[0];
+        });
     }
 
     /** Anything long with letters and digits: tokens, hashes, numbers of records. */

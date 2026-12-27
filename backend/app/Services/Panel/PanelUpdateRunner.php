@@ -175,6 +175,13 @@ class PanelUpdateRunner
     {
         $attributes = ['current_step' => (string) $state['step']];
 
+        // The update page and the scheduled look can read the same file at the same moment: only one of
+        // them writes down how it ended.
+        if (in_array($state['status'], ['succeeded', 'failed'], true)
+            && PanelUpdate::query()->whereKey($update->getKey())->whereIn('status', [PanelUpdateStatus::Pending, PanelUpdateStatus::Running])->update(['finished_at' => now(), 'status' => $state['status']]) !== 1) {
+            return $update->refresh();
+        }
+
         if ($state['status'] === 'running') {
             $attributes['status'] = PanelUpdateStatus::Running;
         }

@@ -4,6 +4,7 @@ namespace App\Console\Commands;
 
 use App\Enums\PanelUpdateStatus;
 use App\Models\PanelUpdate;
+use App\Services\CrashReports\CrashReports;
 use App\Services\CrashReports\CrashReportSender;
 use App\Services\Panel\PanelUpdateRunner;
 use Illuminate\Console\Command;
@@ -24,7 +25,7 @@ class SendCrashReports extends Command
     public static function due(): bool
     {
         try {
-            return CrashReportSender::due() || self::updates()->exists();
+            return CrashReportSender::due() || (app(CrashReports::class)->answer() === true && self::updates()->exists());
         } catch (Throwable) {
             // In the middle of an update the table may not be there yet.
             return false;
@@ -43,6 +44,7 @@ class SendCrashReports extends Command
     /** @return Builder<PanelUpdate> */
     private static function updates(): Builder
     {
-        return PanelUpdate::query()->whereIn('status', [PanelUpdateStatus::Pending, PanelUpdateStatus::Running]);
+        // One that got stuck for good isn't looked at for ever.
+        return PanelUpdate::query()->whereIn('status', [PanelUpdateStatus::Pending, PanelUpdateStatus::Running])->where('created_at', '>=', now()->subDay());
     }
 }

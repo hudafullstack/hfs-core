@@ -3,13 +3,22 @@ import { useParams, usePathname } from "next/navigation";
 import { apiUrl } from "@/lib/api/address";
 import { describeCrash, isCrash, pagePattern, xsrfToken } from "@/lib/crash-reports/crash";
 
+// Asked while the page still has the API's address: app/global-error.jsx brings an <html> without it.
+if (typeof document !== "undefined") apiUrl();
+
+// A page that crashes again and again, perhaps in its own error page, must not call each time.
+const MOST = 3;
+let told = 0;
+
 // Not through the usual client: that one sends a visitor whose session has ended to the sign-in, away
 // from the page that has just failed. Nobody waits for this, and nobody hears when it doesn't work.
 function send(crash) {
   const token = xsrfToken(document.cookie);
-  if (!token) return;
+  const address = apiUrl();
+  if (!token || !address || told >= MOST) return;
+  told += 1;
 
-  fetch(`${apiUrl()}/api/crash-reports/page`, {
+  fetch(`${address}/api/crash-reports/page`, {
     method: "POST",
     credentials: "include",
     // Still goes out when the visitor reloads at once.

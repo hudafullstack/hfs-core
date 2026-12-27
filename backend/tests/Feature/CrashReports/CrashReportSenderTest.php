@@ -33,13 +33,13 @@ function sendCrashReports(): int
 
 it('hands a report in, and keeps exactly what it sent', function () {
     Http::fake(['reports.example.com/*' => Http::response(['id' => 'x'])]);
-    $report = crashReportRow(['times' => 3, 'first_at' => now()->subHour(), 'event' => ['level' => 'error', 'extra' => ['sql' => 'select ä/b']]]);
+    $report = crashReportRow(['event' => $event = ['level' => 'error', 'extra' => ['sql' => 'select ä/b', 'times' => 3]]]);
 
     expect(sendCrashReports())->toBe(1);
 
     $report->refresh();
     Http::assertSentCount(1);
-    Http::assertSent(function (Request $request) use ($report): bool {
+    Http::assertSent(function (Request $request) use ($report, $event): bool {
         $lines = explode("\n", rtrim($request->body(), "\n"));
 
         expect($request->url())->toBe('https://reports.example.com/api/7/envelope/')
@@ -49,15 +49,13 @@ it('hands a report in, and keeps exactly what it sent', function () {
             ->and(json_decode($lines[0], true)['event_id'])->toBe($report->event_id)
             ->and(json_decode($lines[1], true))->toBe(['type' => 'event'])
             // Word for word what the administrator can read.
-            ->and(json_decode($lines[2], true))->toBe($report->event);
+            ->and(json_decode($lines[2], true))->toBe($event);
 
         return true;
     });
 
     expect($report->sent_at->equalTo(now()))->toBeTrue()
-        ->and($report->event['extra'])->toBe(['sql' => 'select ä/b', 'times' => 3, 'first' => now()->subHour()->toIso8601ZuluString()])
-        ->and($report->event['event_id'])->toBe($report->event_id)
-        ->and($report->event['timestamp'])->toBe(now()->toIso8601ZuluString());
+        ->and($report->event)->toBe($event);
 
     // Once.
     expect(sendCrashReports())->toBe(0);
@@ -100,6 +98,8 @@ it('tries again later, each time later, and leaves the others alone meanwhile', 
         ->and($first->refresh()->attempts)->toBe(1)
         ->and($first->send_after->equalTo(now()->addMinutes(10)))->toBeTrue()
         ->and($second->refresh()->attempts)->toBe(0);
+    // Wherever it is told to go instead, it doesn't.
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'elsewhere.example'));
 
     $first->update(['attempts' => 12, 'send_after' => now()]);
     sendCrashReports();
@@ -119,12 +119,64 @@ it('waits as long as it is asked to, but no longer than a day', function (string
     expect($report->refresh()->send_after->equalTo(now()->addMinutes($minutes)))->toBeTrue();
 })->with([['7200', 120], ['60', 10], ['9999999', 1440], ['nonsense', 10]]);
 
-it('drops a report that is refused for what it is, and goes on with the next', function () {
+it('does not repeat a report that is refused for what it is, but still shows it: it was sent', function () {
     Http::fakeSequence()->push('', 400)->push(['id' => 'x']);
     crashReportRow(['title' => 'refused']);
     crashReportRow(['title' => 'fine']);
 
-    expect(sendCrashReports())->toBe(1)->and(CrashReport::pluck('title')->all())->toBe(['fine']);
+    expect(sendCrashReports())->toBe(2)
+        ->and(CrashReport::whereNotNull('sent_at')->pluck('title')->all())->toBe(['refused', 'fine'])
+        ->and(sendCrashReports())->toBe(0);
+});
+
+it('stops the moment an administrator says no, and keeps what has already gone out', function (int $status, int $kept) {
+    foreach (range(1, 4) as $i) {
+        crashReportRow();
+    }
+
+    Http::fake(['*' => function () use ($status) {
+        // While the first one is on its way.
+        app(CrashReports::class)->decide(false);
+
+        return Http::response(['id' => 'x'], $status);
+    }]);
+    sendCrashReports();
+
+    Http::assertSentCount(1);
+    expect(CrashReport::count())->toBe($kept);
+})->with(['it arrived' => [200, 1], 'it did not arrive' => [502, 0]]);
+
+it('asks Central anew before a report leaves, whatever the panel remembers', function (int $minutes, bool $silent) {
+    config(['central.url' => 'https://api.central.example']);
+    app(CentralTokenManager::class)->store('central-token-for-tests');
+    $central = (object) ['name' => 'ServerAvatar', 'silent' => false];
+    Http::fake([
+        'api.central.example/*' => fn () => $central->silent ? throw new ConnectionException('no') : Http::response(['data' => ['name' => $central->name]]),
+        'reports.example.com/*' => Http::response(['id' => 'x']),
+    ]);
+    expect(app(CrashReports::class)->offered())->toBeTrue();
+    crashReportRow();
+
+    // It has become a white label in the meantime, or Central can't be asked.
+    $central->name = 'Reseller One';
+    $central->silent = $silent;
+    $this->travel($minutes)->minutes();
+    sendCrashReports();
+
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'reports.example.com'));
+})->with(['within the hour' => [30, false], 'after the hour' => [61, false], 'Central silent for six days' => [8640, true]]);
+
+it('sends twenty in a day at most, also when old errors come back', function () {
+    Http::fake(['*' => Http::response(['id' => 'x'])]);
+
+    foreach (range(1, 45) as $i) {
+        crashReportRow(['first_at' => now()]);
+    }
+
+    $day = fn (): int => sendCrashReports() + sendCrashReports() + sendCrashReports();
+    expect($day())->toBe(20);
+    $this->travel(25)->hours();
+    expect($day())->toBe(20);
 });
 
 it('forgets what was sent after ninety days, and what could not be sent after seven', function () {
@@ -156,6 +208,18 @@ describe('the scheduled command', function () {
     it('does not hold up the others while an update has not made the table yet', function () {
         Schema::drop('crash_reports');
 
+        expect(SendCrashReports::due())->toBeFalse();
+    });
+
+    it('has no reason in an update that runs, without a yes or when it got stuck days ago', function () {
+        $update = PanelUpdate::create(['user_id' => User::factory()->admin()->create()->id, 'status' => 'running', 'dry_run' => false, 'from_version' => '8.0.5', 'to_version' => '8.0.6', 'started_at' => now()]);
+        expect(SendCrashReports::due())->toBeTrue();
+
+        app(CrashReports::class)->decide(false);
+        expect(SendCrashReports::due())->toBeFalse();
+
+        app(CrashReports::class)->decide(true);
+        $this->travel(2)->days();
         expect(SendCrashReports::due())->toBeFalse();
     });
 

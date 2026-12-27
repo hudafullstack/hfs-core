@@ -5,6 +5,7 @@ use App\Models\Database;
 use App\Models\User;
 use App\Services\CrashReports\AnonymousText;
 use App\Services\CrashReports\KnownNames;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -69,11 +70,12 @@ it('takes everything private out, and leaves what we need', function (string $pr
     'an unknown domain' => ['cURL error 6: Could not resolve host: customer-site.com.br (see https://curl.haxx.se/libcurl/c/libcurl-errors.html)', 'cURL error 6: Could not resolve host: <domain> (see https://curl.haxx.se/libcurl/c/libcurl-errors.html)'],
     'a link with a query' => ['GET https://shop.acme.example/checkout?email=jane@acme.example returned 500', 'GET https://<domain> returned 500'],
     'addresses' => ['connect to 93.184.216.34 and 2606:2800:220:1:248:1893:25c8:1946 failed, 127.0.0.1:6379 too', 'connect to <address> and <address> failed, 127.0.0.1:6379 too'],
+    'the address of a network card' => ['no route to 00:1a:2b:3c:4d:5e', 'no route to <address>'],
     'an e-mail address' => ['550 mailbox of info@kunde.de is full', '550 mailbox of <email> is full'],
     'names of people and sites' => ['Blue Shop belongs to Jane Miller (jane), database bluedb', '<site> belongs to <user> (<user>), database <database>'],
     'a name inside another' => ['wp_bluedb_backup and /run/php/php8.3-fpm-blue-shop.sock', 'wp_<database>_backup and /run/php/<name>'],
     'every kind of quotation mark' => ['“anna” „berta“ «carla» 「dora」 ‘emma’ `frida` [gerda]', '“<value>” „<value>“ «<value>» 「<value>」 ‘<value>’ `<value>` [<value>]'],
-    'letters no English text has' => ['Datei „Müller & Söhne.docx“ für kundé.example fehlt', 'Datei „<value>“ für <domain> fehlt'],
+    'letters no English text has' => ['Datei „Müller & Söhne.docx“ für kundé.example fehlt', '<word> „<value>“ <word> <domain> <word>'],
     'an apostrophe is no quotation mark' => ["couldn't find remote ref feature, it isn't there", "couldn't find remote ref feature, it isn't there"],
     'a token' => ['Bearer abc.def-1234567890 was refused, key 9f86d081884c7d659a2feaa0c55ad015', 'Bearer <secret> was refused, key <value>'],
     'a private key' => ["Could not read\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----", "Could not read\n<key>"],
@@ -88,6 +90,51 @@ it('takes everything private out, and leaves what we need', function (string $pr
         'App\Services\Thing::for(): Return value must be of type string, null returned',
         'App\Services\Thing::for(): Return value must be of type string, null returned',
     ],
+]);
+
+it('drops what no pattern would recognise', function (string $printed, string ...$private) {
+    DB::table('system_users')->insert(array_map(fn (string $name): array => ['username' => $name, 'home_path' => "/home/{$name}", 'created_at' => now(), 'updated_at' => now()], ['anna', 'hk', 'x1']));
+    Application::factory()->create(['name' => 'Ökohof', 'slug' => 'oekohof', 'domain' => 'oekohof.example']);
+
+    foreach ([anonymous($printed), app(AnonymousText::class)->cleanLog("==> migrate\n{$printed}\n", 4000)] as $sent) {
+        foreach ($private as $word) {
+            expect(mb_strtolower($sent))->not->toContain(mb_strtolower($word));
+        }
+    }
+})->with([
+    'a user in round brackets' => ["chpasswd: (user schmidt) pam_chauthtok() failed, error:\nAuthentication token manipulation error\nchpasswd: (line 1, user schmidt) password not changed", 'schmidt'],
+    'an IPv6 address before a colon' => ['ssh: connect to 2a01:4f8:c0c:1234::5: Connection refused', '2a01', '4f8'],
+    'a wildcard domain' => ['Challenge failed for domain *.kundenladen.de', 'kundenladen'],
+    'a cookie domain' => ['cookie domain .kundenladen.de rejected', 'kundenladen'],
+    'a domain after @' => ['catch-all @kundenladen.de is not allowed', 'kundenladen'],
+    'a user name at the front of a strange domain' => ['Challenge failed for domain anna.mueller-shop.de', 'mueller', 'anna'],
+    'a user name with a hyphen behind it' => ['no route for anna-mueller.de today', 'mueller', 'anna'],
+    'a host without a dot, from curl' => ['cURL error 6: Could not resolve host: mueller-nas (see https://curl.haxx.se/libcurl/c/libcurl-errors.html)', 'mueller'],
+    'a host without a dot, from PHP' => ['php_network_getaddresses: getaddrinfo for mueller-nas failed: Name or service not known', 'mueller'],
+    'a host without a dot, from ssh' => ['Cannot connect to mueller-nas:22. Error 0. Connection refused', 'mueller'],
+    'a user name of an FTP account' => ['Unable to login using username: schmidt_backup', 'schmidt'],
+    'a Windows account' => ['SMB login SCHMIDT\\anna refused', 'schmidt', 'anna'],
+    'a Hindi domain' => ['Challenge failed for domain हिन्दी-दुकान.भारत now', 'दुकान', 'हिन्दी', 'भारत'],
+    'a Hindi folder' => ['fopen(/home/kunde/हिन्दीदुकान/x.txt): Failed to open stream', 'दुका', 'kunde'],
+    'a Japanese site' => ['サイト「山田商店」が見つかりません', '山田'],
+    'folders with spaces' => ['Unable to write file at location: Mueller Baustoffe Berlin/Rechnung Schmidt 2026/x.zip.', 'mueller', 'baustoffe', 'berlin', 'rechnung', 'schmidt'],
+    'a home folder with a space' => ['cp: cannot create /home/kunde/Berta Schmidt/x.txt', 'berta', 'schmidt'],
+    'a folder of a domain' => ['cp: cannot create /var/www/kundenladen.de/index.php', 'kundenladen'],
+    'an apostrophe in a value' => ["SQLSTATE[23000]: 1062 Duplicate entry 'Sean O'Brien Ltd' for key 'customers.name'", 'brien', 'sean', 'customers'],
+    'escaped quotes' => ['Bad answer: {"name":"Acme \\"Schmidt\\" GmbH"}', 'schmidt', 'acme', 'gmbh'],
+    'a quote that is never closed' => ["Undefined array key \"Schmidt GmbH\nHauptstrasse 5\"", 'schmidt', 'hauptstrasse'],
+    'a telephone number' => ["Duplicate entry '4915112345678' for key 'phone'", '4915112345678', '49151'],
+    'a telephone number without quotes' => ['entry 4915112345678 exists', '49151'],
+    'a birthday' => ["Incorrect date value: '1984-02-31' for column 'birthday' at row 1", '1984'],
+    'five capitals' => ["Access denied for user 'ACME1'@'localhost' (using password: YES)", 'acme1'],
+    'a value in round brackets' => ['DateTime::__construct(): Failed to parse time string (Schmidt GmbH) at position 0 (S)', 'schmidt'],
+    'the row PostgreSQL stumbled over' => ["ERROR:  duplicate key value violates unique constraint \"customers_name_key\"\nDETAIL:  Key (name)=(Berta Schmidt) already exists.\nCONTEXT:  COPY kunden_schmidt, line 3", 'berta', 'schmidt', 'kunden'],
+    'names of two letters' => ['user hk is currently used by process 4711, x1 too', 'hk', 'x1'],
+    'an umlaut in the other case' => ['Site ökohof and ÖKOHOF are broken', 'ökohof'],
+    'a server name nginx knows twice' => ['nginx: [warn] conflicting server name "kundenladen.de" on 0.0.0.0:443, ignored', 'kundenladen'],
+    'a value over several lines' => ["SQLSTATE[HY000]: General error (Connection: sqlite, SQL: update \"applications\" set \"env\" = SMTP_HOST=mail\nKUNDE=Berta Schmidt\n where \"id\" = 3)", 'berta', 'schmidt'],
+    'a table that is called like a customer' => ['no such table: rechnungen_schmidt_2026', 'rechnungen', 'schmidt'],
+    'HTML' => ['<h1>Willkommen bei Schmidt</h1><p>Jane</p>', 'schmidt', 'willkommen', 'jane'],
 ]);
 
 it('keeps a quoted word only when it stands in our code at that place', function () {
@@ -164,6 +211,24 @@ it('says nothing at all when the names cannot be looked up', function () {
     DB::beforeExecuting(fn (string $sql) => str_contains($sql, '"workers"') ? throw new RuntimeException('disk I/O error') : null);
 
     expect(fn () => anonymous('a text'))->toThrow(RuntimeException::class);
+});
+
+it('says nothing either when the database itself fails to read them', function () {
+    // An error that is a QueryException, but not about a missing table.
+    Schema::drop('workers');
+    DB::statement('create view workers as select abs(-9223372036854775808) as name, 1 as slug, 1 as user, 1 as directory');
+
+    expect(fn () => anonymous('a text'))->toThrow(QueryException::class, 'integer overflow');
+});
+
+it('looks the names up again: a worker lives for hours, and sites come and go', function () {
+    $text = app(AnonymousText::class);
+    expect($text->clean('the queue of Service Desk is full'))->toBe('the queue of Service Desk is full');
+
+    Application::factory()->create(['name' => 'Service Desk', 'slug' => 'service-desk', 'domain' => 'desk.example']);
+    $this->travel(6)->seconds();
+
+    expect($text->clean('the queue of Service Desk is full'))->toBe('the queue of <site> is full');
 });
 
 it('still reports that a table is missing: it holds no names', function () {

@@ -8,7 +8,9 @@ use App\Models\PanelUpdate;
 use App\Services\Admin\ApiErrorLogWriter;
 use App\Services\Applications\SiteTypeManager;
 use App\Services\Panel\PanelUpdateOutput;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Symfony\Component\ErrorHandler\Error\FatalError;
@@ -58,13 +60,16 @@ class CrashReporter
 
                 $place = trim($request->method().' '.($request->route()?->uri() ?? ''));
 
+                // What the request carried: a name that was just typed is in no table yet, and one that was
+                // just deleted not any more.
+                $values = [$request->all(), array_map(fn ($value) => $value instanceof Model ? $value->getAttributes() : $value, $request->route()?->parameters() ?? [])];
+
                 if ($e instanceof FatalError) {
                     // PHP is already on its way out, and what filled the memory is still in it.
                     @ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
-                    $this->error('api', $e, $place);
+                    $this->error('api', $e, $place, $values);
                 } else {
-                    // After the answer has gone out: nobody waits for this.
-                    app()->terminating(fn () => $this->quietly(fn () => $this->error('api', $e, $place)));
+                    $this->afterTheAnswer(fn () => $this->error('api', $e, $place, $values));
                 }
 
                 return;
@@ -127,7 +132,7 @@ class CrashReporter
     /** PHP, Node, a database server or a tool that could not be installed. */
     public function installFailed(string $runtime, string $version, ?string $extension, string $reason, string $reference): void
     {
-        $this->quietly(fn () => $this->setup(trim("{$runtime} {$version} {$extension}"), ['reason' => $reason], $reference));
+        $this->quietly(fn () => $this->setup($this->text->clean(trim("{$runtime} {$version} {$extension}"), 60), ['reason' => $reason], $reference));
     }
 
     public function updateFailed(PanelUpdate $update): void
@@ -146,21 +151,23 @@ class CrashReporter
      * A page of the interface that crashed, as the interface tells it.
      *
      * @param  array{name: string, message?: ?string, stack?: ?string, page?: ?string, side?: ?string}  $crash
+     * @param  int  $user  whose browser it was; only to share out the places of a day, it isn't noted
      */
-    public function pageCrashed(array $crash): void
+    public function pageCrashed(array $crash, int $user): void
     {
-        $this->quietly(function () use ($crash): void {
+        $this->afterTheAnswer(function () use ($crash, $user): void {
             $page = app(PageCrash::class)->describe($crash);
 
             $this->note('page', $page['type'].': '.$page['message'], $page['page'], [$page['type'], $page['message'], $page['page']], [
                 'platform' => 'javascript',
                 'exception' => ['values' => [['type' => $page['type'], 'value' => $page['message'], 'stacktrace' => ['frames' => $page['frames']]]]],
                 'tags' => ['side' => $page['side']],
-            ]);
+            ], $user);
         });
     }
 
-    private function error(string $kind, Throwable $e, string $place): void
+    /** @param  array<mixed>  $values  what belongs to this error and must not leave */
+    private function error(string $kind, Throwable $e, string $place, array $values = []): void
     {
         $reference = ErrorDescription::reference($e);
 
@@ -175,7 +182,9 @@ class CrashReporter
             $this->references[$reference] = true;
         }
 
+        $this->text->withhold($values);
         $error = $this->errors->of($e);
+        $this->text->withhold([]);
 
         $this->note($kind, class_basename($error['type']).($error['message'] === '' ? '' : ': '.$error['message']), $place, $error['fingerprint'], [
             'platform' => 'php',
@@ -226,7 +235,7 @@ class CrashReporter
      * @param  list<string>  $fingerprint
      * @param  array<string, mixed>  $event
      */
-    private function note(string $kind, string $title, string $place, array $fingerprint, array $event): void
+    private function note(string $kind, string $title, string $place, array $fingerprint, array $event, ?int $user = null): void
     {
         if (! $this->crashReports->enabled()) {
             return;
@@ -234,39 +243,47 @@ class CrashReporter
 
         $hash = sha1(implode("\n", $fingerprint));
 
-        DB::transaction(function () use ($kind, $title, $place, $hash, $event): void {
+        $this->withoutWaiting(fn () => DB::transaction(function () use ($kind, $title, $place, $hash, $event, $user): void {
             $same = CrashReport::query()->where('fingerprint', $hash);
 
-            if ((clone $same)->whereNull('sent_at')->limit(1)->update(['times' => DB::raw('times + 1'), 'last_at' => now()]) > 0) {
+            $waiting = (clone $same)->whereNull('sent_at')->first();
+
+            if ($waiting !== null) {
+                $waiting->happenedAgain();
+
                 return;
             }
 
             $sent = (clone $same)->max('sent_at');
 
-            if ($sent === null && $this->enoughForToday($kind)) {
+            if ($sent === null && $this->enoughForToday($kind, $user)) {
                 return;
             }
 
             $facts = $this->server->facts();
+            $id = str_replace('-', '', (string) Str::uuid());
 
             CrashReport::create([
-                'event_id' => str_replace('-', '', (string) Str::uuid()),
+                'event_id' => $id,
                 'fingerprint' => $hash,
                 'kind' => $kind,
                 'title' => Str::limit($title, 250),
                 'place' => Str::limit($place, 250) ?: null,
+                // Complete from the start: what waits is what will be sent.
                 'event' => array_filter([
+                    'event_id' => $id,
+                    'timestamp' => now()->toIso8601ZuluString(),
                     'platform' => $event['platform'],
                     'level' => 'error',
                     'release' => $facts['release'],
-                    'environment' => (string) config('app.env'),
+                    'environment' => in_array(config('app.env'), ['production', 'staging', 'local', 'testing'], true) ? config('app.env') : 'other',
                     'transaction' => $place,
                     'user' => ['id' => $this->crashReports->panelId()],
                     'fingerprint' => [$hash],
                     'exception' => $event['exception'],
                     'tags' => ['kind' => $kind, ...$facts['tags'], ...($event['tags'] ?? [])],
                     'contexts' => $facts['contexts'],
-                    'extra' => $event['extra'] ?? [],
+                    'extra' => [...($event['extra'] ?? []), 'times' => 1, 'first' => now()->toIso8601ZuluString()],
                 ], fn ($value): bool => $value !== null && $value !== '' && $value !== []),
                 'times' => 1,
                 'first_at' => now(),
@@ -274,15 +291,49 @@ class CrashReporter
                 // Once a day at most.
                 'send_after' => $sent === null ? now() : max(now(), now()->parse($sent)->addDay()),
             ]);
-        });
+        }));
     }
 
-    private function enoughForToday(string $kind): bool
+    /**
+     * The panel waits up to 15 seconds for SQLite's write lock. An error that comes from just that lock must
+     * not hold a worker for the same time again.
+     */
+    private function withoutWaiting(callable $write): void
+    {
+        $database = DB::connection();
+
+        if ($database->getDriverName() !== 'sqlite') {
+            $write();
+
+            return;
+        }
+
+        $database->statement('PRAGMA busy_timeout = 1500');
+
+        try {
+            $write();
+        } finally {
+            $database->statement('PRAGMA busy_timeout = '.(int) $database->getConfig('busy_timeout'));
+        }
+    }
+
+    private function enoughForToday(string $kind, ?int $user): bool
     {
         $today = CrashReport::query()->where('first_at', '>=', now()->subDay());
 
-        return (clone $today)->count() >= (int) config('crash_reports.per_day')
-            || ($kind === 'page' && $today->where('kind', 'page')->count() >= (int) config('crash_reports.pages_per_day'));
+        if ((clone $today)->count() >= (int) config('crash_reports.per_day')) {
+            return true;
+        }
+
+        if ($kind !== 'page') {
+            return false;
+        }
+
+        $key = "crash-reports.pages.{$user}";
+        Cache::add($key, 0, now()->addDay());
+
+        return $today->where('kind', 'page')->count() >= (int) config('crash_reports.pages_per_day')
+            || Cache::increment($key) > (int) config('crash_reports.pages_per_user');
     }
 
     /**
@@ -299,6 +350,20 @@ class CrashReporter
         }
 
         return null;
+    }
+
+    /** Nobody waits for a report: it is written when the answer has gone out. */
+    private function afterTheAnswer(callable $note): void
+    {
+        $done = false;
+
+        app()->terminating(function () use ($note, &$done): void {
+            // Where one process answers several requests, this would run after each of them.
+            if (! $done) {
+                $done = true;
+                $this->quietly($note);
+            }
+        });
     }
 
     private static function code(string $value): string

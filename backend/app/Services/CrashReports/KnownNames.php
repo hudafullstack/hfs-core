@@ -57,7 +57,7 @@ class KnownNames
         'root', 'admin', 'administrator', 'user', 'users', 'www-data', 'nobody', 'ubuntu', 'debian', 'panel', 'central', 'mysql', 'mariadb', 'postgres',
         'postgresql', 'mongodb', 'redis', 'nginx', 'apache', 'docker', 'default', 'localhost', '127.0.0.1', '::1', '%', 'php', 'node', 'laravel', 'wordpress',
         'main', 'master', 'queue', 'worker', 'horizon', 'schedule', 'scheduler', 'backup', 'backups', 'local', 'github', 'gitlab', 'bitbucket', 'docker.io',
-        'ghcr.io', 'index.docker.io', 'registry-1.docker.io', '/', 'null', 'true', 'false', 'error', 'failed', 'server', 'database', 'the', 'and', 'not', 'for',
+        'ghcr.io', 'index.docker.io', 'yes', 'on', 'off', 'none', 'auto', 'get', 'post', 'put', 'delete', 'create', 'enabled', 'disabled', 'json', 'html', 'http', 'https', 'is', 'to', 'of', 'in', 'at', 'by', 'no', 'or', 'an', 'as', 'be', 'if', 'it', 'up', 'ip', 'db', 'id', 'ok', 'os', 'io', 'registry-1.docker.io', '/', 'null', 'true', 'false', 'error', 'failed', 'server', 'database', 'the', 'and', 'not', 'for',
     ];
 
     /**
@@ -118,7 +118,8 @@ class KnownNames
         foreach ($names as $name => $what) {
             $name = (string) $name;
 
-            if (stripos($text, $name) === false) {
+            // Quicker than the expression below; but it doesn't know that ö and Ö are the same letter.
+            if (stripos($text, $name) === false && preg_match('/[^\x00-\x7F]/', $name) !== 1) {
                 continue;
             }
 
@@ -144,13 +145,18 @@ class KnownNames
         }
     }
 
+    /** A value that names nothing: a number, a single character, or a word every server has. */
+    public static function isCommon(string $value): bool
+    {
+        return mb_strlen($value) < 2 || preg_match('/\A[\d.]+\z/', $value) === 1 || in_array(mb_strtolower($value), self::COMMON, true);
+    }
+
     /** @param  array<string, string>  $names */
     private static function add(array &$names, mixed $value, string $what): void
     {
         $value = is_string($value) ? trim($value) : '';
 
-        // One or two characters say nothing, and would take half of the text with them.
-        if (mb_strlen($value) < 3 || is_numeric($value) || in_array(mb_strtolower($value), self::COMMON, true)) {
+        if (self::isCommon($value)) {
             return;
         }
 

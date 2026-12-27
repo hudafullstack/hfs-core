@@ -33,10 +33,13 @@ class CrashReports
         return $value === null ? null : (bool) $value;
     }
 
-    /** Whether errors are noted and sent now. The answer first: the rest can ask Central. */
-    public function enabled(): bool
+    /**
+     * Whether errors are noted now, and with `$sure` whether one may leave now: then Central is asked anew,
+     * because its last word, from up to a week ago, is not enough. The answer first: the rest can take time.
+     */
+    public function enabled(bool $sure = false): bool
     {
-        return $this->answer() === true && $this->offered();
+        return $this->answer() === true && $this->address() !== null && ! $this->branding->isWhiteLabel($sure);
     }
 
     public function decidedAt(): ?CarbonImmutable

@@ -4,6 +4,7 @@ use App\Models\Application;
 use App\Models\CrashReport;
 use App\Models\User;
 use App\Services\CrashReports\CrashReports;
+use Illuminate\Support\Facades\File;
 
 /*
  * A page of the interface that crashed, as a browser or the interface's server part tells it. Whatever
@@ -14,8 +15,25 @@ beforeEach(function () {
     config(['crash_reports.dsn' => 'https://abc123@reports.example.com/7', 'app.frontend_url' => 'https://panel.acme.example']);
     app(CrashReports::class)->decide(true);
     $this->user = User::factory()->create(['name' => 'Jane Miller', 'username' => 'jane']);
+
+    // An interface as it lies on a server: its pages and its files.
+    $this->interface = storage_path('framework/testing/crash-interface-'.getmypid());
+    config(['crash_reports.interface' => $this->interface]);
+    $built = $this->interface.'/.next/standalone/.next/';
+
+    foreach (['static/chunks/0a1b2c.js', 'static/chunks/9f8e~7d.js', 'static/chunks/ffff.js', 'static/chunks/a1.js', 'server/chunks/ssr/[root-of-the-server]__0a._.js'] as $file) {
+        File::ensureDirectoryExists(dirname($built.$file));
+        File::put($built.$file, '');
+    }
+
+    File::put($built.'app-path-routes-manifest.json', json_encode([
+        '/(app)/applications/[application]/page' => '/applications/[application]', '/(app)/applications/[application]/php/page' => '/applications/[application]/php',
+        '/(app)/databases/[database]/page' => '/databases/[database]', '/admin/error-logs/page' => '/admin/error-logs', '/page' => '/',
+    ]));
     Application::factory()->create(['name' => 'blue-shop', 'slug' => 'blue-shop', 'domain' => 'shop.acme.example']);
 });
+
+afterEach(fn () => File::deleteDirectory($this->interface));
 
 /** @param  array<string, mixed>  $with */
 function crashedPage(array $with = []): array
@@ -44,12 +62,12 @@ it('is noted with the place in our files and the pattern of the page', function 
 
     expect($report->kind)->toBe('page')
         ->and($report->title)->toBe("TypeError: Cannot read properties of undefined (reading 'version')")
-        ->and($report->place)->toBe('/applications/[id]/php')
+        ->and($report->place)->toBe('/applications/[application]/php')
         ->and($report->event['platform'])->toBe('javascript')
         ->and($report->event['tags']['side'])->toBe('browser')
         ->and($error['stacktrace']['frames'])->toBe([
             ['filename' => '_next/static/chunks/ffff.js', 'lineno' => 3, 'colno' => 4, 'function' => '?', 'in_app' => true],
-            ['filename' => '_next/static/chunks/9f8e~7d.js', 'lineno' => 12, 'colno' => 88, 'function' => 'Object.load [as render]', 'in_app' => true],
+            ['filename' => '_next/static/chunks/9f8e~7d.js', 'lineno' => 12, 'colno' => 88, 'function' => 'async Object.load [as render]', 'in_app' => true],
             ['filename' => '_next/static/chunks/0a1b2c.js', 'lineno' => 1, 'colno' => 2345, 'function' => 't', 'in_app' => true],
         ])
         ->and(json_encode($report->event))->not->toContain('acme')->not->toContain('jane');
@@ -86,11 +104,58 @@ it('reduces the page to its pattern', function (string $page, string $place) {
     expect(CrashReport::sole()->place)->toBe($place);
 })->with([
     ['/applications/[application]/php', '/applications/[application]/php'],
-    ['/(app)/databases/[database]', '/(app)/databases/[database]'],
-    ['/applications/blue-shop', '/applications/[id]'],
+    ['/applications/blue-shop', '/applications/[application]'],
+    ['/databases/7/?name=jane', '/databases/[database]'],
     ['/admin/error-logs#jane', '/admin/error-logs'],
-    ['/files/Jane Miller/Invoice.pdf', '/files/[id]/[id]'],
+    // No page of ours.
+    ['/files/Jane Miller/Invoice.pdf', '[page]'],
+    ['/berta-hauptstrasse/schmidt-gmbh', '[page]'],
+    ['/databases/7/8/9', '[page]'],
     ['', '/'],
+]);
+
+it('is no way to write to us', function () {
+    $this->actingAs($this->user)->postJson('/api/crash-reports/page', [
+        'name' => 'BertaSchmidtHauptstrasse5',
+        'message' => 'Call Berta Schmidt, 0151 23456789',
+        'stack' => implode("\n", [
+            '    at Berta Schmidt lives here (https://a.example/_next/static/chunks/a1.js:1:1)',
+            'bertaSchmidt@https://a.example/_next/static/chunks/a1.js:1:2',
+            // No file of ours.
+            'x@https://a.example/_next/static/schmidt/berta-schmidt.js:1:3',
+            'x@https://a.example/_next/static/chunks/../../../../../etc/passwd.js:1:4',
+        ]),
+        'page' => '/berta-hauptstrasse/schmidt-gmbh',
+    ])->assertNoContent();
+
+    $event = CrashReport::sole()->event;
+    $error = $event['exception']['values'][0];
+    expect($error['type'])->toBe('Error')
+        ->and(array_column($error['stacktrace']['frames'], 'function'))->toBe(['?', '?'])
+        ->and(array_column($error['stacktrace']['frames'], 'colno'))->toBe([2, 1])
+        ->and(mb_strtolower(json_encode($event)))->not->toContain('berta')->not->toContain('schmidt')->not->toContain('23456789');
+});
+
+it('does not keep the panel busy with a stack or a message made for that', function (array $crash) {
+    $began = microtime(true);
+    $this->actingAs($this->user)->postJson('/api/crash-reports/page', crashedPage($crash))->assertNoContent();
+
+    expect(microtime(true) - $began)->toBeLessThan(2.0);
+})->with([
+    'one line without an end' => [['stack' => str_repeat('a', 20000)]],
+    'nothing but @' => [['stack' => str_repeat('a@', 10000)]],
+    'half a file, often' => [['stack' => str_repeat('/_next/static/a', 1300)]],
+    'at, often' => [['stack' => 'at '.str_repeat('a ', 9900)]],
+    'colons' => [['message' => str_repeat('a:', 1000)]],
+    'dots' => [['message' => str_repeat('a.', 1000)]],
+    'slashes' => [['message' => str_repeat('a/', 1000)]],
+    'ats' => [['message' => str_repeat('a@a', 660)]],
+    'hyphens' => [['message' => str_repeat('a-', 1000)]],
+    'quotes' => [['message' => str_repeat("'", 2000)]],
+    'brackets' => [['message' => str_repeat('[', 2000)]],
+    'keys' => [['message' => str_repeat('password=', 220)]],
+    'backslashes' => [['message' => str_repeat('A\\', 660)]],
+    'digits' => [['message' => str_repeat('1.1.', 500)]],
 ]);
 
 it('says the same whether crash reports are on or off', function () {
@@ -108,14 +173,22 @@ it('is taken from signed-in users only, and in a form it knows', function () {
     expect(CrashReport::count())->toBe(0);
 });
 
-it('cannot use up the whole day', function () {
-    foreach (range(1, 7) as $i) {
-        crashReportRow(['kind' => 'page']);
+it('cannot use up the whole day, and one user not the share of the others', function () {
+    foreach (range(1, 4) as $i) {
+        $this->actingAs($this->user)->postJson('/api/crash-reports/page', crashedPage(['message' => 'is broken '.str_repeat('a ', $i)]))->assertNoContent();
     }
 
-    CrashReport::query()->limit(2)->delete();
-    $this->actingAs($this->user)->postJson('/api/crash-reports/page', crashedPage())->assertNoContent();
-    expect(CrashReport::where('title', 'like', 'TypeError: Cannot%')->exists())->toBeFalse();
+    expect(CrashReport::count())->toBe(2);
+
+    foreach (range(5, 9) as $i) {
+        $this->actingAs(User::factory()->create())->postJson('/api/crash-reports/page', crashedPage(['message' => 'is broken '.str_repeat('a ', $i)]))->assertNoContent();
+    }
+
+    expect(CrashReport::count())->toBe(5);
+
+    // One that is known already is only counted.
+    $this->actingAs($this->user)->postJson('/api/crash-reports/page', crashedPage(['message' => 'is broken a ']))->assertNoContent();
+    expect(CrashReport::count())->toBe(5)->and(CrashReport::max('times'))->toBe(2);
 });
 
 it('is limited per user', function () {

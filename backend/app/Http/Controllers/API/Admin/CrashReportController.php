@@ -15,14 +15,13 @@ use Illuminate\Http\JsonResponse;
  */
 class CrashReportController extends Controller
 {
-    /** Reports listed at once, newest first. */
-    private const LISTED = 50;
+    private const PER_PAGE = 50;
 
     public function index(CrashReports $crashReports): JsonResponse
     {
         abort_unless($crashReports->offered(), 404);
 
-        $reports = CrashReport::query()->orderByDesc('last_at')->orderByDesc('id')->limit(self::LISTED)->get();
+        $reports = CrashReport::query()->orderByDesc('last_at')->orderByDesc('id')->paginate(self::PER_PAGE);
 
         return response()->json([
             'crash_reports' => [
@@ -30,7 +29,13 @@ class CrashReportController extends Controller
                 // For somebody who asks us to delete what their panel has sent.
                 'panel_id' => $crashReports->panelId(),
                 'keep_days' => (int) config('crash_reports.keep_days'),
-                'reports' => CrashReportResource::collection($reports)->resolve(),
+                'reports' => CrashReportResource::collection($reports->items())->resolve(),
+            ],
+            'meta' => [
+                'current_page' => $reports->currentPage(),
+                'per_page' => $reports->perPage(),
+                'total' => $reports->total(),
+                'last_page' => $reports->lastPage(),
             ],
         ]);
     }
@@ -45,6 +50,12 @@ class CrashReportController extends Controller
         abort_unless($crashReports->offered(), 404);
 
         $yes = $request->boolean('enabled');
+
+        // The same answer again is no news: the day of the first one stays.
+        if ($crashReports->answer() === $yes) {
+            return response()->json(['crash_reports' => $this->setting($crashReports, true)]);
+        }
+
         $crashReports->decide($yes);
 
         // Two literal calls, so the activity placeholder check can read them.

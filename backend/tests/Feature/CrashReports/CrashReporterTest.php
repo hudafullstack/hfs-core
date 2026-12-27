@@ -1,24 +1,31 @@
 <?php
 
+use App\Exceptions\FeatureException;
 use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Exceptions\Server\Setting\SettingOperationException;
+use App\Models\ActivityLog;
 use App\Models\Application;
 use App\Models\CrashReport;
 use App\Models\PanelUpdate;
 use App\Models\User;
 use App\Services\CrashReports\CrashReporter;
 use App\Services\CrashReports\CrashReports;
+use App\Services\CrashReports\ThisServer;
 use App\Services\Panel\AvailableRelease;
 use App\Services\Panel\PanelUpdateRunner;
 use App\Services\Panel\UpdateScript;
 use App\Services\Runtime\InstallTracker;
 use App\Services\Server\ServerOps;
+use Database\Seeders\PermissionSeeder;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
@@ -75,6 +82,8 @@ function crashTestText(string $of): string
 {
     return match ($of) {
         'job' => 'the job of shop.acme.example broke',
+        'typed' => 'The service of Storage did not start',
+        'ours' => 'Jane has no database',
         'site' => 'Site at /home/bob/blue-shop of jane@acme.example broke, see https://shop.acme.example/checkout?id=7',
     };
 }
@@ -98,7 +107,7 @@ describe('an error of the API', function () {
             ->and($report->times)->toBe(1)
             ->and($report->sent_at)->toBeNull()
             ->and($error['type'])->toBe('RuntimeException')
-            ->and($error['value'])->toBe('Site at /home/<name> of <email> broke, see https://<domain>')
+            ->and($error['value'])->toBe('Site at /home/<name>/<input> of <email> broke, see https://<domain>')
             ->and($report->event['user'])->toBe(['id' => app(CrashReports::class)->panelId()])
             ->and($report->event['transaction'])->toBe($report->place)
             ->and($report->event['tags'])->toHaveKeys(['kind', 'php', 'ubuntu', 'stack'])
@@ -170,10 +179,96 @@ describe('an error of the API', function () {
             ->and(json_encode($event))->not->toContain('Miller');
     });
 
+    it('is written down after the answer, not before', function () {
+        $then = null;
+        Event::listen(RequestHandled::class, function () use (&$then) {
+            $then = CrashReport::count();
+        });
+
+        $this->getJson('/api/crash-test/blue-shop/broken')->assertStatus(500);
+
+        expect($then)->toBe(0)->and(CrashReport::count())->toBe(1);
+    });
+
+    it('does not turn into a second one while it is noted', function () {
+        $asked = 0;
+        $this->mock(ThisServer::class)->shouldReceive('facts')->andReturnUsing(function () use (&$asked) {
+            $asked++;
+            report(new RuntimeException('while noting'));
+
+            return ['release' => '8.0.5', 'tags' => [], 'contexts' => []];
+        });
+        app()->forgetInstance(CrashReporter::class);
+
+        app(CrashReporter::class)->jobFailed('App\\Jobs\\RunBackup', new RuntimeException('x'));
+
+        expect($asked)->toBe(1)->and(onlyCrashReport()->title)->toBe('RuntimeException: x');
+    });
+
     it('changes nothing about the answer when noting it fails', function () {
         Schema::drop('crash_reports');
 
         $this->getJson('/api/crash-test/blue-shop/broken')->assertStatus(500)->assertJsonStructure(['message']);
+    });
+});
+
+describe('what is private although it looks harmless', function () {
+    /** The report about this exception, thrown while an administrator sends this. */
+    function crashReportOf(Closure $error, array $sent = []): array
+    {
+        Route::middleware('api')->prefix('api')->post('/crash-test/any/{name}', fn () => throw $error());
+        test()->postJson('/api/crash-test/any/central', $sent)->assertStatus(500);
+
+        return onlyCrashReport()->event['exception']['values'];
+    }
+
+    it('a word somebody has just typed, even an ordinary one', function () {
+        // A new system user called "service", whom no table has yet.
+        $values = crashReportOf(fn () => new RuntimeException(crashTestText('typed')), ['username' => 'service', 'site' => ['title' => 'Storage']]);
+
+        expect($values[0]['value'])->toBe('The <input> of <input> did not start');
+    });
+
+    it('the answer of a server that is not ours', function () {
+        Http::fake(['*' => Http::response('<h1>Jane has no credit</h1>', 402)]);
+        $values = crashReportOf(fn () => rescue(fn () => Http::get('https://pay.example/jane')->throw(), fn (Throwable $e) => $e, false));
+
+        expect($values[0]['type'])->toBe('Illuminate\\Http\\Client\\RequestException')->and($values[0]['value'])->toBe('HTTP 402');
+    });
+
+    it('an answer in JSON', function () {
+        $values = crashReportOf(fn () => new RuntimeException('{"error": {"message": "File not found: Contract Jane"}}', 404));
+
+        expect($values[0]['value'])->toBe('an answer in JSON, code 404');
+    });
+
+    it('the sentence of an exception of ours: it is written for whoever has the names in front of them', function () {
+        $values = crashReportOf(fn () => new FeatureException(crashTestText('ours'), 'database', 500));
+
+        expect($values[0]['value'])->toBe('feature database');
+    });
+
+    it('a statement another exception repeats', function () {
+        $values = crashReportOf(fn () => new RuntimeException('Import stopped: SQLSTATE[HY000]: locked (Connection: sqlite, SQL: insert into users values (service, backup))'));
+
+        expect($values[0]['value'])->toBe('Import stopped: SQLSTATE[HY000]: locked (…)');
+    });
+
+    it('an exception behind the exception, which is shown as well', function () {
+        $values = crashReportOf(fn () => new LogicException('second', 0, new RuntimeException(crashTestText('job'))));
+
+        expect(array_column($values, 'value'))->toBe(['the job of <domain> broke', 'second']);
+    });
+
+    it('a file outside the panel, and the path in the name of a closure', function () {
+        $file = sys_get_temp_dir().'/jane-miller-'.getmypid().'.php';
+        File::put($file, '<?php return (function () { return (fn () => throw new RuntimeException("x"))(); });');
+        $event = crashReportOf(fn () => rescue(require $file, fn (Throwable $e) => $e, false));
+        File::delete($file);
+
+        expect(array_unique(array_column(array_slice($event[0]['stacktrace']['frames'], -2), 'filename')))->toBe(['[outside the panel]'])
+            ->and(array_column(array_slice($event[0]['stacktrace']['frames'], -2), 'function'))->each->toEndWith('{closure}')
+            ->and(json_encode($event))->not->toContain('jane');
     });
 });
 
@@ -288,6 +383,7 @@ it('notes a failed panel update with the end of its log', function () {
     $script = Mockery::mock(UpdateScript::class)->shouldReceive('statePath')->andReturn("{$dir}/update-{$update->id}.json")->getMock();
     app()->instance(UpdateScript::class, $script);
 
+    $read = PanelUpdate::find($update->id);
     app(PanelUpdateRunner::class)->reconcile($update);
 
     $report = onlyCrashReport();
@@ -297,8 +393,59 @@ it('notes a failed panel update with the end of its log', function () {
 
     // Asked again, the outcome is known already.
     app(PanelUpdateRunner::class)->reconcile($update->refresh());
-    expect($report->refresh()->times)->toBe(1);
+    // And somebody who read the row while it was still running writes nothing down a second time.
+    app(PanelUpdateRunner::class)->reconcile($read);
+    expect($report->refresh()->times)->toBe(1)
+        ->and(ActivityLog::where('type', 'panel_update')->count())->toBe(1);
     File::deleteDirectory($dir);
+});
+
+it('does not hold a worker while somebody else has the lock of the database', function () {
+    $file = tempnam(sys_get_temp_dir(), 'crash').'.sqlite';
+    touch($file);
+    config(['database.connections.locked' => [...config('database.connections.sqlite'), 'database' => $file]]);
+    Artisan::call('migrate', ['--database' => 'locked', '--force' => true]);
+    $before = config('database.default');
+    config(['database.default' => 'locked']);
+    app(CrashReports::class)->decide(true);
+    $other = new PDO('sqlite:'.$file);
+    $other->exec('BEGIN IMMEDIATE');
+    $began = microtime(true);
+
+    app(CrashReporter::class)->jobFailed('App\Jobs\RunBackup', new RuntimeException('x'));
+
+    $took = microtime(true) - $began;
+    $other->exec('ROLLBACK');
+    // The panel itself goes on waiting as long as before.
+    $waits = (int) DB::selectOne('PRAGMA busy_timeout')->timeout;
+    config(['database.default' => $before]);
+    DB::purge('locked');
+    File::delete($file);
+
+    expect($took)->toBeLessThan(4.0)->and($waits)->toBe((int) config('database.connections.sqlite.busy_timeout'));
+});
+
+it('knows a user who was created and removed again in the same request', function () {
+    $this->seed(PermissionSeeder::class);
+    Process::fake(fn ($process) => match (true) {
+        in_array('chpasswd', (array) $process->command, true) => Process::result(exitCode: 1, errorOutput: "chpasswd: (user schmidt) pam_chauthtok() failed, error:\nAuthentication token manipulation error\n"),
+        in_array('getent', (array) $process->command, true) => Process::result(exitCode: 2),
+        default => Process::result(),
+    });
+
+    $this->actingAs(User::factory()->admin()->create())
+        ->postJson('/api/system-users', ['username' => 'schmidt', 'password' => 'Str0ngPassword!'])->assertStatus(500);
+
+    $event = onlyCrashReport()->event;
+    expect($event['extra']['operation']['output'])->toBe("chpasswd: (user <argument>) pam_chauthtok() failed, error:\nAuthentication token manipulation error")
+        ->and(json_encode($event))->not->toContain('schmidt');
+});
+
+it('has only environments we know', function () {
+    config(['app.env' => 'schmidt-gmbh']);
+    app(CrashReporter::class)->jobFailed('App\Jobs\RunBackup', new RuntimeException('x'));
+
+    expect(onlyCrashReport()->event['environment'])->toBe('other');
 });
 
 describe('how much', function () {
@@ -348,7 +495,7 @@ it('has only these parts, so that a new one is a decision', function () {
     $this->getJson('/api/crash-test/statement');
     $event = onlyCrashReport()->event;
 
-    expect(array_diff(array_keys($event), ['platform', 'level', 'release', 'environment', 'transaction', 'user', 'fingerprint', 'exception', 'tags', 'contexts', 'extra']))->toBe([])
+    expect(array_diff(array_keys($event), ['event_id', 'timestamp', 'platform', 'level', 'release', 'environment', 'transaction', 'user', 'fingerprint', 'exception', 'tags', 'contexts', 'extra']))->toBe([])
         ->and(array_keys($event['user']))->toBe(['id'])
         ->and(array_keys($event['contexts']))->toBe(['server'])
         ->and(array_diff(array_keys($event['tags']), ['kind', 'stack', 'ubuntu', 'php', 'commit', 'step', 'reason', 'feature']))->toBe([]);

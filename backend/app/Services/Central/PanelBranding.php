@@ -33,14 +33,16 @@ class PanelBranding
     /**
      * Whether the panel goes by somebody else's name. Also true while Central, which decides that, has not
      * answered: what must not happen on a white label waits until that is known.
+     *
+     * With `$now` Central's answer from this minute counts, not the one kept for an hour or longer.
      */
-    public function isWhiteLabel(): bool
+    public function isWhiteLabel(bool $now = false): bool
     {
         if (! $this->central->applies()) {
             return false;
         }
 
-        $name = $this->central->fetch()['name'] ?? null;
+        $name = ($now ? $this->central->fetchNow() : $this->central->fetch())['name'] ?? null;
 
         // Central's own name may say more than ours ("… Central").
         return $name === null || ! str_starts_with(mb_strtolower($name), mb_strtolower((string) config('branding.name')));
