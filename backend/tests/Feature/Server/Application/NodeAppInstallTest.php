@@ -1311,6 +1311,16 @@ describe('Retry setup of an installed application', function () {
         expect($ran('socket.io-client'))->toBeFalse()->and($ran('npm run setup'))->toBeFalse();
     });
 
+    it('never calls a Kuma ready that it has just set up without an administrator', function () use ($ran) {
+        $app = oneClickApp('uptimekuma', ['admin_username' => 'boss']);
+        $app->forceFill(['steps' => [], 'status' => 'failed', 'install_secrets' => null, 'unfinished_setup' => ['files' => true]])->save();
+
+        app(ApplicationProvisioner::class)->provision($app);
+
+        // The first visitor would become the administrator. Kuma refuses the empty password, and the setup fails.
+        expect($ran('npm run setup'))->toBeTrue()->and($ran('socket.io-client'))->toBeTrue();
+    });
+
     it('installs an npm application again: its step is recorded before npm has finished', function (string $type) use ($ran) {
         $app = oneClickApp($type);
         $app->forceFill(['steps' => ['install_app'], 'status' => 'failed'])->save();

@@ -26,6 +26,8 @@ class ProvisionProgress
 
     private ?ApplicationUpdate $update = null;
 
+    private bool $installedBefore = false;
+
     /**
      * Begin recording for an application, discarding any previous run. The empty list is
      * persisted at once so a retry does not show the old attempt's progress.
@@ -50,6 +52,7 @@ class ProvisionProgress
         $this->steps = $this->keepsInstalled($application) && in_array('install_app', (array) $application->steps, true)
             ? ['install_app']
             : [];
+        $this->installedBefore = $this->steps !== [];
 
         $this->persist();
     }
@@ -72,6 +75,12 @@ class ProvisionProgress
     public function installed(): bool
     {
         return in_array('install_app', $this->steps, true);
+    }
+
+    /** Whether an earlier attempt had finished it, so this one only does what comes after. */
+    public function installedBefore(): bool
+    {
+        return $this->installedBefore;
     }
 
     /** The installer reported success, but a check found nothing installed: a retry installs again. */
