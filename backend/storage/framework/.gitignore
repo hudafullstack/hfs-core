@@ -4,6 +4,7 @@ down
 events.scanned.php
 maintenance.php
 queue-worker.lock
+panel-requests.lock
 routes.php
 routes.scanned.php
 schedule-*

@@ -6,6 +6,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Sleep;
 
 /*
@@ -13,13 +14,22 @@ use Illuminate\Support\Sleep;
  * real worker loop here, and `flock` as the script uses it, from a process of its own.
  */
 beforeEach(function () {
-    config(['panel_update.worker_lock' => sys_get_temp_dir().'/worker-lock-'.uniqid(), 'queue.default' => 'database', 'cache.default' => 'array']);
+    mkdir($dir = sys_get_temp_dir().'/worker-lock-'.uniqid());
+    config(['panel_update.worker_lock' => $dir.'/queue-worker.lock', 'queue.default' => 'database', 'cache.default' => 'array']);
     $GLOBALS['seen'] = [];
 });
 
-afterEach(fn () => @unlink(WorkerLock::path()));
+afterEach(fn () => File::deleteDirectory(dirname(WorkerLock::path())));
 
-/** Could the script restart now? With what the file says. */
+/** Could the script refresh PHP-FPM and the web server now? */
+function scriptCouldRefreshTheWeb(): bool
+{
+    exec('flock -n -x '.escapeshellarg(WorkerLock::requestsPath()).' true', $out, $code);
+
+    return $code === 0;
+}
+
+/** Could the script restart a database now? With what the file says. */
 function scriptCouldRestart(): array
 {
     exec('flock -n -x '.escapeshellarg(WorkerLock::path()).' true', $out, $code);
@@ -40,6 +50,8 @@ class WorkerLockProbe implements ShouldQueue
         }
 
         $GLOBALS['seen'][] = scriptCouldRestart();
+        // A job does not run in PHP-FPM: that need not wait.
+        $GLOBALS['web'] = scriptCouldRefreshTheWeb();
 
         throw_if($this->fails, new RuntimeException('broken job'));
     }
@@ -54,7 +66,7 @@ it('holds the lock while it has a job, says which, and gives it back', function 
     WorkerLockProbe::dispatch(...$job);
     runWorker();
 
-    expect($GLOBALS['seen'])->not->toBeEmpty();
+    expect($GLOBALS['seen'])->not->toBeEmpty()->and($GLOBALS['web'])->toBeTrue();
     foreach ($GLOBALS['seen'] as [$free, $says]) {
         expect($free)->toBeFalse()->and($says)->toBe([(string) getmypid(), 'WorkerLockProbe']);
     }
@@ -99,10 +111,10 @@ it('keeps the script out while a request works on a database, and leaves the wor
     $during = null;
 
     expect(WorkerLock::during(function () use (&$during) {
-        $during = scriptCouldRestart();
+        $during = [scriptCouldRestart(), scriptCouldRefreshTheWeb()];
     }))->toBeTrue()
-        ->and($during)->toBe([false, ['4242']])
-        ->and(scriptCouldRestart())->toBe([true, ['4242']]);
+        ->and($during)->toBe([[false, ['4242']], false])
+        ->and([scriptCouldRestart(), scriptCouldRefreshTheWeb()])->toBe([[true, ['4242']], true]);
 
     expect(fn () => WorkerLock::during(fn () => throw new RuntimeException('import failed')))->toThrow(RuntimeException::class);
     expect(scriptCouldRestart()[0])->toBeTrue();

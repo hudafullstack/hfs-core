@@ -18,7 +18,7 @@ namespace App\Services\Panel;
  * The database servers and Redis follow the same way: every restart cuts the sites' connections and
  * breaks an installer or a restore that is running. They are restarted once, while the queue worker
  * has no job and starts none ({@see WorkerLock}), however long that takes. What could not be done is
- * tried again every ten minutes, and never forgotten. An update of the database's own package still restarts
+ * tried again every hour, and never forgotten. An update of the database's own package still restarts
  * it at once: its package script does that, not needrestart.
  *
  * install.sh writes the same files (`keep_web_from_needrestart`, `install_apply_updates`);
@@ -163,6 +163,27 @@ class UpdateRestarts
                 fi
             }
 
+            # Where the panel's backend is, from the queue worker's unit.
+            backend() {
+                systemctl show -p ExecStart --value "\$queue" 2>/dev/null | sed -n 's/.*argv\\[\\]=[^ ;]* \\([^ ;]*\\)\\/artisan .*/\\1/p' | head -n 1
+            }
+
+            # A few of the panel's requests work on a database for minutes, and a reload of PHP-FPM or a restart of
+            # the web server cuts them off. They hold this lock, on descriptor 8 here (WorkerLock::during).
+            wait_for_requests() {
+                local file said=""
+                file="\$(backend)/storage/framework/panel-requests.lock"
+                [ -f "\$file" ] && exec 8<"\$file" || return 0
+                for _ in \$(seq 1 360); do
+                    flock -w 10 -x 8 && return 0
+                    [ -n "\$said" ] || echo "waiting to refresh PHP-FPM and the web server: a task of the panel is running"
+                    said=1
+                done
+                exec 8<&-
+                echo "PHP-FPM and the web server are not refreshed yet (a task of the panel is running); looking again in a few minutes"
+                return 1
+            }
+
             refresh_web() {
                 local unit
                 for unit in \$(units '{$slug}-fpm|php[0-9.]+-fpm'); do
@@ -209,7 +230,7 @@ class UpdateRestarts
                 local pid backend file
                 reason="the queue worker does not say whether it has a job"
                 pid=\$(systemctl show -p MainPID --value "\$queue" 2>/dev/null)
-                backend=\$(systemctl show -p ExecStart --value "\$queue" 2>/dev/null | sed -n 's/.*argv\\[\\]=[^ ;]* \\([^ ;]*\\)\\/artisan .*/\\1/p' | head -n 1)
+                backend=\$(backend)
                 file="\$backend/storage/framework/queue-worker.lock"
                 [ -n "\$backend" ] && [ -n "\$pid" ] && [ "\$pid" != 0 ] && [ -f "\$file" ] && exec 9<"\$file" || return 1
                 if ! flock -w 10 -x 9; then
@@ -259,7 +280,11 @@ class UpdateRestarts
                 for unit in \$(databases down); do
                     restart "\$unit"
                 done
-                refresh_web
+                if [ -n "\$(units '{$slug}-fpm|php[0-9.]+-fpm|nginx|apache2|lshttpd')" ]; then
+                    wait_for_requests || exit 1
+                    refresh_web
+                    exec 8<&-
+                fi
 
                 waiting=\$(databases | tr '\\n' ' ')
                 if [ -n "\$waiting" ]; then

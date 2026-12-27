@@ -270,6 +270,22 @@ it('starts a Redis that is down although the worker cannot run without it', func
         ->and(file_exists($this->root.'/pending.working'))->toBeFalse();
 });
 
+it('leaves PHP-FPM and the web server alone while a request of the panel works on a database', function (bool $ends) {
+    // A reload cuts the request off, its lock goes with it, and the database would be next.
+    File::ensureDirectoryExists($this->root.'/backend/storage/framework');
+    touch($requests = $this->root.'/backend/storage/framework/panel-requests.lock');
+    [$code, $out] = databaseRefresh(['flock' => 'if [ "$*" = "-w 10 -x 8" ]; then n=$(cat "$ROOT/tries" 2>/dev/null || echo 0); echo $((n+1)) > "$ROOT/tries"; [ "$n" -lt '.($ends ? 2 : 9999).' ] && exit 1; fi; exec /usr/bin/flock "$@"']);
+
+    expect(substr_count($out, 'waiting to refresh PHP-FPM and the web server: a task of the panel is running'))->toBe(1);
+    if ($ends) {
+        expect($code)->toBe(0, $out)->and(restartedUnits($out))->toBe(['nginx.service', 'mariadb.service', 'postgresql@16-main.service', 'redis-server.service']);
+    } else {
+        expect($code)->toBe(1)->and(restartedUnits($out))->toBe([])->and(file_exists($this->root.'/pending'))->toBeTrue();
+    }
+    exec('flock -n -x '.escapeshellarg($requests).' true', $o, $free);
+    expect($free)->toBe(0);
+})->with(['it ends' => [true], 'it does not' => [false]]);
+
 it('is not forgotten when it is killed', function () {
     // SIGKILL runs no trap. The parent of the fake is the script.
     [$code] = databaseRefresh(['needrestart' => 'kill -9 "$SCRIPT_PID"; sleep 1'], retry: 'mysql.service');

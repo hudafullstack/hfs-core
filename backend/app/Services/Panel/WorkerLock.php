@@ -37,6 +37,11 @@ class WorkerLock
         return (string) (config('panel_update.worker_lock') ?: storage_path('framework/queue-worker.lock'));
     }
 
+    public static function requestsPath(): string
+    {
+        return dirname(self::path()).'/panel-requests.lock';
+    }
+
     public function listen(Dispatcher $events): void
     {
         $events->listen(Looping::class, fn (): ?bool => $this->take() ? null : false);
@@ -53,36 +58,33 @@ class WorkerLock
     }
 
     /**
-     * Keep the script out for work the panel does on a database outside the queue, in a request. Taken
-     * beside the worker's own lock, and without a word in the file: that says which worker runs.
+     * Keep the script out for work the panel does on a database outside the queue, in a request. Two
+     * locks: a second file for PHP-FPM and the web server, whose refresh would cut this request off
+     * (an ordinary job does not mind), and the worker's beside its own holder, for the database.
+     * Without a word in that file: it says which worker runs.
      *
      * Waits for a restart that is going on. False when it did not end in time; nothing was done.
      */
     public static function during(callable $work, int $wait = 60): bool
     {
-        $file = @fopen(self::path(), 'ce');
-
-        // No lock to take: the script finds none either, and then restarts nothing.
-        if ($file === false) {
-            $work();
-
-            return true;
-        }
+        $files = array_filter([@fopen(self::requestsPath(), 'ce'), @fopen(self::path(), 'ce')]);
 
         try {
-            for ($tries = 0; ! flock($file, LOCK_SH | LOCK_NB); $tries++) {
-                if ($tries >= $wait) {
-                    return false;
-                }
+            foreach ($files as $file) {
+                for (; ! flock($file, LOCK_SH | LOCK_NB); $wait--) {
+                    if ($wait <= 0) {
+                        return false;
+                    }
 
-                Sleep::for(1)->second();
+                    Sleep::for(1)->second();
+                }
             }
 
             $work();
 
             return true;
         } finally {
-            fclose($file);
+            array_map(fclose(...), $files);
         }
     }
 
