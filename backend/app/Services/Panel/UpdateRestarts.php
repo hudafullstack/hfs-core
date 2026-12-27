@@ -18,7 +18,7 @@ namespace App\Services\Panel;
  * The database servers and Redis follow the same way: every restart cuts the sites' connections and
  * breaks an installer or a restore that is running. They are restarted once, while the queue worker
  * has no job and starts none ({@see WorkerLock}), however long that takes. What could not be done is
- * tried again every hour, and never forgotten. An update of the database's own package still restarts
+ * tried again every ten minutes, and never forgotten. An update of the database's own package still restarts
  * it at once: its package script does that, not needrestart.
  *
  * install.sh writes the same files (`keep_web_from_needrestart`, `install_apply_updates`);
@@ -93,7 +93,7 @@ class UpdateRestarts
             #
             # Started after apt by /etc/apt/apt.conf.d/99{$slug}-apply-updates, which leaves the file below. The
             # file goes when everything is done; until then {$slug}-apply-updates.timer starts this again
-            # every hour. What it did: journalctl -u {$slug}-apply-updates
+            # every ten minutes; also when systemd, replaced by the same update, forgot the start. What it did: journalctl -u {$slug}-apply-updates
             set -u
 
             pending=/run/{$slug}-apply-updates.pending
@@ -104,10 +104,10 @@ class UpdateRestarts
             failed=""
             finished=0
 
-            finish() {
+            remember_what_is_owed() {
                 [ "\$finished" = 1 ] || printf '%s\\n%s\\n' "\$retry" "\$failed" >>"\$pending"
             }
-            trap finish EXIT
+            trap remember_what_is_owed EXIT
             trap 'exit 1' TERM INT
 
             apt_runs() { pgrep -x 'apt|apt-get|aptitude|dpkg' >/dev/null 2>&1 || pgrep -f 'bin/unattended-upgrade( |\$)' >/dev/null 2>&1; }
@@ -126,7 +126,7 @@ class UpdateRestarts
                     fi
                     sleep 10
                 done
-                echo "apt is still running after two hours; looking again within the hour"
+                echo "apt is still running after two hours; looking again in a few minutes"
                 return 1
             }
 
@@ -134,7 +134,7 @@ class UpdateRestarts
             scan() {
                 local output
                 if ! output=\$(timeout -k 10 900 needrestart -b 2>&1); then
-                    echo "needrestart failed, looking again within the hour: \$(tail -n 1 <<<"\$output")"
+                    echo "needrestart failed, looking again in a few minutes: \$(tail -n 1 <<<"\$output")"
                     return 1
                 fi
                 outdated=\$(sed -n 's/^NEEDRESTART-SVC: *//p' <<<"\$output")
@@ -154,7 +154,7 @@ class UpdateRestarts
                 if systemctl restart "\$1" || { sleep 5; systemctl restart "\$1"; }; then
                     echo "restarted \$1"
                 else
-                    echo "could not restart \$1; trying again within the hour"
+                    echo "could not restart \$1; trying again in a few minutes"
                     failed+="\$1"\$'\\n'
                 fi
             }
@@ -228,7 +228,7 @@ class UpdateRestarts
                     said=\$reason
                     sleep 10
                 done
-                echo "not restarted yet: \$1 (\$reason); looking again within the hour"
+                echo "not restarted yet: \$1 (\$reason); looking again in a few minutes"
                 return 1
             }
 
@@ -299,8 +299,7 @@ class UpdateRestarts
             Description=Control panel: finish applying library updates that could not be applied yet
 
             [Timer]
-            OnCalendar=hourly
-            RandomizedDelaySec=10min
+            OnCalendar=*:0/10
 
             [Install]
             WantedBy=timers.target

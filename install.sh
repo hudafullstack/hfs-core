@@ -6247,7 +6247,7 @@ install_apply_updates() {
 #
 # Started after apt by /etc/apt/apt.conf.d/99@SLUG@-apply-updates, which leaves the file below. The
 # file goes when everything is done; until then @SLUG@-apply-updates.timer starts this again
-# every hour. What it did: journalctl -u @SLUG@-apply-updates
+# every ten minutes; also when systemd, replaced by the same update, forgot the start. What it did: journalctl -u @SLUG@-apply-updates
 set -u
 
 pending=/run/@SLUG@-apply-updates.pending
@@ -6258,10 +6258,10 @@ retry=$(cat "$pending" 2>/dev/null)
 failed=""
 finished=0
 
-finish() {
+remember_what_is_owed() {
     [ "$finished" = 1 ] || printf '%s\n%s\n' "$retry" "$failed" >>"$pending"
 }
-trap finish EXIT
+trap remember_what_is_owed EXIT
 trap 'exit 1' TERM INT
 
 apt_runs() { pgrep -x 'apt|apt-get|aptitude|dpkg' >/dev/null 2>&1 || pgrep -f 'bin/unattended-upgrade( |$)' >/dev/null 2>&1; }
@@ -6280,7 +6280,7 @@ wait_for_apt() {
         fi
         sleep 10
     done
-    echo "apt is still running after two hours; looking again within the hour"
+    echo "apt is still running after two hours; looking again in a few minutes"
     return 1
 }
 
@@ -6288,7 +6288,7 @@ wait_for_apt() {
 scan() {
     local output
     if ! output=$(timeout -k 10 900 needrestart -b 2>&1); then
-        echo "needrestart failed, looking again within the hour: $(tail -n 1 <<<"$output")"
+        echo "needrestart failed, looking again in a few minutes: $(tail -n 1 <<<"$output")"
         return 1
     fi
     outdated=$(sed -n 's/^NEEDRESTART-SVC: *//p' <<<"$output")
@@ -6308,7 +6308,7 @@ restart() {
     if systemctl restart "$1" || { sleep 5; systemctl restart "$1"; }; then
         echo "restarted $1"
     else
-        echo "could not restart $1; trying again within the hour"
+        echo "could not restart $1; trying again in a few minutes"
         failed+="$1"$'\n'
     fi
 }
@@ -6382,7 +6382,7 @@ wait_for_worker() {
         said=$reason
         sleep 10
     done
-    echo "not restarted yet: $1 ($reason); looking again within the hour"
+    echo "not restarted yet: $1 ($reason); looking again in a few minutes"
     return 1
 }
 
@@ -6445,8 +6445,7 @@ UNIT
 Description=Control panel: finish applying library updates that could not be applied yet
 
 [Timer]
-OnCalendar=hourly
-RandomizedDelaySec=10min
+OnCalendar=*:0/10
 
 [Install]
 WantedBy=timers.target

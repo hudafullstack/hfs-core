@@ -218,7 +218,7 @@ it('never restarts a database by force, and says that it is still owed', functio
 
     expect($code)->toBe(1)
         ->and(restartedUnits($out))->toBe(['nginx.service'])
-        ->and($out)->toContain("not restarted yet: mariadb.service postgresql@16-main.service redis-server.service ({$reason}); looking again within the hour")
+        ->and($out)->toContain("not restarted yet: mariadb.service postgresql@16-main.service redis-server.service ({$reason}); looking again in a few minutes")
         ->and(file_exists($this->root.'/pending'))->toBeTrue();
 })->with([
     'a job that takes hours' => [['flock' => 'exit 1'], '4242', 'RunBackup is running'],
@@ -232,7 +232,7 @@ it('does not take a scan that failed for nothing to do', function (int $failing)
         [ "$n" = '.$failing.' ] && { echo "cannot read /proc" >&2; exit 2; }; echo "NEEDRESTART-SVC: mysql.service"']);
 
     expect($code)->toBe(1)
-        ->and($out)->toContain('needrestart failed, looking again within the hour: cannot read /proc')
+        ->and($out)->toContain('needrestart failed, looking again in a few minutes: cannot read /proc')
         ->and(restartedUnits($out))->toBe([])
         ->and(file_exists($this->root.'/pending'))->toBeTrue();
 })->with([1, 2]);
