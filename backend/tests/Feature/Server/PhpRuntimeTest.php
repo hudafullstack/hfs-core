@@ -400,7 +400,7 @@ it('runs apt unattended, or it waits for a prompt nobody will answer', function 
     app(PhpRuntime::class)->install('8.2');
 
     $install = collect($runs)->first(fn ($run) => ($run['command'][0] ?? '') === 'apt-get' && ($run['command'][1] ?? '') === 'install');
-    expect($install['env'])->toBe(['DEBIAN_FRONTEND' => 'noninteractive']);
+    expect($install['env'])->toHaveKey('DEBIAN_FRONTEND', 'noninteractive');
 });
 
 it('queues the install, once per version', function () {

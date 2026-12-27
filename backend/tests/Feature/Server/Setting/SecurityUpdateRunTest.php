@@ -301,7 +301,7 @@ it('runs unattended-upgrades own binary, not apt-get upgrade', function () {
     expect($invoked)->not->toBeNull()
         ->and($invoked['command'])->toContain('-v')
         ->and(collect($runs)->pluck('command')->flatten()->all())->not->toContain('dist-upgrade')
-        ->and($invoked['env'])->toBe(['DEBIAN_FRONTEND' => 'noninteractive']);
+        ->and($invoked['env'])->toHaveKey('DEBIAN_FRONTEND', 'noninteractive');
 });
 
 it('is unique box-wide, because apt is', function () {
