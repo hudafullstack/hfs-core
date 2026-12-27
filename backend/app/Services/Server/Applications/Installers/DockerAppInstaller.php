@@ -360,11 +360,12 @@ class DockerAppInstaller implements SiteInstaller
         $secrets = $this->storedSecrets($application) + $this->generate($type);
         $compose = $this->render($type, $application, $this->url($application), $secrets, $documentRoot);
 
-        // A retry after a panel update, while the site's containers are up: they and their volumes stay on
-        // the versions they were made with. A recipe with newer ones is for new sites.
+        // A retry after a panel update: a site that has containers, running or stopped, stays on the versions
+        // its volumes were made with. A recipe with newer ones is for new sites, and for a setup that never
+        // got this far. A Docker that does not answer is no proof of that.
         $stored = (string) $application->compose;
 
-        if (trim($stored) !== '' && $this->images($stored) !== $this->images($compose) && $this->containers->running($application, $documentRoot)) {
+        if (trim($stored) !== '' && $this->images($stored) !== $this->images($compose) && $this->containers->exists($application, $documentRoot) !== false) {
             return;
         }
 

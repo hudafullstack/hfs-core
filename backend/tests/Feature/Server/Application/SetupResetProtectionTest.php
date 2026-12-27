@@ -108,3 +108,17 @@ it('keeps the files of an installed PHP site that gets a new database on a retry
 
     expect(['step' => $this->site->fresh()->failed_step, 'folder emptied' => ($this->emptied)($ran)])->toBe(['step' => 'download', 'folder emptied' => 0]);
 });
+
+it('takes a site its owner relabelled for finished', function () {
+    $this->site->forceFill([
+        'site_type' => 'wordpress', 'serving_profile' => 'php', 'php_version' => '8.4', 'app_port' => null, 'steps' => ['create_database', 'download', 'extract'],
+    ])->save();
+    ($this->server)(['1']);
+    expect(($this->deletes)())->toBe(['files', 'database']);
+
+    foreach (['php', 'wordpress'] as $type) {
+        $this->actingAs($this->admin)->putJson("/api/applications/{$this->site->id}/site-type", ['site_type' => $type])->assertOk();
+    }
+
+    expect(($this->deletes)())->toBeNull();
+});

@@ -909,6 +909,14 @@ class ContainerSupervisor
         return $result->answered && trim($result->output()) !== '';
     }
 
+    /** Whether Docker has containers of this site, running or stopped. Null when it did not say. */
+    public function exists(Application $application, string $documentRoot): ?bool
+    {
+        $result = $this->compose($application, $documentRoot, ['ps', '--all', '--quiet'], 'compose_ps', timeout: self::QUERY_TIMEOUT);
+
+        return $result->ok ? trim($result->output()) !== '' : null;
+    }
+
     public function start(Application $application, string $documentRoot): ServerOpsResult
     {
         // Rewrite the override too: a site provisioned before it existed has no file, and `-f` for it fails.

@@ -19,11 +19,20 @@ beforeEach(function () {
     recipeSetup();
     $this->seed(PermissionSeeder::class);
 
-    // The recipes the panel ships, with containers that are up or not.
-    $this->shipped = function (bool $running): void {
+    // The recipes the panel ships. The site's container: running, stopped, none, or Docker does not answer.
+    $this->shipped = function (string $container): void {
         config(['recipes.path' => resource_path('recipes')]);
         app(RecipeRegistry::class)->flush();
-        Process::fake(fn ($process) => Process::result(output: $running && in_array('ps', (array) $process->command, true) ? "3f1c\n" : ''));
+        Process::fake(function ($process) use ($container) {
+            $args = (array) $process->command;
+
+            return match (true) {
+                ! in_array('ps', $args, true) => Process::result(),
+                $container === 'unknown' => Process::result(exitCode: 1, errorOutput: 'Cannot connect to the Docker daemon at unix:///var/run/docker.sock.'),
+                $container === 'running', $container === 'stopped' && in_array('--all', $args, true) => Process::result(output: "3f1c\n"),
+                default => Process::result(),
+            };
+        });
     };
     $this->image = fn (Application $site): string => preg_match('/^\s*image: (gitea\S+)/m', (string) $site->compose, $found) === 1 ? $found[1] : '';
     $this->fromOlderRecipe = function (): Application {
@@ -58,20 +67,20 @@ it('does not mark a new container site as one to start from nothing', function (
     expect(Application::query()->sole()->unfinished_setup)->toBeNull();
 });
 
-it('keeps the versions a site runs although the recipe has newer ones', function () {
-    ($this->shipped)(running: true);
+it('keeps the versions of a site although the recipe has newer ones, its container being :dataset', function (string $container) {
+    ($this->shipped)($container);
 
     expect(($this->image)(recipeInstall(($this->fromOlderRecipe)())))->toBe('gitea/gitea:1');
-});
+})->with(['running', 'stopped', 'unknown']);
 
-it('takes the newer recipe when the setup never got its containers up', function () {
-    ($this->shipped)(running: false);
+it('takes the newer recipe when the setup never made a container', function () {
+    ($this->shipped)('none');
 
     expect(($this->image)(recipeInstall(($this->fromOlderRecipe)())))->not->toBe('gitea/gitea:1')->toStartWith('gitea/gitea:');
 });
 
 it('applies what the owner corrected before the retry, also while a container is up', function () {
-    ($this->shipped)(running: true);
+    ($this->shipped)('running');
     $site = recipeInstall(recipeSite('openobserve', ['docker_secrets' => null, 'settings' => ['admin_email' => 'typo@example']]));
     $site->forceFill(['status' => 'failed', 'settings' => ['admin_email' => 'owner@example.test']])->save();
 

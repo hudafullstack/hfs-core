@@ -8,6 +8,7 @@ use App\Http\Requests\Server\Application\UpdateSiteTypeRequest;
 use App\Models\Application;
 use App\Services\ActivityLogger;
 use App\Services\Applications\SiteTypeDetector;
+use App\Services\Server\Applications\SetupReset;
 
 class ChangeSiteType
 {
@@ -34,6 +35,10 @@ class ChangeSiteType
         $from = (string) $application->site_type;
 
         $verdict = $this->detector->detect($application);
+
+        // Its owner says what is in it, so it is no unfinished installation any more ({@see SetupReset}).
+        // Set, not passed to update(): the column is not mass assignable and would be left out silently.
+        $application->unfinished_setup = null;
 
         $application->update([
             'site_type' => $siteType,
