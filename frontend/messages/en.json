@@ -6917,6 +6917,7 @@
       "loadFailed": "Couldn't load the web configuration.",
       "unreadable": "The panel couldn't read this application's web server files.",
       "notSettled": "Available once the application has finished setting up.",
+      "certificatePending": "Available once the SSL certificate has been issued. This usually takes about a minute.",
       "tabs": {
         "editor": "Editor",
         "history": "History"

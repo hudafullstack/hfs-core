@@ -9,6 +9,7 @@ return [
         'unknown_file' => 'Only this application\'s own vhost files can be edited here.',
         'empty_file' => ':file cannot be empty.',
         'busy' => 'Another vhost change is running. Try again in a moment.',
+        'certificate_pending' => 'Available once the SSL certificate has been issued. This usually takes about a minute.',
         'current_revision' => 'The current version cannot be deleted.',
         'no_vhost' => 'This application has no vhost on this server yet.',
     ],

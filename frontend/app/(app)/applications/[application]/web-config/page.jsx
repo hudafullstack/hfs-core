@@ -5,6 +5,7 @@ import { getPermissions } from "@/lib/permissions/get-permissions";
 import { can } from "@/lib/permissions/can";
 import { getApplication } from "@/lib/applications/get-applications";
 import { getWebConfig, getWebConfigRevisions } from "@/lib/web-config/get-web-config";
+import { AutoRefresh } from "@/components/ui/auto-refresh";
 import { LoadFailed } from "@/components/data-table/load-failed";
 import { PermissionDenied } from "@/components/sections/permission-denied";
 import { isSettled } from "@/lib/applications/settled";
@@ -40,7 +41,9 @@ export default async function ApplicationWebConfigPage({ params, searchParams })
   const application = result.application;
   const canManage = can(appPermissions, "app_web_config", "manage", "application");
   // Fetch config before history because the read records any SSH edits as a new version.
-  const config = isSettled(application) ? await getWebConfig(id) : null;
+  // A certificate being issued rewrites the vhost when it arrives, which would replace an edit made now.
+  const waiting = isSettled(application) && Boolean(application.web_config_waiting);
+  const config = isSettled(application) && !waiting ? await getWebConfig(id) : null;
   const history = config && !config.failed ? await getWebConfigRevisions(id) : null;
 
   return (
@@ -48,7 +51,10 @@ export default async function ApplicationWebConfigPage({ params, searchParams })
       <PageHeader title={t("pageTitle")} subtitle={t("pageDescription")} />
 
       {!config ? (
-        <div className="rounded-2xl border bg-muted/30 p-6 text-sm text-muted-foreground">{t("notSettled")}</div>
+        <div className="rounded-2xl border bg-muted/30 p-6 text-sm text-muted-foreground">
+          {t(waiting ? "certificatePending" : "notSettled")}
+          {waiting ? <AutoRefresh intervalMs={5000} /> : null}
+        </div>
       ) : config.failed ? (
         <LoadFailed description={t(config.status === 409 ? "unreadable" : "loadFailed")} status={config.status} failure={config.failure} message={config.message} debug={config.debug} />
       ) : (

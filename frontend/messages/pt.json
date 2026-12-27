@@ -6917,6 +6917,7 @@
       "loadFailed": "Não foi possível carregar a configuração web.",
       "unreadable": "O painel não conseguiu ler os arquivos do servidor web desta aplicação.",
       "notSettled": "Disponível quando a configuração da aplicação terminar.",
+      "certificatePending": "Disponível quando o certificado SSL for emitido. Isso costuma levar cerca de um minuto.",
       "tabs": {
         "editor": "Editor",
         "history": "Histórico"

@@ -6917,6 +6917,7 @@
       "loadFailed": "Impossible de charger la configuration web.",
       "unreadable": "Le panneau n'a pas pu lire les fichiers du serveur web de cette application.",
       "notSettled": "Disponible une fois l'installation de l'application terminée.",
+      "certificatePending": "Disponible une fois le certificat SSL émis. Cela prend généralement environ une minute.",
       "tabs": {
         "editor": "Éditeur",
         "history": "Historique"

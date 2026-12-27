@@ -36,6 +36,7 @@ class ApplicationWebConfigController extends Controller
     public function show(Request $request, Application $application): JsonResponse
     {
         $this->viewable($request, $application);
+        $this->notWaiting($application);
 
         $current = $this->history->syncWithDisk($application, $request->user()?->id);
 
@@ -58,6 +59,8 @@ class ApplicationWebConfigController extends Controller
 
     public function test(WebConfigFilesRequest $request, Application $application): JsonResponse
     {
+        $this->notWaiting($application);
+
         $result = $this->publisher->test($application, $request->vhostFiles());
 
         return response()->json(['test' => $result]);
@@ -65,6 +68,8 @@ class ApplicationWebConfigController extends Controller
 
     public function update(WebConfigFilesRequest $request, Application $application): JsonResponse
     {
+        $this->notWaiting($application);
+
         $revision = $this->publisher->save($application, $request->vhostFiles(), $request->user()?->id);
         $this->activity->log('application.web_config_saved', $application, ['name' => $application->name]);
 
@@ -73,6 +78,8 @@ class ApplicationWebConfigController extends Controller
 
     public function reset(WebConfigActionRequest $request, Application $application): JsonResponse
     {
+        $this->notWaiting($application);
+
         $revision = $this->publisher->reset($application, $request->user()?->id);
         $this->activity->log('application.web_config_reset', $application, ['name' => $application->name]);
 
@@ -107,6 +114,7 @@ class ApplicationWebConfigController extends Controller
     public function restore(WebConfigActionRequest $request, Application $application, WebConfigurationRevision $revision): JsonResponse
     {
         $this->belongs($application, $revision);
+        $this->notWaiting($application);
 
         $restored = $this->publisher->restore($application, $revision, $request->user()?->id);
         $this->activity->log('application.web_config_restored', $application, ['name' => $application->name, 'revision' => $revision->id]);
@@ -183,6 +191,12 @@ class ApplicationWebConfigController extends Controller
     {
         abort_unless($application->supports('app_web_config'), 404);
         abort_unless($request->user()?->canView('app_web_config') ?? false, 403);
+    }
+
+    /** The certificate being issued ends by rewriting the vhost, so an edit made now would be lost. */
+    private function notWaiting(Application $application): void
+    {
+        abort_if($application->certificate?->beingIssued() ?? false, 409, __('web_config.errors.certificate_pending'));
     }
 
     private function belongs(Application $application, WebConfigurationRevision $revision): void
