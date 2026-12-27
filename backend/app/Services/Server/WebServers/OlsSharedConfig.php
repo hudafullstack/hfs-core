@@ -118,8 +118,11 @@ class OlsSharedConfig
         }
 
         $entry = $this->sites($read->output())[$name] ?? null;
+        $outside = $entry === null ? $this->unmanagedEntry($read->output(), $name) : null;
 
-        return fn (): ServerOpsResult => $this->rewrite(function (array $sites) use ($name, $entry) {
+        return fn (): ServerOpsResult => $this->rewrite(function (array $sites) use ($name, $entry, $outside) {
+            // An entry outside the markers is gone only if the change took it over: see absorbUnmanaged().
+            $entry ??= isset($sites[$name]) ? $outside : null;
             unset($sites[$name]);
 
             return $entry === null ? $sites : [...$sites, $name => $entry];
@@ -273,6 +276,24 @@ class OlsSharedConfig
         }
 
         return null;
+    }
+
+    /**
+     * A site's entry outside the markers, in the form of {@see sites()}, or null when it has none.
+     *
+     * @return array{domains: array<int, string>, root: string}|null
+     */
+    private function unmanagedEntry(string $contents, string $name): ?array
+    {
+        $root = rtrim((string) $this->unmanagedRoot($contents, $name), '/');
+        $outside = (string) preg_replace('/### BEGIN panel-managed.*?### END panel-managed/s', '', $contents);
+
+        preg_match_all('/^\s*map\s+'.preg_quote($name, '/').'\s+(.+?)\s*$/m', $outside, $maps);
+
+        // One line per listener, mostly with the same domains.
+        $domains = array_values(array_unique(array_filter(array_map('trim', explode(',', implode(',', $maps[1]))))));
+
+        return $root === '' || $domains === [] ? null : ['domains' => $domains, 'root' => $root];
     }
 
     /**

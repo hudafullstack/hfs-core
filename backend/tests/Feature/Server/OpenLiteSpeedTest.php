@@ -333,6 +333,41 @@ describe('the shared httpd_config.conf', function () {
             ->and(sharedConfig())->toContain('virtualHost legacy {');
     });
 
+    it('puts an entry the old panel left outside the markers back after a refused change', function () {
+        $migrated = <<<'CONF'
+        listener Default {
+          address                 *:80
+          map                     shop.test shop.test, www.shop.test
+        }
+
+        listener SSL {
+          address                 *:443
+          map                     shop.test shop.test, www.shop.test
+        }
+
+        virtualHost shop.test {
+          vhRoot                  /home/shopuser/shop.test/
+          configFile              conf/vhosts/shop.test/vhconf.conf
+        }
+        CONF;
+        fakeOls($migrated);
+        $shared = app(OlsSharedConfig::class);
+        $restore = $shared->restorer('shop.test');
+
+        // Refused before the site was registered: the entry stays where it was.
+        expect($restore()->ok)->toBeTrue()
+            ->and($shared->sites(sharedConfig()))->toBe([])
+            ->and(sharedConfig())->toContain("  configFile              conf/vhosts/shop.test/vhconf.conf\n}");
+
+        $shared->register('shop.test', ['shop.test', 'www.shop.test', 'new.test'], '/home/shopuser/shop.test');
+        expect(sharedConfig())->toContain('shop.test, www.shop.test, new.test');
+
+        expect($restore()->ok)->toBeTrue()
+            ->and($shared->sites(sharedConfig()))->toBe(['shop.test' => ['domains' => ['shop.test', 'www.shop.test'], 'root' => '/home/shopuser/shop.test']])
+            ->and(sharedConfig())->not->toContain('new.test')
+            ->and(substr_count(sharedConfig(), 'virtualHost shop.test {'))->toBe(1);
+    });
+
     it('refuses to take over a vhost that is not a site', function (string $name, string $root) {
         /*
          * The other side of the takeover: a site created as `panel` absorbed the panel's own
