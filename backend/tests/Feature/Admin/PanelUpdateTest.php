@@ -140,6 +140,26 @@ describe('the notice on the dashboard', function () {
         Http::assertNothingSent();
     });
 
+    it('never asks git\'s remote either, not even about a version it knows', function () {
+        fakeRelease();
+        app(AvailableRelease::class)->latest();
+        $remote = fn ($process) => in_array('ls-remote', (array) $process->command, true);
+        $head = str_repeat('a', 40);
+        Process::fake(fn ($process) => Process::result(match (true) {
+            in_array('describe', (array) $process->command, true) => 'v8.0.4',
+            $remote($process) => "{$head}\trefs/tags/v9.9.9",
+            default => '',
+        }));
+
+        expect(askForNotice()->json('panel_update.update_available'))->toBeTrue();
+        Process::assertDidntRun($remote);
+
+        // The hourly check asks, and the page then knows: the code here contains v9.9.9 already.
+        $this->artisan('panel:check-release')->assertSuccessful();
+        Process::assertRan($remote);
+        expect(askForNotice()->json('panel_update.update_available'))->toBeFalse();
+    });
+
     it('keeps announcing a known version while the release host does not answer', function () {
         fakeRelease();
         $this->artisan('panel:check-release')->assertSuccessful();

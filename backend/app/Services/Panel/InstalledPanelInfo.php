@@ -89,9 +89,10 @@ class InstalledPanelInfo
      * installed here would read as an update ("Update available", ending in
      * `target_not_newer`). Asked of git by commit instead: the release's commit is an
      * ancestor of HEAD or it is not (local tag first, then the remote's). Null when git
-     * cannot tell; remembered per HEAD for an hour.
+     * cannot tell. Without `$ask` only what is remembered, for a page that must not wait for the
+     * remote (`panel:check-release` asks beforehand).
      */
-    public function alreadyContains(string $version, ?string $head = null): ?bool
+    public function alreadyContains(string $version, ?string $head = null, bool $ask = true): ?bool
     {
         $path = $this->repositoryPath();
 
@@ -107,9 +108,21 @@ class InstalledPanelInfo
             return null;
         }
 
-        // Boxed: the cache treats a stored null as a miss, and "cannot tell" without egress
-        // must not re-run a 15 s ls-remote per load.
-        return Cache::remember("panel_update.contains.{$head}.{$version}", now()->addHour(), fn (): array => ['answer' => $this->askContains($git, $version, $head)])['answer'];
+        $key = "panel_update.contains.{$head}.{$version}";
+        $known = Cache::get($key);
+
+        if ($known !== null || ! $ask) {
+            return $known['answer'] ?? null;
+        }
+
+        $answer = $this->askContains($git, $version, $head);
+
+        // Boxed: the cache treats a stored null as a miss, and "cannot tell" without egress must not
+        // re-run a 15 s ls-remote per load. It ends before the next hourly check, which asks again;
+        // yes and no stay true for the same commit and release.
+        Cache::put($key, ['answer' => $answer], $answer === null ? now()->addMinutes(55) : now()->addWeek());
+
+        return $answer;
     }
 
     /**

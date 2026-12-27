@@ -139,10 +139,13 @@ class AvailableRelease
      * and can lag the code. When the version is only the file's word, code committed after the
      * release was published is not behind it.
      *
+     * Without `$ask`, git's remote is not asked whether the code contains the release already; see
+     * {@see InstalledPanelInfo::alreadyContains()}.
+     *
      * @param  array{version: ?string, source?: string, committed_at?: ?string}  $installed
      * @param  array{version: ?string, published_at?: ?string}  $available
      */
-    public function isUpdate(array $installed, array $available): bool
+    public function isUpdate(array $installed, array $available, bool $ask = true): bool
     {
         if (! $this->isNewer($installed['version'], $available['version'])) {
             return false;
@@ -152,7 +155,7 @@ class AvailableRelease
         // fetched); only asked when the caller supplies the installed commit.
         $commit = $installed['commit_hash'] ?? null;
 
-        if (is_string($commit) && app(InstalledPanelInfo::class)->alreadyContains((string) $available['version'], $commit) === true) {
+        if (is_string($commit) && app(InstalledPanelInfo::class)->alreadyContains((string) $available['version'], $commit, $ask) === true) {
             return false;
         }
 
