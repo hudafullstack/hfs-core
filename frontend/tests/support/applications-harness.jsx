@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 export { api } from "@/lib/api/client";
 export { AttentionList } from "@/components/applications/app-status-tiles";
 export { ApplicationRowActions } from "@/components/applications/application-row-actions";
+export { ProvisioningCard } from "@/components/applications/provisioning-card";
 export { ApplicationStatusBadge } from "@/components/applications/application-status-badge";
 export { ApplicationsTable } from "@/components/applications/applications-table";
 export { CreateApplicationForm } from "@/components/applications/create-application-form";

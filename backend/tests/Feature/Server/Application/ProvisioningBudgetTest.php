@@ -111,7 +111,7 @@ describe('docker app first install', function () {
 
         expect($budget->forSiteType('php'))->toBe(420)
             ->and($budget->forSiteType(null))->toBe(420)
-            ->and($budget->forSiteType('nextcloud'))->toBe(120 + (int) config('server.installers.nextcloud.timeout'));
+            ->and($budget->forSiteType('nextcloud'))->toBe(120 + (int) config('server.setup_updates_wait') + (int) config('server.installers.nextcloud.timeout'));
     });
 
     it('counts the docker budget in the longest job', function () {

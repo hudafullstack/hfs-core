@@ -1305,6 +1305,12 @@ return [
     */
     'job_overhead' => (int) env('SERVER_JOB_OVERHEAD', 120),
 
+    /*
+    | How long (seconds) a one-click setup that needs a database waits for Ubuntu's own updates, which
+    | restart the database server. The setup goes on when it is over. 0: don't wait.
+    */
+    'setup_updates_wait' => (int) env('SERVER_SETUP_UPDATES_WAIT', 900),
+
     'installers' => [
         'wordpress' => [
             'driver' => WordPressInstaller::class,
@@ -1370,9 +1376,10 @@ return [
 
         'moodle' => [
             'driver' => MoodleInstaller::class,
-            // The branch is part of the path, so a new major release means a new value here rather
-            // than a silent download of the old one.
-            'download_url' => env('SERVER_MOODLE_URL', 'https://packaging.moodle.org/stable500/moodle-latest-500.tgz'),
+            // Empty: MoodleInstaller picks the newest line the site's database is new enough for.
+            // Set it to hold one release (5.1 or newer, the first with a `public/` folder).
+            'download_url' => env('SERVER_MOODLE_URL', ''),
+            'latest_url' => env('SERVER_MOODLE_LATEST_URL', 'https://packaging.moodle.org/stable{branch}/moodle-latest-{branch}.tgz'),
             // 75 MB, then a schema of several hundred tables to build.
             'timeout' => (int) env('SERVER_MOODLE_TIMEOUT', 1800),
         ],
@@ -1658,11 +1665,12 @@ return [
         /*
         | After `compose up`, how long the panel waits for the site to answer. The container has to be
         | running (not restarting) and something has to answer HTTP on its loopback port, any status.
-        | A first boot that runs migrations can take a minute, hence 90 s.
+        | A start after a change can run migrations or rebuild a cache: Mautic took 96 s on a server
+        | with two processors, and at 90 s its change was refused and taken back.
         */
         'readiness' => [
             // Wall-clock deadline; capped at ContainerReadinessCheck::MAX_TIMEOUT whatever is set here.
-            'timeout' => (int) env('DOCKER_READINESS_TIMEOUT', 90),
+            'timeout' => (int) env('DOCKER_READINESS_TIMEOUT', 150),
             'interval' => (int) env('DOCKER_READINESS_INTERVAL', 3),
             // How long a single-image site may keep restarting, with nothing
             // answering, before the deploy stops early. A pasted compose file

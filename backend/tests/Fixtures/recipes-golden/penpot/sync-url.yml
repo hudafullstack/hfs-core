@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   penpot-frontend:
-    image: penpotapp/frontend:2.18.3
+    image: penpotapp/frontend:2.20.0
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -15,7 +15,7 @@ services:
       - "127.0.0.1:20101:8080"
 
     environment:
-      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp
+      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp disable-admin-console
       PENPOT_PUBLIC_URI: "http://penpot.golden.test"
       PENPOT_HTTP_SERVER_MAX_BODY_SIZE: "367001600"
       PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: "367001600"
@@ -28,7 +28,7 @@ services:
       - penpot-exporter
 
   penpot-backend:
-    image: penpotapp/backend:2.18.3
+    image: penpotapp/backend:2.20.0
     restart: unless-stopped
     mem_limit: 2g
     logging:
@@ -38,7 +38,7 @@ services:
         max-file: "3"
 
     environment:
-      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp
+      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp disable-admin-console
       PENPOT_PUBLIC_URI: "http://penpot.golden.test"
       PENPOT_HTTP_SERVER_MAX_BODY_SIZE: "367001600"
       PENPOT_HTTP_SERVER_MAX_MULTIPART_BODY_SIZE: "367001600"
@@ -60,9 +60,9 @@ services:
         condition: service_healthy
 
   penpot-exporter:
-    image: penpotapp/exporter:2.18.3
+    image: penpotapp/exporter:2.20.0
     restart: unless-stopped
-    mem_limit: 1g
+    mem_limit: 1536m
     logging:
       driver: json-file
       options:
@@ -70,7 +70,7 @@ services:
         max-file: "3"
 
     environment:
-      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp
+      PENPOT_FLAGS: enable-registration enable-login-with-password disable-email-verification disable-smtp disable-admin-console
       PENPOT_PUBLIC_URI: "http://penpot.golden.test"
       PENPOT_SECRET_KEY: "e08a3570064ce9e130039007e96989f7"
       PENPOT_INTERNAL_URI: http://penpot-frontend:8080
@@ -81,7 +81,7 @@ services:
         condition: service_healthy
 
   penpot-postgres:
-    image: postgres:15.18-bookworm
+    image: postgres:15.19-bookworm
     restart: unless-stopped
     mem_limit: 512m
     stop_signal: SIGINT
@@ -108,7 +108,7 @@ services:
       start_period: 2s
 
   penpot-valkey:
-    image: valkey/valkey:8.1.5-alpine
+    image: valkey/valkey:8.1.13-alpine
     restart: unless-stopped
     mem_limit: 512m
     logging:

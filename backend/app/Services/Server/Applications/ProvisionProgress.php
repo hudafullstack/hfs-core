@@ -36,6 +36,16 @@ class ProvisionProgress
     public function open(Application $application): void
     {
         $this->application = $application;
+
+        // Installed by an earlier attempt, so the site may hold somebody's data by now, and the steps are
+        // about to forget it (always for a site that is not PHP): from here on nothing may set it up from
+        // nothing ({@see SetupReset}). Straight to the row, as persist() does.
+        if ($application->unfinished_setup !== null && in_array('install_app', (array) $application->steps, true)) {
+            Application::whereKey($application->getKey())->update(['unfinished_setup' => null]);
+            $application->setAttribute('unfinished_setup', null);
+            $application->syncOriginalAttribute('unfinished_setup');
+        }
+
         $this->steps = $application->serving_profile === 'php' && in_array('install_app', (array) $application->steps, true)
             ? ['install_app']
             : [];

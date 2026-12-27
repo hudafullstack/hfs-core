@@ -2,14 +2,17 @@
 
 use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Http\Resources\ApplicationResource;
+use App\Jobs\CheckContainer;
 use App\Models\Application;
 use App\Models\ServerCapability;
 use App\Models\SystemUser;
 use App\Models\User;
+use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\Applications\ContainerReadinessCheck;
 use App\Services\Server\Applications\ContainerSupervisor;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 
@@ -221,6 +224,14 @@ it('waits against the clock, not a count of tries', function () {
         ->and($waited)->toBeGreaterThanOrEqual(86)
         ->and(max($maxTimes))->toBeLessThanOrEqual(5)
         ->and($this->application->fresh()->last_failure['params']['seconds'])->toBe((int) round($waited));
+});
+
+it('waits as long as the request allows unless told otherwise', function () {
+    // Mautic rebuilds its cache whenever its container is recreated: 96 s on a small server.
+    // phpunit.xml shortens the wait for this suite, so the file's own default is read here.
+    preg_match("/env\\('DOCKER_READINESS_TIMEOUT', (\\d+)\\)/", (string) file_get_contents(config_path('server.php')), $default);
+
+    expect((int) ($default[1] ?? 0))->toBe(ContainerReadinessCheck::MAX_TIMEOUT);
 });
 
 it('caps a configured wait well under the request timeout', function () {
@@ -787,5 +798,110 @@ describe('a container whose port is not HTTP', function () {
 
         expect(applyMemos()->reason)->toBe('container_not_answering')
             ->and(collect($ran)->contains(fn ($args) => $args[0] === 'curl'))->toBeTrue();
+    });
+});
+
+describe('the way back after a refused change', function () {
+    beforeEach(function () {
+        config(['server.docker.readiness.timeout' => 150, 'server.docker.readiness.interval' => 3]);
+        $this->freezeTime();
+        Sleep::fake(syncWithCarbon: true);
+        Bus::fake([CheckContainer::class]);
+        $this->application->forceFill(['container_status' => 'running'])->save();
+
+        // How long the way back waited, when the change had taken `$used` seconds until then.
+        $this->putBack = function (int $used): int {
+            $began = now();
+            $this->travel($used)->seconds();
+            $from = now();
+
+            expect(fn () => app(ContainerSupervisor::class)->putBack(
+                $this->application, '/home/memos/memos/public_html', $began, ['container_status' => 'running', 'last_failure' => null],
+            ))->toThrow(ProvisioningFailedException::class);
+
+            return (int) $from->diffInSeconds(now());
+        };
+    });
+
+    it('waits only for what is left of the request, and keeps the state the site had', function (int $used, int $waited) {
+        fakeReadinessBox(['curl' => '000']);
+
+        expect(($this->putBack)($used))->toBe($waited)
+            ->and($this->application->fresh()->only(['container_status', 'last_failure']))->toBe(['container_status' => 'running', 'last_failure' => null]);
+        Bus::assertDispatched(CheckContainer::class, fn (CheckContainer $job) => $job->kept === 'running' && $job->delay === CheckContainer::DELAY_SECONDS);
+    })->with(['after a slow change' => [180, 70], 'when nothing is left' => [400, ContainerReadinessCheck::LEAST]]);
+
+    it('does not call it a restart loop when hardly any time is left', function () {
+        // An app that restarts until its database is there, as every one-click app may.
+        fakeReadinessBox(['curl' => '000', 'state' => 'restarting', 'running' => false]);
+        ($this->putBack)(240);
+
+        expect($this->application->fresh()->container_status)->toBe('running');
+        Bus::assertDispatched(CheckContainer::class);
+    });
+
+    it('looks again later and records what is true by then', function (array $box, string $status) {
+        fakeReadinessBox($box);
+        (new CheckContainer($this->application->id, 'running'))->handle(app(ContainerSupervisor::class), app(ApplicationProvisioner::class));
+
+        expect($this->application->fresh()->container_status)->toBe($status);
+    })->with([
+        'it answers' => [['curl' => '200'], 'running'],
+        'it never answered again' => [['curl' => '000'], 'not_answering'],
+        'it restarts for ever' => [['curl' => '000', 'state' => 'restarting', 'running' => false], 'restarting'],
+        'it exited' => [['curl' => '000', 'running' => false], 'exited'],
+    ]);
+
+    it('leaves a site alone that somebody touched meanwhile', function (array $attributes, ?string $kept) {
+        $ran = fakeReadinessBox(['curl' => '000', 'running' => false]);
+        $this->application->forceFill($attributes)->save();
+        (new CheckContainer($this->application->id, $kept))->handle(app(ContainerSupervisor::class), app(ApplicationProvisioner::class));
+
+        expect($this->application->fresh()->container_status)->toBe($attributes['container_status'])
+            ->and(collect($ran)->contains(fn ($args) => $args[0] === 'curl'))->toBeFalse();
+    })->with([
+        'stopped' => [['container_status' => null], 'running'],
+        'stopped, and nothing was known before' => [['container_status' => null], null],
+        'paused' => [['container_status' => 'running', 'disabled_at' => '2026-12-27 00:00:00'], 'running'],
+        'setup failed' => [['container_status' => 'running', 'status' => 'failed'], 'running'],
+    ]);
+
+    it('asks the new port when the owner moved the site while it was looking', function (string $answers, string $status) {
+        $this->application->forceFill(['app_port' => 3001, 'compose' => 'the old file'])->save();
+        $moved = false;
+        Process::fake(function ($process) use (&$moved, $answers) {
+            $line = implode(' ', (array) $process->command);
+            if (! $moved && str_contains($line, 'curl')) {
+                // The Compose editor's save, checked and recorded by its own request.
+                $moved = true;
+                Application::whereKey($this->application->id)->update(['app_port' => 3002, 'container_status' => 'running']);
+            }
+
+            return match (true) {
+                str_contains($line, 'curl') => Process::result(output: str_contains($line, $answers) ? '200' : '000'),
+                str_contains($line, 'inspect') => Process::result(output: '0 '.now()->subHour()->toIso8601ZuluString()),
+                str_contains($line, '--status') => Process::result(output: "abc\n"),
+                str_contains($line, 'json') => Process::result(output: (string) json_encode(['Name' => 'a', 'State' => 'running'])),
+                default => Process::result(),
+            };
+        });
+        (new CheckContainer($this->application->id, 'running'))->handle(app(ContainerSupervisor::class), app(ApplicationProvisioner::class));
+
+        expect($this->application->fresh()->container_status)->toBe($status);
+    })->with(['and it answers there' => [':3002', 'running'], 'and it does not' => ['nowhere', 'not_answering']]);
+
+    it('records what it saw when it had the full time', function () {
+        fakeReadinessBox(['curl' => '000']);
+
+        expect(($this->putBack)(5))->toBe(150)
+            ->and($this->application->fresh()->container_status)->toBe('not_answering');
+        Bus::assertNotDispatched(CheckContainer::class);
+    });
+
+    it('records a container that exits, however short the wait', function () {
+        fakeReadinessBox(['curl' => '000', 'running' => false]);
+        ($this->putBack)(180);
+
+        expect($this->application->fresh()->container_status)->toBe('exited');
     });
 });

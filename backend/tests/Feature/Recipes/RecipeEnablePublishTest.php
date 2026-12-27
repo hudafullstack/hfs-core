@@ -106,12 +106,23 @@ describe('a refused resume says why (F3)', function () {
             ->assertJsonMissingPath('reason');
     });
 
-    it('never shows a reason that is not a known code', function () {
-        // `compose_invalid` carries sentences, not a code; an unknown code would
-        // render as its raw lang key. Neither reaches the user.
+    it('shows what the compose check found in the file', function () {
+        // `compose_invalid` carries sentences, not a code. After an update with stricter rules they are
+        // all the owner has to go by: the site was paused, and does not come back until the file is changed.
         $site = recipeInstall(recipeSite('gitea', ['docker_secrets' => []]));
         $site->forceFill(['status' => 'active', 'disabled_at' => now()])->save();
-        refuseRecipeEnable(new ProvisioningFailedException('compose_invalid', '', 'services.app.image is required'));
+        refuseRecipeEnable(new ProvisioningFailedException('compose_invalid', '', 'Service app sets kernel parameters.'));
+
+        $this->actingAs(recipeApiViewer('application', manage: true))
+            ->postJson('/api/applications/'.$site->id.'/enable')
+            ->assertStatus(500)
+            ->assertJsonPath('message', 'The application could not be turned back on. Service app sets kernel parameters.');
+    });
+
+    it('never shows a code without a sentence', function () {
+        $site = recipeInstall(recipeSite('gitea', ['docker_secrets' => []]));
+        $site->forceFill(['status' => 'active', 'disabled_at' => now()])->save();
+        refuseRecipeEnable(new ProvisioningFailedException('container_start', '', 'not_a_known_code'));
 
         $this->actingAs(recipeApiViewer('application', manage: true))
             ->postJson('/api/applications/'.$site->id.'/enable')

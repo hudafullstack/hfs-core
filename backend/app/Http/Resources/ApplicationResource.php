@@ -2,7 +2,9 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ApplicationStatus;
 use App\Enums\CertificateStatus;
+use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\Application;
 use App\Services\Applications\SiteTypeManager;
 use App\Services\Applications\SiteTypeSuggestion;
@@ -12,6 +14,8 @@ use App\Services\Recipes\ApplicationOrigin;
 use App\Services\Server\Applications\ContainerLiveness;
 use App\Services\Server\Applications\ContainerSupervisor;
 use App\Services\Server\Applications\ProcessSupervisor;
+use App\Services\Server\Applications\SetupReset;
+use App\Services\Server\Applications\SetupWindow;
 use App\Services\Server\Runtimes\PhpRuntime;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Http\Request;
@@ -263,15 +267,21 @@ class ApplicationResource extends JsonResource
                 array_flip(Application::INSTALL_SECRET_KEYS),
             ),
 
+            // Why a running setup is not moving, in a sentence; null when nothing holds it up.
+            'setup_notice' => $this->resource->status === ApplicationStatus::Provisioning && SetupWindow::isWaiting($this->resource->id)
+                ? __('application.setup_notice.system_updates')
+                : null,
+
+            // What "Retry setup" deletes (`files`, `database`), to be confirmed first; null: nothing.
+            'retry_deletes' => app(SetupReset::class)->deletes($this->resource),
+
             // Provisioning progress, so the UI can show which stage it reached.
             'steps' => $this->steps ?? [],
             'failed_step' => $this->failed_step,
             // Why it failed, when the exit status could say; usually null (the step and the reference
             // are the answer). Titled at read time in the viewer's locale.
             'failed_reason' => $this->failed_reason,
-            'failed_reason_title' => $this->failed_reason === null
-                ? null
-                : __('application.failure_reason.'.$this->failed_reason),
+            'failed_reason_title' => ProvisioningFailedException::describe($this->failed_reason),
             // When the CURRENT run started, restamped on every retry (`created_at` is wrong for elapsed
             // time after a retry). Null on a site never provisioned.
             'provisioning_started_at' => $this->provisioning_started_at?->format('d-m-Y H:i:s'),

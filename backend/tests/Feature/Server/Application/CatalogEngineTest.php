@@ -421,7 +421,7 @@ it('drops a too-old engine out of the catalog for the types that cannot use it',
         // Not `database`: the engine is installed, so offering to install one
         // would be the wrong way out.
         ->and($types['moodle']['unavailable_code'])->toBe(SiteTypeManager::BLOCKED_DATABASE_VERSION)
-        ->and($types['moodle']['unavailable_reason'])->toContain('PostgreSQL 14 or newer')
+        ->and($types['moodle']['unavailable_reason'])->toContain('PostgreSQL 16 or newer')
         ->and($types['moodle']['unavailable_reason'])->toContain('13.15')
         // Joomla's floor is 12, so the same server is fine for it.
         ->and($types['joomla']['available'])->toBeTrue();
@@ -436,7 +436,7 @@ describe('the minimum engine version', function () {
     });
 
     it('refuses a PostgreSQL older than the application will run on', function () {
-        // Moodle 5.0 needs PostgreSQL 14. On 13 the site would be created, provisioned, then die
+        // Moodle 5.2 needs PostgreSQL 16. On 13 the site would be created, provisioned, then die
         // inside Moodle's own installer.
         onlyEngines(['mysql', 'postgresql'], ['postgresql' => '13.15']);
 
@@ -446,9 +446,8 @@ describe('the minimum engine version', function () {
     });
 
     it('accepts a PostgreSQL that meets the minimum exactly', function () {
-        // 14 is the floor, not something above it — and it is what Ubuntu 22.04,
-        // the oldest release the installer supports, carries.
-        onlyEngines(['mysql', 'postgresql'], ['postgresql' => '14.11']);
+        // 16 is the floor, not something above it, and it is what Ubuntu 24.04 carries.
+        onlyEngines(['mysql', 'postgresql'], ['postgresql' => '16.4']);
 
         createWithEngine('moodle', 'postgresql')->assertSuccessful();
     });

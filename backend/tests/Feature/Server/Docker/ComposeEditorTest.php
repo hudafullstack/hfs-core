@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\CheckContainer;
 use App\Models\ActivityLog;
 use App\Models\Application;
 use App\Models\Permission;
@@ -8,8 +9,11 @@ use App\Models\ServerCapability;
 use App\Models\SystemUser;
 use App\Models\User;
 use App\Services\Applications\SiteTypeManager;
+use App\Services\Server\Applications\ContainerSupervisor;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
 
 /**
  * Editing a container site's compose file after it exists.
@@ -305,6 +309,39 @@ it('rolls back to the previous file when the new one will not come up', function
         ->assertJsonPath('rolled_back', true);
 
     expect($this->application->fresh()->compose)->toBe($working);
+});
+
+it('names the reason before the web server gives up on the request, however slowly both files start', function () {
+    // Mautic rebuilds its cache on every start. Two full waits took longer than the 300 s a request gets, and
+    // its owner saw a broken connection.
+    config(['server.docker.readiness.timeout' => 150, 'server.docker.readiness.interval' => 3]);
+    $this->freezeTime();
+    Sleep::fake(syncWithCarbon: true);
+    Bus::fake([CheckContainer::class]);
+    $this->application->forceFill(['compose' => validCompose(), 'container_status' => 'running'])->save();
+    Process::fake(function ($process) {
+        $args = $process->command;
+
+        return match (true) {
+            in_array('curl', $args, true) => Process::result(output: '000'),
+            in_array('config', $args, true) => Process::result(output: resolvedCompose()),
+            in_array('inspect', $args, true) => Process::result(output: '0 '.now()->subHour()->toIso8601ZuluString()),
+            in_array('json', $args, true) => Process::result(output: (string) json_encode(['Name' => 'sv-app-1-app-1', 'State' => 'running'])),
+            in_array('ps', $args, true) => Process::result(output: "abc123\n"),
+            default => Process::result(),
+        };
+    });
+    $from = now();
+
+    $this->withHeaders(composeHeaders())
+        ->putJson(composeUrl(), ['compose' => validCompose()."# changed\n"])
+        ->assertStatus(422)
+        ->assertJsonPath('reason', 'container_not_answering')
+        ->assertJsonPath('rolled_back', true);
+
+    expect((int) $from->diffInSeconds(now()))->toBeGreaterThan(150)->toBeLessThanOrEqual(ContainerSupervisor::CHANGE_AND_BACK)
+        ->and($this->application->fresh()->only(['compose', 'container_status', 'last_failure']))
+        ->toBe(['compose' => validCompose(), 'container_status' => 'running', 'last_failure' => null]);
 });
 
 it('rolls back to the generated file for a site that had no stored one', function () {

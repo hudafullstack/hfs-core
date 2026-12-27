@@ -4194,6 +4194,13 @@
       "stalledBody": "La configuration n'a pas signalé de progrès depuis un moment. Elle tourne peut-être encore — réessayez, ou contactez le support si cela persiste.",
       "checkAgain": "Vérifier à nouveau",
       "startedAgo": "Démarré il y a {ago}. La plupart des applications sont prêtes en quelques minutes ; un installateur en un clic prend plus de temps.",
+      "retryAsk": {
+        "title": "Recommencer la configuration à zéro ?",
+        "files": "! Tout le contenu du dossier de ce site est supprimé",
+        "database": "! La base de données créée par cette configuration est supprimée",
+        "save": "- Enregistrez d’abord les fichiers que vous y avez placés vous-même",
+        "confirm": "Supprimer et réessayer"
+      },
       "retryFailed": "Impossible de relancer la configuration.",
       "keepsGoing": "L'opération continue si vous quittez cette page."
     },
@@ -6686,7 +6693,7 @@
       "viewLogs": "Voir tous les journaux",
       "redeploy": "Redéployer",
       "redeploying": "Redéploiement…",
-      "waitNote": "En attente d'une réponse de l'application. Cela peut prendre jusqu'à une minute et demie.",
+      "waitNote": "En attente d'une réponse de l'application. Cela peut prendre jusqu'à deux minutes et demie.",
       "fixed": "Le conteneur répond maintenant.",
       "queued": "Nouveau déploiement en cours. Cette page se met à jour une fois terminé.",
       "queuedPort": "Port défini sur {port}. Nouveau déploiement en cours ; cette page se met à jour une fois terminé.",

@@ -40,7 +40,7 @@ it('returns the same Ghost catalog entry with list-shaped images and volumes', f
         'slug' => 'ghost', 'version' => 1, 'description' => null,
         'services' => [['name' => 'ghost', 'role' => 'app'], ['name' => 'db', 'role' => 'database']],
         'volumes' => [['role' => 'content', 'path' => '/var/lib/ghost/content'], ['role' => 'db', 'path' => '/var/lib/mysql']],
-        'images' => [['role' => 'app', 'ref' => 'ghost:5-alpine', 'tested' => ['ghost:5-alpine']], ['role' => 'db', 'ref' => 'mysql:8.0', 'tested' => ['mysql:8.0']]],
+        'images' => [['role' => 'app', 'ref' => 'ghost:6-alpine', 'tested' => ['ghost:6-alpine']], ['role' => 'db', 'ref' => 'mysql:8.4', 'tested' => ['mysql:8.4']]],
         'memory_floor' => null, 'first_run' => ['kind' => 'setup_wizard', 'credential_labels' => []],
         'inputs' => [], 'docs_url' => null, 'icon_data_uri' => app(RecipeRegistry::class)->find('ghost')->iconDataUri,
     ]);

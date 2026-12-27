@@ -41,6 +41,7 @@ return [
 
     'primary_domain_not_removable' => 'Die primäre Domain kann nicht entfernt werden. Machen Sie zuerst eine andere Domain zur primären.',
     'primary_domain_not_editable' => 'Eine primäre Domain kann nicht bearbeitet werden. Machen Sie zuerst eine andere Domain zur primären.',
+    'primary_domain_unchanged' => 'Die primäre Domain wurde nicht geändert. :reason',
     'domain_taken' => 'Diese Domain wird auf diesem Server bereits verwendet.',
     'domain_is_ip' => 'Geben Sie einen Domainnamen ein, keine IP-Adresse.',
     'invalid_domain' => 'Geben Sie einen gültigen Domainnamen ein, z. B. example.com. Jeder Teil darf Buchstaben, Ziffern und Bindestriche enthalten, aber nicht mit einem Bindestrich beginnen oder enden und nicht leer sein.',
@@ -52,6 +53,7 @@ return [
     'unsupported_web_server' => 'Das Panel kann für :web_server keine Website-Konfiguration schreiben.',
     'no_web_server' => 'kein Webserver erkannt',
     'provision_failed' => 'Die Einrichtung der Website ist im Schritt „:step" fehlgeschlagen.',
+    'step_failed' => 'Die Änderung ist im Schritt „:step" fehlgeschlagen.',
     'not_a_git_application' => 'Diese Anwendung ist kein Git-Deployment — es gibt nichts abzurufen.',
     'not_a_container' => 'Diese Anwendung läuft nicht in einem Container und hat daher keine Container-Einstellungen.',
     'container_not_running' => 'Dieser Container läuft nicht, es gibt also nichts zu aktualisieren. Provisionieren oder aktivieren Sie die Site zuerst.',

@@ -2,6 +2,7 @@
 
 namespace App\Services\Server\Settings;
 
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Process;
 
 /**
@@ -29,12 +30,23 @@ class SystemUpdatesActivity
 
     public function running(): bool
     {
-        return $this->unitRunning() || $this->upgradeProcessRunning();
+        return $this->unitRunning() === true || $this->upgradeProcessRunning();
     }
 
-    private function unitRunning(): bool
+    /** For whoever has to stay out of their way: a systemd too busy to answer counts as running. */
+    public function mayBeRunning(): bool
     {
-        $result = Process::timeout(5)->run(['systemctl', 'show', ...self::UNITS, '--property=ActiveState', '--value']);
+        return $this->unitRunning() !== false || $this->upgradeProcessRunning();
+    }
+
+    /** Null when systemd did not answer in time; it is slow while updates replace it. */
+    private function unitRunning(): ?bool
+    {
+        try {
+            $result = Process::timeout(5)->run(['systemctl', 'show', ...self::UNITS, '--property=ActiveState', '--value']);
+        } catch (ProcessTimedOutException) {
+            return null;
+        }
 
         if (! $result->successful()) {
             return false;

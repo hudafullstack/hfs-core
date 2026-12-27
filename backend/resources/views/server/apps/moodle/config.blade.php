@@ -29,6 +29,9 @@ $CFG->dboptions = [
 
 $CFG->wwwroot   = '{{ $wwwroot }}';
 $CFG->dataroot  = '{{ $dataroot }}';
+// Moodle's default is one folder in /tmp for every Moodle on the server. It belongs to
+// whichever ran first, and the background jobs of all the others failed.
+$CFG->localrequestdir = $CFG->dataroot . '/requestdir';
 $CFG->admin     = 'admin';
 
 // Moodle's own example uses 0777. The site runs as its own user here, so

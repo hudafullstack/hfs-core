@@ -48,6 +48,8 @@ class RemoveCertificate
                 $certificate->servesSeparateChain() ? $certificate->chain_path : null,
             ], $application->slug);
 
+        $told = false;
+
         try {
             // Change the application's own canonical URL first. `syncUrl()` can half-succeed
             // (write, then fail on a cache or restart), so it needs the same rollback as the vhost.
@@ -55,6 +57,7 @@ class RemoveCertificate
                 $application->fresh(['systemUser', 'certificate']),
                 'http://'.$application->domain,
             );
+            $told = true;
 
             // Non-servable while rendering, but keep the row so cleanup stays retryable.
             $certificate->update(['status' => CertificateStatus::Pending]);
@@ -66,7 +69,13 @@ class RemoveCertificate
             try {
                 $restored = $application->fresh(['domains', 'certificate', 'systemUser']);
                 $restored->forceFill(['compose' => $before->getAttribute('compose')])->save();
-                $this->installers->syncUrl($restored, $previousUrl);
+
+                // A container app that did not come up with the new address is back on its old file already.
+                // Asking again would wait as long once more, past the web server's limit for one request.
+                if ($told || $restored->getAttribute('serving_profile') !== 'docker') {
+                    $this->installers->syncUrl($restored, $previousUrl);
+                }
+
                 $this->vhost->execute($restored);
             } catch (Throwable) {
                 // Preserve the transition's original failure reference.

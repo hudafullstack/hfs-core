@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   mautic:
-    image: mautic/mautic:7.2.1-apache
+    image: mautic/mautic:7.2.4-apache
     restart: unless-stopped
     mem_limit: 1g
     logging:
@@ -44,7 +44,7 @@ services:
         condition: service_healthy
 
   cron:
-    image: mautic/mautic:7.2.1-apache
+    image: mautic/mautic:7.2.4-apache
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -74,7 +74,7 @@ services:
         condition: service_started
 
   worker:
-    image: mautic/mautic:7.2.1-apache
+    image: mautic/mautic:7.2.4-apache
     restart: unless-stopped
     mem_limit: 768m
     logging:
@@ -107,7 +107,7 @@ services:
         condition: service_started
 
   db:
-    image: mariadb:11.8.9
+    image: mariadb:11.8.10
     restart: unless-stopped
     mem_limit: 512m
     logging:

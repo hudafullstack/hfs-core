@@ -41,6 +41,7 @@ return [
 
     'primary_domain_not_removable' => 'Le domaine principal ne peut pas être supprimé. Définissez d\'abord un autre domaine comme principal.',
     'primary_domain_not_editable' => 'Un domaine principal ne peut pas être modifié. Définissez d’abord un autre domaine comme principal.',
+    'primary_domain_unchanged' => 'Le domaine principal n\'a pas été modifié. :reason',
     'domain_taken' => 'Ce domaine est déjà utilisé sur ce serveur.',
     'domain_is_ip' => 'Saisissez un nom de domaine, pas une adresse IP.',
     'invalid_domain' => 'Saisissez un nom de domaine valide, par exemple example.com. Chaque partie peut contenir des lettres, des chiffres et des tirets, mais ne peut ni commencer ni finir par un tiret, ni être vide.',
@@ -52,6 +53,7 @@ return [
     'unsupported_web_server' => 'Le panneau ne peut pas écrire la configuration de l’application pour :web_server.',
     'no_web_server' => 'aucun serveur web détecté',
     'provision_failed' => 'La configuration de l’application a échoué à l\'étape « :step ».',
+    'step_failed' => 'La modification a échoué à l\'étape « :step ».',
     'not_a_git_application' => 'Cette application n\'est pas un déploiement git : il n\'y a rien à récupérer.',
     'not_a_container' => 'Cette application ne s\'exécute pas dans un conteneur : elle n\'a donc pas de paramètres de conteneur.',
     'container_not_running' => 'Ce conteneur n’est pas en cours d’exécution, il n’y a donc rien à mettre à jour. Provisionnez ou activez d’abord l’application.',

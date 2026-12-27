@@ -46,6 +46,19 @@ class Application extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        // Active once: from now on nothing may set the site up from scratch again ({@see SetupReset}).
+        static::saving(function (Application $application): void {
+            /** @var ApplicationStatus|null $status The model casts this column to the enum. */
+            $status = $application->status;
+
+            if ($status === ApplicationStatus::Active) {
+                $application->unfinished_setup = null;
+            }
+        });
+    }
+
     /**
      * Fields a site type asks for as a `password`. Stored in the encrypted `install_secrets`, never
      * in `settings`, and never returned by the API.
@@ -82,6 +95,7 @@ class Application extends Model
         return [
             'isolated_at' => 'datetime',
             'provisioning_started_at' => 'datetime',
+            'unfinished_setup' => 'array',
             'disabled_at' => 'datetime',
             'basic_auth_enabled' => 'boolean',
             'ai_bot_policy' => AiBotPolicy::class,
@@ -653,11 +667,11 @@ class Application extends Model
      * root:
      *
      *  - Most marketplace apps unpack into the served directory, so both coincide.
-     *  - Craft and Statamic build a project around the served directory (`web/`, `public/`); their
-     *    `craft`/`please` binaries sit one level above it, where their installers run them.
+     *  - Craft, Statamic and Moodle (since 5.1) have the project around the served directory
+     *    (`web/`, `public/`); their command-line tools sit one level above it.
      *  - A git site's checkout always lands at `public_html`, whatever `web_root` says.
      *
-     * The first two come from {@see SiteType::fixedWebRoot()}, the git case from {@see
+     * The first two come from {@see SiteType::hasCodeAboveWebRoot()}, the git case from {@see
      * SiteType::method()} ("how did the code get here"). This is what `{path}` expands to in a cron
      * command preset; a cron job in the wrong directory runs a missing file and reports nothing.
      */
@@ -671,7 +685,7 @@ class Application extends Model
 
         $documentRoot = $this->documentRoot();
 
-        return $type?->fixedWebRoot() === null ? $documentRoot : dirname($documentRoot);
+        return $type?->hasCodeAboveWebRoot($this) ? dirname($documentRoot) : $documentRoot;
     }
 
     /**

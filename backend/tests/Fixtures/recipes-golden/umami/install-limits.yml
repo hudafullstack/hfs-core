@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   umami:
-    image: ghcr.io/umami-software/umami:3.4.0
+    image: ghcr.io/umami-software/umami:3.5.1
     init: true
     restart: unless-stopped
     mem_limit: 640m
@@ -32,7 +32,7 @@ services:
       start_period: 60s
 
   db:
-    image: postgres:16.15-alpine
+    image: postgres:16.16-alpine
     restart: unless-stopped
     mem_limit: 512m
     logging:

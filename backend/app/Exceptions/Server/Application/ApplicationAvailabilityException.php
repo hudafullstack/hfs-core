@@ -5,7 +5,6 @@ namespace App\Exceptions\Server\Application;
 use App\Exceptions\Server\ServerOperationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Lang;
 
 class ApplicationAvailabilityException extends ServerOperationException
 {
@@ -33,23 +32,24 @@ class ApplicationAvailabilityException extends ServerOperationException
      * only someone with the server-ops log can use, so the user could not tell
      * "wait a minute" from "something is broken".
      *
-     * Only a reason with its own sentence in `application.failure_reason` is
-     * shown. Some steps put free text in `reason` rather than a code, and an
-     * unknown code would render as its raw key — both fall back to the message
-     * this always gave. Additive: `code`, `reference` and the status are what
-     * they were; `reason` is a new key a client may branch on.
+     * Only a reason {@see ProvisioningFailedException::describe()} has words for
+     * is shown, among them the sentences of the compose check: a file an update's
+     * stricter rules refuse is the owner's to change, and only they say what in
+     * it. An unknown code falls back to the message this always gave. Additive:
+     * `code`, `reference` and the status are what they were; `reason` is a new
+     * key a client may branch on.
      */
     public function render(Request $request): JsonResponse
     {
         $response = parent::render($request);
-        $key = $this->reason !== null ? 'application.failure_reason.'.$this->reason : null;
+        $why = ProvisioningFailedException::describe($this->reason);
 
-        if ($key === null || ! Lang::has($key)) {
+        if ($why === null) {
             return $response;
         }
 
         $body = $response->getData(true);
-        $body['message'] = __('errors/application.availability_failed_because', ['reason' => __($key)]);
+        $body['message'] = __('errors/application.availability_failed_because', ['reason' => $why]);
         $body['reason'] = $this->reason;
 
         return $response->setData($body);

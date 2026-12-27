@@ -1,10 +1,15 @@
 <?php
 
+use App\Actions\Server\Application\SavePhpSettings;
 use App\Models\Application;
+use App\Models\ApplicationPhpSettings;
 use App\Models\Cronjob;
 use App\Models\SystemUser;
 use App\Models\User;
+use App\Services\Applications\SiteTypeManager;
+use App\Services\Server\Applications\ApplicationConfigMutator;
 use App\Services\Server\Applications\ApplicationProvisioner;
+use App\Services\Server\Applications\Installers\MoodleInstaller;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Process;
 
@@ -30,7 +35,7 @@ beforeEach(function () {
         'site_type' => 'moodle',
         'serving_profile' => 'php',
         'php_version' => '8.4',
-        'web_root' => '/',
+        'web_root' => '/public',
         'status' => 'pending',
         'settings' => [
             'site_name' => 'My Courses',
@@ -47,7 +52,7 @@ beforeEach(function () {
  *                               that has only that one
  * @param  int|null  $port  a port the engine is NOT assumed to be on
  */
-function installMoodle(?string $engine = null, ?int $port = null): ArrayObject
+function installMoodle(?string $engine = null, ?int $port = null, ?string $version = null): ArrayObject
 {
     $runs = new ArrayObject;
 
@@ -61,8 +66,12 @@ function installMoodle(?string $engine = null, ?int $port = null): ArrayObject
         ])->save();
     }
 
-    Process::fake(function ($process) use ($runs, $engine) {
+    Process::fake(function ($process) use ($runs, $engine, $version) {
         $runs[] = ['command' => $process->command, 'input' => (string) $process->input, 'path' => $process->path];
+
+        if ($version !== null && preg_match('/VERSION\(\)|server_version/', (string) $process->input) === 1) {
+            return $version === '' ? Process::result(exitCode: 1) : Process::result(output: $version);
+        }
 
         return ($engine === 'postgresql' ? fakePostgresOnlyAnswer($process) : fakeDatabaseAnswer($process))
             ?? Process::result(exitCode: 0);
@@ -257,4 +266,99 @@ it('schedules Moodle\'s cron every minute, on the site\'s own PHP', function () 
     expect($job->command)->toEndWith('/admin/cli/cron.php')
         ->and($job->command)->toStartWith('/usr/bin/php')
         ->and($job->expression)->toBe('* * * * *');
+});
+
+it('gives every site its own folder for the files of one request', function () {
+    // The default is /tmp/requestdir for all of them: the second Moodle on a server had no working cron.
+    expect(moodleConfig(installMoodle()))->toContain("\$CFG->localrequestdir = \$CFG->dataroot . '/requestdir';");
+});
+
+/** The archive the installer fetched. */
+function moodlePackage(ArrayObject $runs): string
+{
+    return (string) collect($runs)->pluck('command')->flatten()->first(fn ($part) => str_contains((string) $part, 'packaging.moodle.org'));
+}
+
+it('installs the newest line the database is new enough for', function (string $engine, string $version, int $branch) {
+    expect(moodlePackage(installMoodle($engine, null, $version)))
+        ->toBe("https://packaging.moodle.org/stable{$branch}/moodle-latest-{$branch}.tgz");
+})->with([
+    'Ubuntu 24.04 PostgreSQL' => ['postgresql', '16.4 (Ubuntu 16.4-0ubuntu0.24.04.2)', 502],
+    'PostgreSQL exactly at 5.3\'s floor' => ['postgresql', '17.0', 503],
+    'Ubuntu 26.04 PostgreSQL' => ['postgresql', '18.1 (Ubuntu 18.1-1)', 503],
+    'Ubuntu 24.04 MariaDB' => ['mariadb', '10.11.14-MariaDB-0ubuntu0.24.04.1', 502],
+    'Ubuntu 26.04 MariaDB' => ['mariadb', '11.8.6-MariaDB-5ubuntu0.1 from Ubuntu', 503],
+    'Ubuntu 26.04 MySQL' => ['mysql', '8.4.6-0ubuntu0.26.04.1', 503],
+]);
+
+it('keeps the served folder free of everything but Moodle\'s public part', function () {
+    $runs = installMoodle();
+    $site = "{$this->home}/courses/public_html";
+    $config = collect($runs)->pluck('command')->first(fn ($c) => in_array('tee', $c, true) && str_ends_with((string) end($c), 'config.php'));
+
+    expect(end($config))->toBe("{$site}/config.php")
+        ->and($this->application->fresh()->documentRoot())->toBe("{$site}/public")
+        ->and(collect($runs)->pluck('command')->contains(fn ($c) => $c === ['chown', '-R', 'mdluser:mdluser', "{$site}/."]))->toBeTrue()
+        ->and(Cronjob::query()->sole()->command)->toContain("{$site}/admin/cli/cron.php");
+});
+
+it('stays on 5.0 when the setup of a site from before the public folder is retried', function (string $webRoot, string $folder) {
+    $this->application->forceFill(['web_root' => $webRoot])->save();
+    $runs = installMoodle();
+
+    expect(moodlePackage($runs))->toContain('/stable500/moodle-latest-500.tgz')
+        ->and(moodleRun($runs, 'admin/cli/install_database.php')['path'])->toBe("{$this->home}/courses/public_html{$folder}");
+})->with([['/', ''], ['', ''], ['/learn', '/learn']]);
+
+it('installs the one release an administrator pinned', function () {
+    config(['server.installers.moodle.download_url' => 'https://packaging.moodle.org/stable502/moodle-5.2.6.tgz']);
+
+    expect(moodlePackage(installMoodle()))->toBe('https://packaging.moodle.org/stable502/moodle-5.2.6.tgz');
+});
+
+it('gives a new site the max_input_vars Moodle asks for, and leaves other types and existing rows alone', function () {
+    installMoodle();
+    expect((int) $this->application->fresh()->phpSettings->max_input_vars)->toBe(5000);
+
+    // Setup retried after the owner chose a value.
+    $this->application->phpSettings()->update(['max_input_vars' => 7000]);
+    installMoodle();
+    expect((int) $this->application->fresh()->phpSettings->max_input_vars)->toBe(7000)
+        ->and(ApplicationPhpSettings::defaultsForNew('wordpress'))->toBe([])
+        ->and(ApplicationPhpSettings::defaults()['max_input_vars'])->toBe(1600);
+});
+
+it('shows 5000 as the default on the PHP screen, and resets to it', function () {
+    installMoodle();
+    $this->application->forceFill(['status' => 'active'])->save();
+    $headers = ['Authorization' => 'Bearer '.User::query()->first()->createToken('t')->plainTextToken];
+    $url = "/api/applications/{$this->application->id}/php";
+
+    $this->withHeaders($headers)->getJson($url)->assertOk()->assertJsonPath('php.settings.max_input_vars', 5000)->assertJsonPath('php.overridden.max_input_vars', false);
+
+    app(SavePhpSettings::class)->execute($this->application->fresh(), ['max_input_vars' => 6000]);
+    $this->withHeaders($headers)->getJson($url)->assertJsonPath('php.overridden.max_input_vars', true);
+    app(SavePhpSettings::class)->execute($this->application->fresh(), ['max_input_vars' => null]);
+    expect((int) $this->application->fresh()->phpSettings->max_input_vars)->toBe(5000);
+});
+
+it('runs an old site on PHP 8.2 and a new one from 8.3', function () {
+    $type = app(SiteTypeManager::class)->find('moodle');
+
+    expect($type->supportedPhpRangeFor($this->application)['min'])->toBe('8.3')
+        ->and($type->supportedPhpRangeFor($this->application->forceFill(['web_root' => '/']))['min'])->toBe('8.2');
+});
+
+it('changes the address in the config above the served folder', function () {
+    $paths = [];
+    $this->mock(ApplicationConfigMutator::class)->shouldReceive('transform')->andReturnUsing(function ($application, $path) use (&$paths) {
+        $paths[] = $path;
+
+        return true;
+    });
+    $installer = fn () => app(MoodleInstaller::class);
+    $installer()->syncUrl($this->application, 'https://x.example.com');
+    $installer()->syncUrl($this->application->forceFill(['web_root' => '/']), 'https://x.example.com');
+
+    expect($paths)->toBe(array_fill(0, 2, "{$this->home}/courses/public_html/config.php"));
 });

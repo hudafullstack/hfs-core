@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   app:
-    image: codeberg.org/forgejo/forgejo:9
+    image: codeberg.org/forgejo/forgejo:15
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -17,6 +17,7 @@ services:
 
     environment:
       FORGEJO__server__ROOT_URL: "https://forgejo.golden.test"
+      FORGEJO__security__REVERSE_PROXY_TRUSTED_PROXIES: "127.0.0.0/8,::1/128,172.16.0.0/12,192.168.0.0/16"
 
     volumes:
       - sv-app-4242_data:/data

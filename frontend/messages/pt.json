@@ -4194,6 +4194,13 @@
       "stalledBody": "A configuração não reportou progresso há um tempo. Pode ainda estar rodando — verifique de novo ou contate o suporte se continuar assim.",
       "checkAgain": "Verificar novamente",
       "startedAgo": "Iniciada há {ago}. A maioria das aplicações fica pronta em alguns minutos; um instalador de um clique leva mais tempo.",
+      "retryAsk": {
+        "title": "Recomeçar a configuração do zero?",
+        "files": "! Tudo o que está na pasta deste site será excluído",
+        "database": "! O banco de dados criado por esta configuração será excluído",
+        "save": "- Salve antes os arquivos que você mesmo colocou lá",
+        "confirm": "Excluir e tentar novamente"
+      },
       "retryFailed": "Não foi possível iniciar a configuração novamente.",
       "keepsGoing": "Continua mesmo que você saia desta página."
     },
@@ -6686,7 +6693,7 @@
       "viewLogs": "Ver todos os logs",
       "redeploy": "Reimplantar",
       "redeploying": "Reimplantando…",
-      "waitNote": "Aguardando a resposta da aplicação. Isso pode levar até um minuto e meio.",
+      "waitNote": "Aguardando a resposta da aplicação. Isso pode levar até dois minutos e meio.",
       "fixed": "O contêiner está respondendo agora.",
       "queued": "Fazendo deploy de novo. Esta página é atualizada quando terminar.",
       "queuedPort": "Porta definida como {port}. Fazendo deploy de novo; esta página é atualizada quando terminar.",
