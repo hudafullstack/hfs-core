@@ -20,9 +20,9 @@
     "docs_url": "https://docs.n8n.io/",
     "images": {
         "app": {
-            "ref": "n8nio/n8n:2.50.17",
+            "ref": "n8nio/n8n:2.50.20",
             "tested": [
-                "n8nio/n8n:2.50.17"
+                "n8nio/n8n:2.50.20"
             ]
         }
     },
