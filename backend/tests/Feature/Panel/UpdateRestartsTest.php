@@ -1,6 +1,10 @@
 <?php
 
+use App\Models\Application;
+use App\Models\ApplicationRun;
 use App\Models\PanelUpdate;
+use App\Models\SyncRun;
+use App\Models\SystemUser;
 use App\Services\Panel\PanelLayout;
 use App\Services\Panel\PanelPhpBinary;
 use App\Services\Panel\PanelReleases;
@@ -89,29 +93,30 @@ it('installs it with the services, and gives the panel master a reload grace', f
         ->and(installerFn('write_panel_fpm_master'))->toContain("[global]\nprocess_control_timeout = 30s\n");
 });
 
-it('makes needrestart skip PHP-FPM, the web server and its own apply-updates helper, and nothing else', function () {
+it('makes needrestart skip what the refresh handles and its own helper, and nothing else', function () {
     $file = $this->root.'/nr.conf';
     File::put($file, UpdateRestarts::needrestartConf('panel'));
 
     // needrestart reads its conf.d with Perl `do`, then matches each unit against every key.
     $perl = 'our %nrconf; do $ARGV[0]; die $@ if $@; '
         .'for my $u (@ARGV[1..$#ARGV]) { my $skip = grep { $u =~ /$_/ && !$nrconf{override_rc}{$_} } keys %{$nrconf{override_rc}}; print "$u=", ($skip ? "skip" : "restart"), "\n" }';
-    exec('perl -e '.escapeshellarg($perl).' '.escapeshellarg($file).' panel-fpm.service php8.4-fpm.service php8.3-fpm.service nginx.service apache2.service lshttpd.service panel-apply-updates.service redis-server.service ssh.service panel-fpmx.service otherpanel-fpm.service otherpanel-apply-updates.service 2>&1', $out, $code);
+    exec('perl -e '.escapeshellarg($perl).' '.escapeshellarg($file).' panel-fpm.service php8.4-fpm.service php8.3-fpm.service nginx.service apache2.service lshttpd.service panel-apply-updates.service mysql.service mariadb.service mongod.service postgresql@16-main.service redis-server.service ssh.service mysqld_exporter.service panel-fpmx.service otherpanel-fpm.service otherpanel-apply-updates.service 2>&1', $out, $code);
 
     expect($code)->toBe(0, implode("\n", $out))
         ->and($out)->toBe([
             'panel-fpm.service=skip', 'php8.4-fpm.service=skip', 'php8.3-fpm.service=skip',
             'nginx.service=skip', 'apache2.service=skip', 'lshttpd.service=skip', 'panel-apply-updates.service=skip',
-            'redis-server.service=restart', 'ssh.service=restart', 'panel-fpmx.service=restart', 'otherpanel-fpm.service=restart',
+            'mysql.service=skip', 'mariadb.service=skip', 'mongod.service=skip', 'postgresql@16-main.service=skip', 'redis-server.service=skip',
+            'ssh.service=restart', 'mysqld_exporter.service=restart', 'panel-fpmx.service=restart', 'otherpanel-fpm.service=restart',
             'otherpanel-apply-updates.service=restart',
         ]);
 });
 
-it('reloads PHP-FPM, restarts a web server once, and leaves other services to needrestart', function () {
+it('reloads PHP-FPM, restarts a web server once, and leaves other services alone', function () {
     [$code, $out] = runWithFakes(UpdateRestarts::script('panel'), [
         'sleep' => 'exit 0',
         'pgrep' => 'exit 1',
-        'needrestart' => 'printf "NEEDRESTART-VER: 3.6\nNEEDRESTART-SVC: panel-fpm.service\nNEEDRESTART-SVC: php8.4-fpm.service\nNEEDRESTART-SVC: nginx.service\nNEEDRESTART-SVC: redis-server.service\n"',
+        'needrestart' => 'printf "NEEDRESTART-VER: 3.6\nNEEDRESTART-SVC: panel-fpm.service\nNEEDRESTART-SVC: php8.4-fpm.service\nNEEDRESTART-SVC: nginx.service\nNEEDRESTART-SVC: ssh.service\n"',
         'systemctl' => 'echo "systemctl $*" >&2',
     ]);
 
@@ -120,7 +125,7 @@ it('reloads PHP-FPM, restarts a web server once, and leaves other services to ne
         ->and($out)->toContain('systemctl reload php8.4-fpm.service')
         ->and($out)->toContain('systemctl restart nginx.service')
         ->and($out)->not->toContain('restart panel-fpm.service')
-        ->and($out)->not->toContain('redis-server');
+        ->and($out)->not->toContain('ssh.service');
 });
 
 it('restarts PHP-FPM when the gentle reload fails, so the fix still lands', function () {
@@ -147,6 +152,103 @@ it('waits while apt is still busy', function () {
 
     expect(substr_count($out, 'slept'))->toBeGreaterThanOrEqual(4)
         ->and($out)->toContain('systemctl reload panel-fpm.service');
+});
+
+/**
+ * The script on a server whose services are all on an old library. `$work` is what the panel answers
+ * on each question, the last one for ever after; the fake sleep costs nothing.
+ */
+function databaseRefresh(array $work, string $needrestartConf = '', array $fakes = []): string
+{
+    $dir = test()->root;
+    File::put($dir.'/needrestart.conf', $needrestartConf);
+    File::put($dir.'/work', implode("\n", $work)."\n");
+
+    [$code, $out] = runWithFakes(UpdateRestarts::script('panel'), [
+        'sleep' => 'exit 0',
+        'pgrep' => 'exit 1',
+        'needrestart' => 'printf "NEEDRESTART-SVC: %s\n" redis-server.service nginx.service postgresql@16-main.service mariadb.service cron.service',
+        'timeout' => 'shift; "$@"',
+        'runuser' => '[ "$*" = "-u panel -- /usr/bin/php8.4 /var/www/panel/backend/artisan panel:running-work" ] || { echo "wrong: $*" >&2; exit 1; }
+            head -n 1 '.escapeshellarg($dir.'/work').'; [ $(wc -l < '.escapeshellarg($dir.'/work').') -gt 1 ] && sed -i 1d '.escapeshellarg($dir.'/work').'; exit 0',
+        'systemctl' => 'case "$*" in
+            "show -p User --value panel-queue.service") echo panel ;;
+            "show -p ExecStart --value panel-queue.service") echo "{ path=/usr/bin/php8.4 ; argv[]=/usr/bin/php8.4 /var/www/panel/backend/artisan queue:work --queue=high,default ; ignore_errors=no ; pid=0 }" ;;
+            *) echo "systemctl $*" >&2 ;; esac',
+        ...$fakes,
+    ], ['NEEDRESTART_CONF' => $dir.'/needrestart.conf']);
+
+    expect($code)->toBe(0, $out);
+
+    return $out;
+}
+
+/** The units restarted, in order. */
+function restartedUnits(string $out): array
+{
+    preg_match_all('/^restarted (\S+)$/m', $out, $m);
+
+    return $m[1];
+}
+
+it('restarts the databases, then Redis, once the panel has nothing running', function () {
+    $out = databaseRefresh(['running: application_install', 'running: application_install', 'running: backup', 'idle']);
+
+    expect(array_slice(restartedUnits($out), 0, 4))->toBe(['nginx.service', 'postgresql@16-main.service', 'mariadb.service', 'redis-server.service'])
+        ->and($out)->not->toContain('restart cron')
+        // Each reason once, and before the first database restart.
+        ->and(substr_count($out, 'application_install is running'))->toBe(1)
+        ->and($out)->toContain('waiting to restart postgresql@16-main.service mariadb.service redis-server.service: backup is running')
+        ->and(strpos($out, 'backup is running'))->toBeLessThan(strpos($out, 'restarted postgresql'));
+});
+
+it('restarts them after an hour although the panel is still busy', function () {
+    $out = databaseRefresh(['running: restore']);
+
+    expect($out)->toContain('still busy after an hour; restarting anyway')
+        ->and(restartedUnits($out))->toContain('mariadb.service', 'redis-server.service');
+});
+
+it('does not wait for a panel that gives no answer', function (array $fakes) {
+    $out = databaseRefresh(['running: backup'], fakes: $fakes);
+
+    expect($out)->not->toContain('waiting')
+        ->and(restartedUnits($out))->toContain('mariadb.service', 'redis-server.service');
+})->with([
+    'it fails' => [['runuser' => 'echo boom >&2; exit 1']],
+    'it says something else' => [['runuser' => 'echo "In Connection.php line 829: running: no"']],
+    'it has no queue unit' => [['systemctl' => '[ "$1" = show ] || echo "systemctl $*" >&2']],
+]);
+
+it('keeps the needrestart settings the owner has made', function (string $own, array $left) {
+    $panel = UpdateRestarts::needrestartConf('panel');
+    $restarted = array_unique(restartedUnits(databaseRefresh(['idle'], $own."\n".$panel)));
+
+    expect(array_values(array_diff(['postgresql@16-main.service', 'mariadb.service', 'redis-server.service'], $restarted)))->toBe($left)
+        // The same when their file is read after the panel's.
+        ->and(array_values(array_diff(['postgresql@16-main.service', 'mariadb.service', 'redis-server.service'], restartedUnits(databaseRefresh(['idle'], $panel."\n".$own)))))->toBe($left);
+})->with([
+    'none' => ['', []],
+    'one excluded' => ['$nrconf{override_rc}{qr(^mariadb)} = 0;', ['mariadb.service']],
+    'only listing' => ['$nrconf{restart} = "l";', ['postgresql@16-main.service', 'mariadb.service', 'redis-server.service']],
+    'nothing by default, one allowed' => ['$nrconf{defno} = 1; $nrconf{override_rc}{qr(^redis)} = 1;', ['postgresql@16-main.service', 'mariadb.service']],
+    'one always allowed' => ['$nrconf{override_rc}{qr(^mariadb)} = 1;', []],
+]);
+
+it('says what the panel is working on, and nothing about finished work', function () {
+    $this->artisan('panel:running-work')->expectsOutput('idle')->assertSuccessful();
+
+    $system = SystemUser::create(['username' => 'site', 'home_path' => '/home/site']);
+    $application = Application::forceCreate(['system_user_id' => $system->id, 'name' => 'Shop', 'slug' => 'shop', 'domain' => 'shop.test', 'site_type' => 'wordpress', 'serving_profile' => 'php', 'status' => 'provisioning', 'web_root' => '/']);
+    $run = ApplicationRun::create(['application_id' => $application->id, 'kind' => ApplicationRun::INSTALL, 'status' => ApplicationRun::QUEUED]);
+    SyncRun::forceCreate(['status' => 'running', 'started_at' => now()]);
+
+    $this->artisan('panel:running-work')->expectsOutput('running: application_install, sync')->assertSuccessful();
+
+    $run->update(['status' => 'succeeded']);
+    SyncRun::query()->update(['status' => 'failed']);
+
+    $this->artisan('panel:running-work')->expectsOutput('idle')->assertSuccessful();
 });
 
 it('starts the refresh after apt, except during the installer\'s own apt runs', function () {

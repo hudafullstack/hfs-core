@@ -6182,8 +6182,9 @@ keep_queue_from_needrestart() {
 
 # needrestart restarts every service still on an old library after EACH package, and
 # unattended-upgrades installs one package at a time: panel-fpm restarted 20 times in five minutes
-# on a fresh server, each a moment of 502s for the panel and the sites. needrestart now leaves PHP-FPM
-# and the web server alone; install_apply_updates refreshes them once when apt is done. The panel
+# on a fresh server, each a moment of 502s for the panel and the sites. needrestart now leaves PHP-FPM,
+# the web server, the database servers and Redis alone; install_apply_updates refreshes them once when
+# apt is done, the databases and Redis when no setup or backup is running. The panel
 # writes the same files on older servers (panel:update-restarts, UpdateRestarts); a test keeps them
 # in step.
 # Arguments only for the tests; the installer calls it with none.
@@ -6194,19 +6195,35 @@ keep_web_from_needrestart() {
     [[ -d "$confd" ]] || return 0
     # A literal $nrconf: it is Perl for needrestart, not shell.
     if sed "s/@SLUG@/${PANEL_SLUG}/g" >"${confd}/${PANEL_SLUG}-web.conf" 2>/dev/null <<'NRCONF'
-# Managed by the control panel. needrestart leaves PHP-FPM and the web server alone after each
-# package; /usr/local/sbin/@SLUG@-apply-updates refreshes them once, when apt is done.
+# Managed by the control panel. needrestart leaves PHP-FPM, the web server, the database servers and
+# Redis alone after each package; /usr/local/sbin/@SLUG@-apply-updates refreshes them once, when apt
+# is done.
 $nrconf{override_rc}{qr(^\Q@SLUG@-fpm.service\E$)} = 0;
 $nrconf{override_rc}{qr(^php[0-9.]+-fpm\.service$)} = 0;
 $nrconf{override_rc}{qr(^(nginx|apache2|lshttpd)\.service$)} = 0;
+# A rule of your own for one of these stays valid. '' (not 0) marks the panel's rule: the script
+# restarts what has it, and leaves alone what your own 0 excludes.
+{
+    my %panel = (
+        'mysql.service'              => qr(^mysql\.service$),
+        'mariadb.service'            => qr(^mariadb\.service$),
+        'mongod.service'             => qr(^mongod\.service$),
+        'postgresql@16-main.service' => qr(^postgresql\@.+\.service$),
+        'redis-server.service'       => qr(^redis-server\.service$),
+    );
+    foreach my $unit (sort keys %panel) {
+        next if grep { $unit =~ /$_/ } keys %{$nrconf{override_rc}};
+        $nrconf{override_rc}{$panel{$unit}} = '';
+    }
+}
 # Never the helper itself: it waits for apt to finish, so a synchronous restart from inside apt
 # would make each wait for the other (dpkg lock held for up to the helper's 2 hours).
 $nrconf{override_rc}{qr(^\Q@SLUG@-apply-updates.service\E$)} = 0;
 NRCONF
     then
-        ok "needrestart leaves PHP-FPM and the web server to one refresh after updates"
+        ok "needrestart leaves PHP-FPM, the web server and the databases to one refresh after updates"
     else
-        warn "could not write ${confd}/${PANEL_SLUG}-web.conf; Ubuntu updates may restart PHP-FPM after each package"
+        warn "could not write ${confd}/${PANEL_SLUG}-web.conf; Ubuntu updates may restart services after each package"
     fi
 }
 
@@ -6223,42 +6240,115 @@ install_apply_updates() {
 #!/bin/bash
 # Managed by the control panel; do not edit by hand.
 #
-# Applies library updates to PHP-FPM and the web server once apt is done, instead of
-# needrestart restarting them after every package (each restart is a moment of 502s).
-# Started by /etc/apt/apt.conf.d/99@SLUG@-apply-updates through @SLUG@-apply-updates.service.
+# Applies library updates once apt is done, instead of needrestart restarting services after every
+# package: PHP-FPM and the web server at once (each restart is a moment of 502s), the database
+# servers and Redis when the panel has nothing running (a restart breaks an installer or a restore).
+# Started by /etc/apt/apt.conf.d/99@SLUG@-apply-updates through @SLUG@-apply-updates.service;
+# what it did: journalctl -u @SLUG@-apply-updates
 set -u
 
 busy() { pgrep -x 'apt|apt-get|aptitude|dpkg' >/dev/null 2>&1 || pgrep -f 'bin/unattended-upgrade( |$)' >/dev/null 2>&1; }
 
-# unattended-upgrades pauses between packages: wait for 30 quiet seconds, at most 2 hours.
-quiet=0
-for _ in $(seq 1 720); do
-    if busy; then
-        quiet=0
-    else
-        quiet=$((quiet + 1))
-        [ "$quiet" -ge 3 ] && break
-    fi
-    sleep 10
-done
+outdated() { needrestart -b 2>/dev/null | sed -n 's/^NEEDRESTART-SVC: *//p'; }
+
+# Asked as the queue worker's user with its PHP. No answer counts as nothing running, so a panel that
+# does not work never keeps a security fix out.
+running_work() {
+    local user command answer
+    user=$(systemctl show -p User --value @SLUG@-queue.service 2>/dev/null)
+    command=$(systemctl show -p ExecStart --value @SLUG@-queue.service 2>/dev/null | sed -n 's/.*argv\[\]=\([^;]*\/artisan\) .*/\1/p' | head -n 1)
+    [ -n "$user" ] && [ -n "$command" ] || return 0
+    # shellcheck disable=SC2086 # the interpreter and artisan, two words
+    answer=$(timeout 60 runuser -u "$user" -- $command panel:running-work 2>/dev/null | tail -n 1)
+    case "$answer" in "running: "*) echo "${answer#running: }" ;; esac
+}
+
+# Wait for 30 quiet seconds (unattended-upgrades pauses between packages), at most $1 times 10
+# seconds. With a second argument the panel's own work counts too, and the reason goes to the log.
+wait_until_quiet() {
+    local quiet=0 reason said=""
+    for _ in $(seq 1 "$1"); do
+        reason=""
+        if busy; then
+            reason="apt"
+        elif [ -n "${2:-}" ]; then
+            reason=$(running_work)
+        fi
+        if [ -n "$reason" ]; then
+            quiet=0
+            [ -n "${2:-}" ] && [ "$reason" != "$said" ] && echo "waiting to restart $2: $reason is running"
+            said=$reason
+        else
+            quiet=$((quiet + 1))
+            [ "$quiet" -ge 3 ] && return 0
+        fi
+        sleep 10
+    done
+    return 1
+}
+
+refresh_web() {
+    local unit
+    for unit in $(outdated); do
+        case "$unit" in
+            @SLUG@-fpm.service|php[0-9]*-fpm.service)
+                # USR2: a new master on the new libraries, the socket stays open.
+                if systemctl reload "$unit"; then
+                    echo "reloaded $unit"
+                elif systemctl restart "$unit"; then
+                    echo "restarted $unit (reload failed)"
+                fi
+                ;;
+            nginx.service|apache2.service|lshttpd.service)
+                systemctl restart "$unit" && echo "restarted $unit"
+                ;;
+        esac
+    done
+}
+
+# Has the owner told needrestart not to restart this unit? Their settings, not the panel's ''.
+owner_says_no() {
+    # shellcheck disable=SC2016 # Perl, not shell
+    perl -e '
+        our %nrconf = (verbosity => 1, override_rc => {}, blacklist_rc => []); our $LOGPREF = "";
+        do $ARGV[1];
+        my @own = grep { $ARGV[0] =~ /$_/ && $nrconf{override_rc}{$_} ne "" } keys %{$nrconf{override_rc}};
+        exit 0 if ($nrconf{restart} // "") eq "l" || grep { !$nrconf{override_rc}{$_} } @own;
+        exit($nrconf{defno} && !@own ? 0 : 1);
+    ' "$1" "${NEEDRESTART_CONF:-/etc/needrestart/needrestart.conf}" 2>/dev/null
+}
+
+# The databases first, then Redis.
+databases() {
+    local units unit
+    units=$(outdated)
+    for unit in $(grep -E '^(mysql|mariadb|mongod|postgresql@.+)\.service$' <<<"$units") $(grep -x 'redis-server.service' <<<"$units"); do
+        owner_says_no "$unit" || echo "$unit"
+    done
+}
+
+wait_until_quiet 720
 
 command -v needrestart >/dev/null 2>&1 || exit 0
 
-for unit in $(needrestart -b 2>/dev/null | sed -n 's/^NEEDRESTART-SVC: *//p'); do
-    case "$unit" in
-        @SLUG@-fpm.service|php[0-9]*-fpm.service)
-            # USR2: a new master on the new libraries, the socket stays open.
-            if systemctl reload "$unit"; then
-                echo "reloaded $unit"
-            elif systemctl restart "$unit"; then
-                echo "restarted $unit (reload failed)"
-            fi
-            ;;
-        nginx.service|apache2.service|lshttpd.service)
-            systemctl restart "$unit" && echo "restarted $unit"
-            ;;
-    esac
+refresh_web
+
+waiting=$(databases | tr '\n' ' ')
+[ -n "$waiting" ] || exit 0
+
+wait_until_quiet 360 "${waiting% }" || echo "still busy after an hour; restarting anyway"
+
+# Asked again: a package may have restarted one of them meanwhile.
+for unit in $(databases); do
+    if systemctl restart "$unit"; then
+        echo "restarted $unit"
+    else
+        echo "could not restart $unit"
+    fi
 done
+
+# An apt run during the wait could not start this script again.
+refresh_web
 
 exit 0
 APPLY
@@ -6266,12 +6356,12 @@ APPLY
 
     sed "s/@SLUG@/${PANEL_SLUG}/g" >"$unit" <<'UNIT'
 [Unit]
-Description=Control panel: apply library updates to PHP-FPM and the web server once apt is done
+Description=Control panel: apply library updates to running services once apt is done
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/@SLUG@-apply-updates
-TimeoutStartSec=3h
+TimeoutStartSec=5h
 UNIT
 
     # Skipped for this installer's own apt runs, which set NEEDRESTART_SUSPEND. No double quote in

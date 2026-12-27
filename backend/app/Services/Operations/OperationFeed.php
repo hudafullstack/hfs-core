@@ -94,6 +94,33 @@ class OperationFeed
     }
 
     /**
+     * The kinds that have a job running or waiting, whoever asked for it.
+     *
+     * @return list<string>
+     */
+    public function activeKinds(): array
+    {
+        $active = array_keys(array_filter(self::STATE, fn ($state) => in_array($state, ['waiting', 'running'], true)));
+
+        return collect($this->kinds())
+            ->filter(function (array $kind) use ($active) {
+                $query = $kind['model']::query()->with($kind['with'] ?? []);
+
+                if (isset($kind['scope'])) {
+                    $kind['scope']($query);
+                }
+
+                // Through row(), which knows a job whose worker died.
+                return $query->whereIn('status', $active)->get()
+                    ->contains(fn (Model $row) => in_array($this->row($kind, $row)['state'], ['waiting', 'running'], true));
+            })
+            ->pluck('kind')
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
      * Where each waiting job is in line, and what the worker is busy with.
      *
      * There is one queue worker on purpose (QueueWorker), so a job waits for everything queued
