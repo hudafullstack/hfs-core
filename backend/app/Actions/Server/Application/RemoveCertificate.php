@@ -10,6 +10,7 @@ use App\Services\ActivityLogger;
 use App\Services\Server\Applications\InstallerManager;
 use App\Services\Server\Certificates\CertbotClient;
 use App\Services\Server\Certificates\CertificateFiles;
+use App\Services\Server\WebServers\SiteConfigLock;
 use Throwable;
 
 /**
@@ -26,13 +27,20 @@ class RemoveCertificate
         private ActivityLogger $activityLogger,
         private InstallerManager $installers,
         private CertificateFiles $files,
+        private SiteConfigLock $lock,
     ) {}
 
     public function execute(Certificate $certificate): void
     {
+        $this->lock->run($certificate->application, fn () => $this->remove($certificate));
+    }
+
+    private function remove(Certificate $certificate): void
+    {
         $application = $certificate->application;
         $type = $certificate->type;
         $previousStatus = $certificate->status;
+        $previousReason = $certificate->reason;
         $before = $application->fresh(['certificate']);
         $previousUrl = $before->url();
 
@@ -60,11 +68,12 @@ class RemoveCertificate
             $told = true;
 
             // Non-servable while rendering, but keep the row so cleanup stays retryable.
-            $certificate->update(['status' => CertificateStatus::Pending]);
+            // The reason tells it from a certificate that is on its way.
+            $certificate->update(['status' => CertificateStatus::Pending, 'reason' => Certificate::REMOVING]);
 
             $this->vhost->execute($application->fresh(['domains', 'certificate']));
         } catch (Throwable $exception) {
-            $certificate->update(['status' => $previousStatus]);
+            $certificate->update(['status' => $previousStatus, 'reason' => $previousReason]);
 
             try {
                 $restored = $application->fresh(['domains', 'certificate', 'systemUser']);

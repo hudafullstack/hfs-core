@@ -529,7 +529,7 @@ describe("Web configuration", () => {
     const notice = within(await screen.findByRole("alert"));
     assert.ok(notice.getByText(app.webConfig.reloadFailed));
     assert.ok(notice.getByText("Reload rejected by nginx."));
-    assert.deepEqual(put.mock.calls[0].arguments, ["/applications/4/web-config", { files: [{ path: files[0].path, contents }] }]);
+    assert.deepEqual(put.mock.calls[0].arguments, ["/applications/4/web-config", { files: [{ path: files[0].path, contents }], revision_id: null }]);
     assert.equal(editor.value, contents);
     assert.equal(editor.readOnly, false);
   });

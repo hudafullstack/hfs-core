@@ -200,6 +200,8 @@ return [
         'set_ownership' => '所有者を設定中',
         'placeholder' => '仮ページを作成中',
         'write_config' => 'アプリケーション設定を書き込み中',
+        'read_config' => 'Web サーバーの設定を読み込み中',
+        'restore_config' => 'Web サーバーの設定を元に戻し中',
         'test_config' => '設定を検証中',
         'reload' => 'ウェブサーバーを再読み込み中',
         'write_env' => '環境変数を書き込んでいます',

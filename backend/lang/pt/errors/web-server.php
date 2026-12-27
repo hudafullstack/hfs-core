@@ -9,6 +9,8 @@ return [
 
     'reload_failed' => 'A alteração foi guardada e passou no teste de configuração, mas o servidor web não recarregou e continua a usar as definições anteriores. Reinicie o servidor web em Serviços ou consulte o respetivo registo.',
 
-    'config_refused' => 'O servidor web não aceitou esta alteração, então nada foi alterado. O motivo pode ser um erro em um arquivo de regras, inclusive de outro site. “Testar” em Configuração web mostra o arquivo e a linha.',
+    'config_refused' => 'O servidor web não aceitou esta alteração, então ela não foi feita. Uma regra deste ou de outro site pode ser inválida; “Testar” em Configuração web pode mostrar onde.',
+
+    'config_not_restored' => 'O servidor web não aceitou esta alteração e a configuração anterior não pôde ser restaurada. Por enquanto, os sites continuam funcionando como antes; verifique o servidor web em Serviços antes de reiniciá-lo.',
 
 ];

@@ -10,6 +10,7 @@ return [
         'empty_file' => ':file não pode ficar vazio.',
         'busy' => 'Outra alteração de vhost está em andamento. Tente novamente em instantes.',
         'certificate_pending' => 'Disponível quando o certificado SSL for emitido. Isso costuma levar cerca de um minuto.',
+        'changed_meanwhile' => 'A configuração deste site mudou desde que você abriu a página, por exemplo por causa de um novo certificado. Copie seu texto, recarregue a página e salve novamente.',
         'current_revision' => 'A versão atual não pode ser excluída.',
         'no_vhost' => 'Esta aplicação ainda não tem vhost neste servidor.',
     ],

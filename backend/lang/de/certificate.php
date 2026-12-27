@@ -24,6 +24,7 @@ return [
         'file_taken' => 'Der Dateiname des Zertifikats dieser Anwendung wird auf diesem Server bereits von einer anderen Datei verwendet. Es wurde nichts überschrieben.',
         'file_missing' => 'Die Zertifikatsdatei fehlt auf diesem Server. Stellen Sie sie neu aus.',
         'dry_run_skipped' => 'certbot hat entschieden, dass das vorhandene Zertifikat keine Erneuerung braucht, daher wurde nichts validiert. Dieser Lauf beweist nichts – das ist ein Fehler, kein Urteil über Ihre Domain.',
+        'site_edited' => 'Die Webkonfiguration dieser Website wurde bearbeitet, während das Zertifikat noch ausstand. Deshalb wurde das Zertifikat nicht installiert und Ihre Änderung beibehalten. Fordern Sie es erneut an; die bearbeitete Version bleibt im Verlauf.',
         'unknown' => 'Das Zertifikat konnte nicht ausgestellt werden.',
     ],
 

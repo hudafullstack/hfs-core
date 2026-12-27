@@ -23,6 +23,7 @@ use App\Services\Server\ServerAddresses;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
 use App\Services\Server\WebConfig\WebConfigHistory;
+use Closure;
 use Illuminate\Support\Facades\View;
 
 abstract class AbstractWebServerDriver implements WebServerDriver
@@ -56,6 +57,11 @@ abstract class AbstractWebServerDriver implements WebServerDriver
         }
 
         return $result;
+    }
+
+    public function sharedConfigRestorer(Application $application): ?Closure
+    {
+        return null;
     }
 
     protected function writeConfigFiles(Application $application, string $documentRoot): ServerOpsResult

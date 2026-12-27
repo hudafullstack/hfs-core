@@ -3,7 +3,6 @@
 namespace App\Http\Resources;
 
 use App\Enums\ApplicationStatus;
-use App\Enums\CertificateStatus;
 use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\Application;
 use App\Services\Applications\SiteTypeManager;
@@ -41,11 +40,7 @@ class ApplicationResource extends JsonResource
             // A certificate was asked for and is not serving yet: `url` is still http, but `https://`
             // fails the TLS handshake for those 10–60 s. True while pending or issuing, so the UI can
             // say "HTTPS is on its way".
-            'certificate_pending' => in_array(
-                $this->resource->certificate?->status,
-                [CertificateStatus::Pending, CertificateStatus::Issuing],
-                true,
-            ),
+            'certificate_pending' => $this->resource->certificate?->onItsWay() ?? false,
             // Same meaning as the certificate's own `trusted`, for lists that only have the site:
             // false = served over HTTPS but browsers warn (self-signed, untrusted upload), null = no
             // certificate serving, or not known.

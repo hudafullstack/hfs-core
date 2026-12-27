@@ -4137,6 +4137,8 @@
         "harden_php": "Locking down PHP functions",
         "create_database": "Creating the database",
         "write_config": "Writing the web server configuration",
+        "read_config": "Reading the web server configuration",
+        "restore_config": "Restoring the web server configuration",
         "test_config": "Checking the web server configuration",
         "reload": "Reloading the web server",
         "script": "Running the setup script",

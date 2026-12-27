@@ -42,8 +42,10 @@ export default async function ApplicationWebConfigPage({ params, searchParams })
   const canManage = can(appPermissions, "app_web_config", "manage", "application");
   // Fetch config before history because the read records any SSH edits as a new version.
   // A certificate being issued rewrites the vhost when it arrives, which would replace an edit made now.
-  const waiting = isSettled(application) && Boolean(application.web_config_waiting);
-  const config = isSettled(application) && !waiting ? await getWebConfig(id) : null;
+  const loaded = isSettled(application) && !application.web_config_waiting ? await getWebConfig(id) : null;
+  // It may have been asked for between the two reads.
+  const waiting = isSettled(application) && (Boolean(application.web_config_waiting) || loaded?.code === "certificate_pending");
+  const config = waiting ? null : loaded;
   const history = config && !config.failed ? await getWebConfigRevisions(id) : null;
 
   return (

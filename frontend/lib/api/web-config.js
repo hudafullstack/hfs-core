@@ -6,7 +6,8 @@ const body = (files) => ({ files: files.map(({ path, contents }) => ({ path, con
 
 export const getWebConfig = (appId, { signal } = {}) => api.get(base(appId), { signal });
 export const testWebConfig = (appId, files) => api.post(`${base(appId)}/test`, body(files));
-export const saveWebConfig = (appId, files) => api.put(base(appId), body(files));
+// The version the edit started from: the API refuses it when something else wrote the vhost since.
+export const saveWebConfig = (appId, files, revisionId = null) => api.put(base(appId), { ...body(files), revision_id: revisionId });
 export const resetWebConfig = (appId) => api.post(`${base(appId)}/reset`);
 export const getWebConfigRevision = (appId, revisionId) => api.get(`${base(appId)}/revisions/${revisionId}`);
 export const restoreWebConfigRevision = (appId, revisionId) => api.post(`${base(appId)}/revisions/${revisionId}/restore`);

@@ -4137,6 +4137,8 @@
         "harden_php": "Verrouillage des fonctions PHP",
         "create_database": "Création de la base de données",
         "write_config": "Écriture de la configuration du serveur web",
+        "read_config": "Lecture de la configuration du serveur web",
+        "restore_config": "Restauration de la configuration du serveur web",
         "test_config": "Vérification de la configuration du serveur web",
         "reload": "Rechargement du serveur web",
         "script": "Exécution du script d'installation",

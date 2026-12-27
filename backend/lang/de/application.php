@@ -200,6 +200,8 @@ return [
         'set_ownership' => 'Besitzrechte werden gesetzt',
         'placeholder' => 'Platzhalterseite wird angelegt',
         'write_config' => 'Website-Konfiguration wird geschrieben',
+        'read_config' => 'Webserver-Konfiguration wird gelesen',
+        'restore_config' => 'Webserver-Konfiguration wird wiederhergestellt',
         'test_config' => 'Konfiguration wird geprüft',
         'reload' => 'Webserver wird neu geladen',
         'write_env' => 'Umgebungsvariablen werden geschrieben',

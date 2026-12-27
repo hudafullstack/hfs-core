@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\CertificateStatus;
 use App\Enums\CertificateType;
+use App\Jobs\IssueCertificate;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,6 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class Certificate extends Model
 {
     use HasFactory;
+
+    /** `reason` of a pending row whose certificate is being taken off. */
+    public const REMOVING = 'removing';
 
     protected $fillable = [
         'application_id', 'type', 'status', 'domains',
@@ -96,14 +100,26 @@ class Certificate extends Model
     }
 
     /**
+     * Asked for and not there yet. A removal that could not finish is pending too, but nothing is coming,
+     * and an uploaded certificate is never issued.
+     */
+    public function onItsWay(): bool
+    {
+        return in_array($this->status, [CertificateStatus::Pending, CertificateStatus::Issuing], true)
+            && $this->reason !== self::REMOVING
+            && $this->type !== CertificateType::Custom;
+    }
+
+    /**
      * Being issued now, so the site's vhost is about to be rewritten.
      *
-     * Bounded: a job that died leaves the row pending forever, and that must not keep a page
-     * closed. Ten minutes in one state is the job's own time limit.
+     * Bounded: a job that was lost leaves the row pending forever, and that must not keep a page
+     * closed. Ten minutes in one state is the job's own time limit. A job that only waited longer in the
+     * queue does not write over an edit saved since ({@see IssueCertificate}).
      */
     public function beingIssued(): bool
     {
-        return in_array($this->status, [CertificateStatus::Pending, CertificateStatus::Issuing], true)
+        return $this->onItsWay()
             && $this->updated_at !== null
             && $this->updated_at->gt(now()->subMinutes(10));
     }

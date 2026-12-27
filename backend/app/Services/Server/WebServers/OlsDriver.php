@@ -13,6 +13,7 @@ use App\Services\Server\Php\SitePhpIni;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
 use App\Services\Server\Waf\OlsWafRuleset;
+use Closure;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -355,6 +356,12 @@ class OlsDriver extends AbstractWebServerDriver
             $this->domains($application),
             $this->vhRoot($application),
         );
+    }
+
+    /** The site's entry in `httpd_config.conf`: which names its listeners map to it. */
+    public function sharedConfigRestorer(Application $application): ?Closure
+    {
+        return $this->shared->restorer($this->fileName($application));
     }
 
     /**

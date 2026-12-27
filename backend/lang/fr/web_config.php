@@ -10,6 +10,7 @@ return [
         'empty_file' => ':file ne peut pas être vide.',
         'busy' => 'Une autre modification de vhost est en cours. Réessayez dans un instant.',
         'certificate_pending' => 'Disponible une fois le certificat SSL émis. Cela prend généralement environ une minute.',
+        'changed_meanwhile' => 'La configuration de ce site a changé depuis l’ouverture de la page, par exemple à cause d’un nouveau certificat. Copiez votre texte, rechargez la page et enregistrez à nouveau.',
         'current_revision' => 'La version actuelle ne peut pas être supprimée.',
         'no_vhost' => 'Cette application n’a pas encore de vhost sur ce serveur.',
     ],

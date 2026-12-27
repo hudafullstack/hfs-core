@@ -109,7 +109,7 @@ export function WebConfigEditor({ appId, config, canManage }) {
   async function save() {
     setSaving(true);
     try {
-      const { data } = await saveWebConfig(appId, payload());
+      const { data } = await saveWebConfig(appId, payload(), config.current_revision_id);
       webConfigResponseSchema.safeParse(data);
       setResult(null);
       toast.success(t("saved"));

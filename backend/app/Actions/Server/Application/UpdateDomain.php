@@ -5,6 +5,8 @@ namespace App\Actions\Server\Application;
 use App\Enums\DomainType;
 use App\Models\ApplicationDomain;
 use App\Services\ActivityLogger;
+use App\Services\Server\WebServers\SiteConfigLock;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -22,6 +24,7 @@ class UpdateDomain
     public function __construct(
         private ApplyVhost $vhost,
         private ActivityLogger $activityLogger,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
@@ -30,6 +33,13 @@ class UpdateDomain
      * @throws ValidationException
      */
     public function execute(ApplicationDomain $domain, array $data): ApplicationDomain
+    {
+        // Read again: another request may have changed or removed it while this one waited.
+        return $this->lock->run($domain->application, fn () => $this->update($domain->fresh() ?? throw (new ModelNotFoundException)->setModel(ApplicationDomain::class), $data));
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function update(ApplicationDomain $domain, array $data): ApplicationDomain
     {
         if ($domain->type === DomainType::Primary) {
             throw ValidationException::withMessages([
@@ -70,7 +80,10 @@ class UpdateDomain
         // A redirect has its own server block, so every change here alters the rendered config.
         $this->vhost->executeOrUndo(
             $domain->application->fresh(['domains']),
-            fn () => $domain->setRawAttributes($before)->save(),
+            // Only what is still this request's own change.
+            fn () => ApplicationDomain::query()->whereKey($domain->id)
+                ->where(['type' => $domain->type, 'redirect_to' => $domain->redirect_to, 'redirect_status' => $domain->redirect_status])
+                ->update(['type' => $before['type'], 'redirect_to' => $before['redirect_to'], 'redirect_status' => $before['redirect_status']]),
         );
 
         $this->activityLogger->log('application.domain_updated', $domain->application, [

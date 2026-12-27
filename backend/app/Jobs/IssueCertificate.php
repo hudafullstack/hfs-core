@@ -8,6 +8,7 @@ use App\Enums\CertificateType;
 use App\Jobs\Concerns\TracksActor;
 use App\Models\Application;
 use App\Models\Certificate;
+use App\Models\WebConfigurationRevision;
 use App\Services\ActivityLogger;
 use App\Services\Panel\QueueWorker;
 use App\Services\Server\Applications\InstallerManager;
@@ -15,9 +16,11 @@ use App\Services\Server\Certificates\CertbotClient;
 use App\Services\Server\Certificates\CertificateExpiry;
 use App\Services\Server\Certificates\CertificateFiles;
 use App\Services\Server\Certificates\CertificateLock;
+use App\Services\Server\WebServers\SiteConfigLock;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
@@ -50,6 +53,9 @@ class IssueCertificate implements ShouldQueue
      */
     public int $requeues = 0;
 
+    /** When the certificate was asked for. Null in jobs queued by an older release. */
+    public ?int $requestedAt = null;
+
     /**
      * @param  string|null  $previousCertName  the certbot lineage this replaces
      * @param  array<int, string>  $previousFiles  the uploaded or self-signed pair this replaces
@@ -60,7 +66,9 @@ class IssueCertificate implements ShouldQueue
         public ?string $previousCertName = null,
         public array $previousFiles = [],
         public ?string $previousUrl = null,
-    ) {}
+    ) {
+        $this->requestedAt = now()->getTimestamp();
+    }
 
     public function handle(
         CertbotClient $certbot,
@@ -149,6 +157,84 @@ class IssueCertificate implements ShouldQueue
 
             return;
         }
+
+        // From here to the vhost nobody else writes this site's files: a row that says "active" before the
+        // vhost is written would let an edit through that the vhost then replaces.
+        $published = app(SiteConfigLock::class)->run(
+            $application,
+            fn (): bool => $this->publish($certificate, $application, $paths, $previousUrl, $files, $vhost, $installers),
+            wait: 300,
+        );
+
+        if (! $published) {
+            return;
+        }
+
+        if ($certificate->type === CertificateType::LetsEncrypt) {
+            $certbot->ensureRenewalHook(implode(' ', $webServers->driver()->reloadCommandForHook()));
+        }
+
+        // What this certificate replaced is removed only now, once the replacement is serving. A
+        // lineage left behind renews forever (rate limit, emails about an unused name). Same name and
+        // still Let's Encrypt means certbot reused it, and it is in use.
+        if ($this->previousCertName !== null
+            && ($certificate->type !== CertificateType::LetsEncrypt || $this->previousCertName !== $certificate->application->slug)) {
+            $certbot->revoke($this->previousCertName, $certificate->application_id);
+        }
+
+        // An uploaded pair (the private key especially) must not outlive its certificate. A
+        // self-signed reissue for the same name writes the same paths, which are kept.
+        $staleFiles = array_values(array_diff($this->previousFiles, [$paths['certificate'], $paths['private_key']]));
+
+        // v7's chain file beside a self-signed pair belonged to the replaced certificate.
+        if ($certificate->type === CertificateType::SelfSigned) {
+            try {
+                $files->removeV7Bundle((string) $certificate->application->slug, $certificate->application_id);
+            } catch (Throwable) {
+                // Same as below: never fail a certificate that is serving.
+            }
+        }
+
+        if ($staleFiles !== []) {
+            try {
+                $files->remove($staleFiles, (string) $certificate->application->slug, $certificate->application_id);
+            } catch (Throwable) {
+                // A path outside the certificate directory is refused and left alone; tidying up
+                // must not fail a job whose new certificate is already serving.
+            }
+        }
+
+        $activityLogger->log('application.certificate_issued', $certificate->application, [
+            'domain' => $certificate->application->domain,
+            'type' => $certificate->type->value,
+        ], actor: $this->actor());
+    }
+
+    /**
+     * Make the certificate active and write the vhost that uses it.
+     *
+     * @param  array{certificate: string, private_key: string, chain?: string}  $paths
+     */
+    private function publish(
+        Certificate $certificate,
+        Application $application,
+        array $paths,
+        string $previousUrl,
+        CertificateFiles $files,
+        ApplyVhost $vhost,
+        InstallerManager $installers,
+    ): bool {
+        // Read again: a domain may have changed while this waited for its turn.
+        $application = $application->fresh(['domains', 'certificate', 'systemUser']) ?? $application;
+
+        if ($this->editedMeanwhile($application)) {
+            // The page opens after ten minutes, and this job may have waited longer. The edit stays; the
+            // user asks again, and is told then that a certificate replaces it.
+            $this->fail($certificate, 'site_edited');
+
+            return false;
+        }
+
         $targetUrl = $certificate->covers((string) $application->domain)
             ? 'https://'.$application->domain
             : 'http://'.$application->domain;
@@ -194,44 +280,18 @@ class IssueCertificate implements ShouldQueue
             throw $exception;
         }
 
-        if ($certificate->type === CertificateType::LetsEncrypt) {
-            $certbot->ensureRenewalHook(implode(' ', $webServers->driver()->reloadCommandForHook()));
-        }
+        return true;
+    }
 
-        // What this certificate replaced is removed only now, once the replacement is serving. A
-        // lineage left behind renews forever (rate limit, emails about an unused name). Same name and
-        // still Let's Encrypt means certbot reused it, and it is in use.
-        if ($this->previousCertName !== null
-            && ($certificate->type !== CertificateType::LetsEncrypt || $this->previousCertName !== $certificate->application->slug)) {
-            $certbot->revoke($this->previousCertName, $certificate->application_id);
-        }
-
-        // An uploaded pair (the private key especially) must not outlive its certificate. A
-        // self-signed reissue for the same name writes the same paths, which are kept.
-        $staleFiles = array_values(array_diff($this->previousFiles, [$paths['certificate'], $paths['private_key']]));
-
-        // v7's chain file beside a self-signed pair belonged to the replaced certificate.
-        if ($certificate->type === CertificateType::SelfSigned) {
-            try {
-                $files->removeV7Bundle((string) $certificate->application->slug, $certificate->application_id);
-            } catch (Throwable) {
-                // Same as below: never fail a certificate that is serving.
-            }
-        }
-
-        if ($staleFiles !== []) {
-            try {
-                $files->remove($staleFiles, (string) $certificate->application->slug, $certificate->application_id);
-            } catch (Throwable) {
-                // A path outside the certificate directory is refused and left alone; tidying up
-                // must not fail a job whose new certificate is already serving.
-            }
-        }
-
-        $activityLogger->log('application.certificate_issued', $certificate->application, [
-            'domain' => $certificate->application->domain,
-            'type' => $certificate->type->value,
-        ], actor: $this->actor());
+    private function editedMeanwhile(Application $application): bool
+    {
+        return $this->requestedAt !== null
+            && $application->hasCustomVhost()
+            && WebConfigurationRevision::query()
+                ->where('application_id', $application->id)
+                ->whereIn('source', [WebConfigurationRevision::SOURCE_USER, WebConfigurationRevision::SOURCE_RESTORE])
+                ->where('created_at', '>', Carbon::createFromTimestamp($this->requestedAt))
+                ->exists();
     }
 
     /**
@@ -332,6 +392,7 @@ class IssueCertificate implements ShouldQueue
 
         $next = new self($this->certificateId, $this->actorId, $this->previousCertName, $this->previousFiles, $this->previousUrl);
         $next->requeues = $this->requeues + 1;
+        $next->requestedAt = $this->requestedAt;
 
         dispatch($next)
             ->onQueue($this->queue ?? app(QueueWorker::class)->priorityQueue())

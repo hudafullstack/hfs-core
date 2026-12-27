@@ -49,12 +49,16 @@ beforeEach(function () {
 });
 
 /** Files live in `$disk`; `$broken['test']` refuses the config test, `$broken['reload']` the reload. */
-function fakeRefusingServer(ArrayObject $disk, ArrayObject $broken): void
+function fakeRefusingServer(ArrayObject $disk, ArrayObject $broken, ?Closure $fails = null): void
 {
-    Process::fake(function ($process) use ($disk, $broken) {
+    Process::fake(function ($process) use ($disk, $broken, $fails) {
         $args = $process->command[0] === 'sudo' ? array_slice($process->command, 2) : $process->command;
         $bin = basename($args[0] ?? '');
         $line = implode(' ', $args);
+
+        if ($fails !== null && $fails($args)) {
+            return Process::result(exitCode: 1, errorOutput: 'Input/output error');
+        }
 
         if ($bin === 'cat') {
             return isset($disk[$args[1]])
@@ -74,8 +78,14 @@ function fakeRefusingServer(ArrayObject $disk, ArrayObject $broken): void
             unset($disk[end($args)]);
         }
 
-        if (isset($broken['test']) && (preg_match('/^(nginx -t|(apachectl|apache2ctl) (configtest|-t))/', $bin.' '.($args[1] ?? '')) || preg_match('#openlitespeed\S* -t#', $line))) {
-            return Process::result(exitCode: 1, output: '[ERROR] broken.conf:1', errorOutput: '[ERROR] broken.conf:1');
+        // `$broken['test']`: true for every test, or the number of the one that is refused.
+        if (isset($broken['test']) && (preg_match('/^(nginx -t|(apachectl|apache2ctl) (configtest|-t))/', $bin.' '.($args[1] ?? '')) || preg_match('#openlitespeed\S* -t#', $line))
+            && ($broken['test'] === true || --$broken['test'] === 0)) {
+            return Process::result(exitCode: 2, output: '[ERROR] broken.conf:1', errorOutput: '[ERROR] broken.conf:1');
+        }
+
+        if (str_contains($line, 'reload') || str_contains($line, 'lswsctrl')) {
+            $broken['reloads'] = ($broken['reloads'] ?? 0) + 1;
         }
 
         if (isset($broken['reload']) && str_contains($line, 'reload')) {
@@ -149,7 +159,7 @@ it('takes a refused change back everywhere', function (string $webServer, Closur
     $change()->assertStatus(500)
         ->assertJsonPath('code', 'web_server_config_refused')
         ->assertJsonPath('message', __('errors/web-server.config_refused'))
-        ->assertJsonStructure(['reference']);
+        ->assertJsonStructure(['reference', 'step'])->assertJsonPath('reason', null);
 
     expect(ApplicationDomain::query()->orderBy('id')->get()->map->getRawOriginal()->map(fn ($row) => array_diff_key($row, ['updated_at' => 1]))->all())->toEqual($rows)
         ->and(siteConfigs($this->disk))->toBe($files)
@@ -172,8 +182,55 @@ it('keeps the change when only the reload failed, and says so', function (string
         ->and($this->application->domains()->where('domain', 'new.example.com')->exists())->toBeTrue();
 })->with(['nginx', 'apache']);
 
+it('takes the name out of the shared file again when only the later test refuses it', function () {
+    siteIsLive('openlitespeed');
+    $files = siteConfigs($this->disk);
+    // The first test, while the site is registered, passes.
+    $this->broken['test'] = 2;
+
+    $this->postJson(refusedUrl(), ['domain' => 'new.example.com', 'type' => 'alias'])->assertStatus(500)->assertJsonPath('step', 'test_config');
+
+    expect(siteConfigs($this->disk))->toBe($files)
+        ->and($this->disk[$this->shared])->toContain('www.example.com')->not->toContain('new.example.com');
+});
+
+it('writes nothing when it could not read what it would have to put back', function (string $webServer) {
+    $path = siteIsLive($webServer);
+    $files = siteConfigs($this->disk);
+    fakeRefusingServer($this->disk, $this->broken, fn (array $args): bool => $args[0] === 'cat' && $args[1] === $path);
+
+    $this->postJson(refusedUrl(), ['domain' => 'new.example.com', 'type' => 'alias'])->assertStatus(500)->assertJsonPath('step', 'read_config');
+
+    expect(siteConfigs($this->disk))->toBe($files)
+        ->and($this->application->domains()->where('domain', 'new.example.com')->exists())->toBeFalse();
+})->with('web servers');
+
+it('never reloads a configuration it could not put back, and says so', function (string $webServer) {
+    $path = siteIsLive($webServer);
+    $written = $this->disk[$path];
+    $this->broken['reloads'] = 0;
+    $this->broken['test'] = 1;
+    // The change itself is written; both tries to write the old text fail.
+    $writes = 0;
+    fakeRefusingServer($this->disk, $this->broken, function (array $args) use ($path, &$writes): bool {
+        return $args[0] === 'tee' && $args[1] === $path && ++$writes > 1;
+    });
+
+    $this->postJson(refusedUrl(), ['domain' => 'new.example.com', 'type' => 'alias'])
+        ->assertStatus(500)
+        ->assertJsonPath('code', 'web_server_config_not_restored')
+        ->assertJsonPath('message', __('errors/web-server.config_not_restored'));
+
+    expect($writes)->toBe(3)
+        ->and($this->broken['reloads'])->toBe(0)
+        ->and($this->disk[$path])->not->toBe($written)
+        ->and($this->application->domains()->where('domain', 'new.example.com')->exists())->toBeFalse();
+})->with(['nginx', 'apache']);
+
 it('has the message in every language', function () {
     foreach (['en', 'es', 'de', 'fr', 'pt', 'ja', 'ru', 'hi'] as $locale) {
-        expect(__('errors/web-server.config_refused', [], $locale))->not->toBe('errors/web-server.config_refused');
+        foreach (['errors/web-server.config_refused', 'errors/web-server.config_not_restored', 'web_config.errors.changed_meanwhile', 'certificate.failed.site_edited'] as $key) {
+            expect(trans()->hasForLocale($key, $locale))->toBeTrue("{$locale}: {$key}");
+        }
     }
 });

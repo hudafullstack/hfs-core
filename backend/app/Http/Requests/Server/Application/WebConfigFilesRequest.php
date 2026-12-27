@@ -33,7 +33,14 @@ class WebConfigFilesRequest extends FormRequest
             'files.*.path' => ['required', 'string', 'max:512', 'distinct'],
             // 1 MB per file: a vhost is a few KB; this only stops a paste of something else.
             'files.*.contents' => ['required', 'string', 'max:1048576'],
+            // `current_revision_id` as the page loaded it.
+            'revision_id' => ['sometimes', 'nullable', 'integer'],
         ];
+    }
+
+    public function startedFrom(): ?int
+    {
+        return $this->validated('revision_id') === null ? null : (int) $this->validated('revision_id');
     }
 
     /** @return array<string, string> */

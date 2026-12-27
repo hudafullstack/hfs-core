@@ -10,6 +10,7 @@ return [
         'empty_file' => ':file cannot be empty.',
         'busy' => 'Another vhost change is running. Try again in a moment.',
         'certificate_pending' => 'Available once the SSL certificate has been issued. This usually takes about a minute.',
+        'changed_meanwhile' => 'This site\'s configuration has changed since you opened the page, for example by a new certificate. Copy your text, reload the page and save again.',
         'current_revision' => 'The current version cannot be deleted.',
         'no_vhost' => 'This application has no vhost on this server yet.',
     ],

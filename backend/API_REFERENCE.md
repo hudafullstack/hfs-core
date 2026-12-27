@@ -1633,7 +1633,7 @@ The transition is atomic from the caller's point of view. If URL synchronization
 
 **Response `204`:** `null`
 
-**When the web server refuses the change** (`POST`, `PUT` and `DELETE` on a domain): `500` with `code: web_server_config_refused` and a `reference`. The files and the domain list are back as they were. The reason is often a mistake in a rule file of another site, because the test reads the whole server. `code: web_server_reload_failed` is different: the change is saved and passed the test, only the reload failed.
+**When the web server refuses the change** (`POST`, `PUT` and `DELETE` on a domain): `500` with `code: web_server_config_refused`, `reference`, `step` (`test_config`, `write_config`, `read_config`) and `reason` (may be `null`). The files and the domain list are back as they were. The reason is often an invalid rule of another site, because the test reads the whole server; that is why it is not a `422`. `code: web_server_config_not_restored` (`step: restore_config`): the change was refused and the previous files could not be put back; the domain list is as before, nothing was reloaded. `code: web_server_reload_failed` (`step: reload`) is different: the change is saved and passed the test, only the reload failed. `503` with `code: server_busy`: another change of the same site is running, nothing was changed.
 
 ---
 
@@ -1785,7 +1785,9 @@ The application's own vhost files only, never a shared server file: nginx/Apache
 
 `source`: `user` (saved in the editor) · `restore` · `reset` · `panel` (another screen rewrote the vhost: domain, SSL, web root, PHP, …) · `outside` (changed without the panel) · `initial`. Newest 50 kept per application (`SERVER_WEB_CONFIG_HISTORY_LIMIT`).
 
-**While a certificate is being issued** (`pending` or `issuing`, for at most ten minutes in one state) the vhost is about to be rewritten, so reading the files, test, save, reset and restore answer `409` with the reason; History stays readable. The application resource says so as `web_config_waiting`.
+**While a certificate is being issued** (`pending` or `issuing`, for at most ten minutes in one state) the vhost is about to be rewritten, so reading the files, test, save, reset and restore answer `409` with `code: certificate_pending` and the reason; History stays readable. The application resource says so as `web_config_waiting`. A certificate that waited longer and finds an edit saved since it was requested is not installed (`failed`, reason `site_edited`); the edit stays.
+
+**`revision_id`** (optional, on save): the `current_revision_id` the edit started from. When the vhost has another version by now, `409` with `code: changed_meanwhile` and nothing is written.
 
 **Refused lines** (`422` on `files`, one sentence per line with file and line number). Only lines that differ from what the panel itself would write are checked, so the default vhost always passes: loading modules (`load_module`, `LoadModule`), including other files, embedded scripting (Lua/Perl/njs), piped logs, log files outside the site's log folder or home, `root`/`alias`/`DocumentRoot`/`Directory`/`vhRoot`/`docRoot` outside the site's home, the web server's temp paths, FastCGI/proxy sockets (`unix:`), `PHP_VALUE`/`PHP_ADMIN_VALUE`/`php_admin_*`, certificates outside `/etc/letsencrypt` and `/etc/ssl`, and on OpenLiteSpeed `path`/`cmd`/`extUser`/`setUIDMode` and similar. A seatbelt, not a sandbox.
 

@@ -10,6 +10,7 @@ return [
         'empty_file' => ':file darf nicht leer sein.',
         'busy' => 'Eine andere vhost-Änderung läuft gerade. Versuche es gleich noch einmal.',
         'certificate_pending' => 'Verfügbar, sobald das SSL-Zertifikat ausgestellt ist. Das dauert meist etwa eine Minute.',
+        'changed_meanwhile' => 'Die Konfiguration dieser Website wurde geändert, seit Sie die Seite geöffnet haben, zum Beispiel durch ein neues Zertifikat. Kopieren Sie Ihren Text, laden Sie die Seite neu und speichern Sie noch einmal.',
         'current_revision' => 'Die aktuelle Version kann nicht gelöscht werden.',
         'no_vhost' => 'Diese Anwendung hat auf diesem Server noch keinen vhost.',
     ],
