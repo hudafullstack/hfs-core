@@ -72,15 +72,22 @@ class UptimeKumaInstaller extends AbstractNodeInstaller implements ApplicationUp
      *
      * Once an administrator exists Kuma refuses the event, which closes the first-run page.
      * Credentials travel on stdin. "Already initialized" counts as done, so a retry succeeds.
+     *
+     * Without a password there is nothing to do: the panel forgets it after the first complete setup,
+     * so Kuma has its administrator, and it would only refuse an empty password as too weak.
      */
     public function afterStart(Application $application, string $documentRoot): void
     {
         $settings = $application->installSettings();
 
+        if (($settings['admin_password'] ?? '') === '') {
+            return;
+        }
+
         $this->runWithNode('create_admin', $application, ['node', '-e', self::SETUP_SCRIPT], $documentRoot, input: json_encode([
             'port' => (int) ($application->app_port ?: 3001),
             'username' => (string) ($settings['admin_username'] ?? 'admin'),
-            'password' => (string) ($settings['admin_password'] ?? ''),
+            'password' => (string) $settings['admin_password'],
         ], JSON_THROW_ON_ERROR));
     }
 

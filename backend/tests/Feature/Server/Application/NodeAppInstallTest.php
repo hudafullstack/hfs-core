@@ -1301,6 +1301,16 @@ describe('Retry setup of an installed application', function () {
             ->and(writtenTo('/home/apps/uptimekuma/public_html/index.html'))->toBeNull();
     });
 
+    it('finishes Uptime Kuma too when it was set up completely before and its password is forgotten', function () use ($ran) {
+        $app = oneClickApp('uptimekuma', ['admin_username' => 'boss']);
+        $app->forceFill(['steps' => ['install_app', 'create_admin'], 'status' => 'failed', 'install_secrets' => null])->save();
+
+        app(ApplicationProvisioner::class)->provision($app);
+
+        // Kuma judges the password before it says that it already has an administrator.
+        expect($ran('socket.io-client'))->toBeFalse()->and($ran('npm run setup'))->toBeFalse();
+    });
+
     it('installs an npm application again: its step is recorded before npm has finished', function (string $type) use ($ran) {
         $app = oneClickApp($type);
         $app->forceFill(['steps' => ['install_app'], 'status' => 'failed'])->save();
