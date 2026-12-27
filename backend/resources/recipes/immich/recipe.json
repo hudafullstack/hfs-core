@@ -20,21 +20,21 @@
     "docs_url": "https://docs.immich.app/",
     "images": {
         "app": {
-            "ref": "ghcr.io/immich-app/immich-server:v3.3.1@sha256:db996e352359771c6a3db121a0ed8761516b22f727fc092a0f46dcfef82c1bc1",
+            "ref": "ghcr.io/immich-app/immich-server:v3.4.3@sha256:28d427a66d98fd2812211fb596639eab213d3450472b458601cf8de8d2e81440",
             "tested": [
-                "ghcr.io/immich-app/immich-server:v3.3.1@sha256:db996e352359771c6a3db121a0ed8761516b22f727fc092a0f46dcfef82c1bc1"
+                "ghcr.io/immich-app/immich-server:v3.4.3@sha256:28d427a66d98fd2812211fb596639eab213d3450472b458601cf8de8d2e81440"
             ]
         },
         "ml": {
-            "ref": "ghcr.io/immich-app/immich-machine-learning:v3.3.1@sha256:513c831cfb010ad319341a0c86b42c575a0d5b688d3e8cae346ee624074a58ed",
+            "ref": "ghcr.io/immich-app/immich-machine-learning:v3.4.3@sha256:a8a8c972335745250e80b45d4bbaa5f011c3d66f17729f4ecb0ce9147d07525d",
             "tested": [
-                "ghcr.io/immich-app/immich-machine-learning:v3.3.1@sha256:513c831cfb010ad319341a0c86b42c575a0d5b688d3e8cae346ee624074a58ed"
+                "ghcr.io/immich-app/immich-machine-learning:v3.4.3@sha256:a8a8c972335745250e80b45d4bbaa5f011c3d66f17729f4ecb0ce9147d07525d"
             ]
         },
         "cache": {
-            "ref": "valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d",
+            "ref": "valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd",
             "tested": [
-                "valkey/valkey:9@sha256:c123e3715db63d06d4ad6964884037aa0d5d4d703939b9929954112889708e1d"
+                "valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd"
             ]
         },
         "db": {
@@ -87,10 +87,10 @@
     "hook": null,
     "notes": [
         "The first visitor who completes Getting Started becomes the administrator. Claim the instance immediately; additional users are created by the administrator.",
-        "Immich v3.3.1 stores uploads in /data. CPU machine learning uses /cache; the release-specific PostgreSQL image includes VectorChord and pgvectors. All persistent storage uses separate named volumes, with no host mounts or hardware acceleration.",
+        "Immich v3.4.3 stores uploads in /data. CPU machine learning uses /cache; the release-specific PostgreSQL image includes VectorChord and pgvectors. All persistent storage uses separate named volumes, with no host mounts or hardware acceleration.",
         "Only the Immich server publishes a loopback port. PostgreSQL and Valkey stay private; TZ=Etc/UTC replaces the upstream /etc/localtime host mount.",
         "Upstream requires at least 6GB RAM for the stack, recommends 8GB, and requires x86-64-v2 on amd64 for machine learning v3. The application floor and ML limit are 2g each; PostgreSQL is explicitly limited to 2g because upstream requires at least 2GB when resource-limited. Measured live (8GB box): server peaks at about 58% just after first start and idles near 40%; ML holds about 1GB (48%) once its models are loaded; PostgreSQL about 25%.",
         "The panel nginx upload limit follows the application post_max_size setting, which defaults to 128M. A single photo or video larger than that is rejected until the existing application setting is raised.",
-        "Exact release images and upstream dependency digests were verified for linux/amd64. Verified live on Ubuntu 24.04 and 26.04: every image ref below is in its tested list. Machine learning downloads its models on first use, so the container needs outbound internet."
+        "Machine learning downloads its models on first use, so the container needs outbound internet."
     ]
 }
