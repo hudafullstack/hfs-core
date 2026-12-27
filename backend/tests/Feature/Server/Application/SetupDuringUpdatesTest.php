@@ -124,7 +124,7 @@ describe('starting from nothing', function () {
         'a site from before this was recorded' => [['unfinished_setup' => null]],
         'a site whose application is installed' => [['steps' => ['install_app', 'configure']]],
         'a site without an installer' => [['site_type' => 'php']],
-        'a container site' => [['serving_profile' => 'container']],
+        'a container site' => [['serving_profile' => 'docker']],
     ]);
 
     it('never forgets that a site has been active', function () {

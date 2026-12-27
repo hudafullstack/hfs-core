@@ -254,7 +254,7 @@ class ProvisionApplication implements ShouldBeUnique, ShouldQueue
     {
         $installer = app(InstallerManager::class)->installerFor($application);
 
-        if ($installer === null || $application->serving_profile === 'container') {
+        if ($installer === null || $application->serving_profile === 'docker') {
             return $provisioner->provision($application);
         }
 

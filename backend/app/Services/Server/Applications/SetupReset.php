@@ -22,7 +22,9 @@ use Throwable;
  * 🔴 It deletes data, so it only ever touches a site whose setup never finished:
  *  - `unfinished_setup` is set when the panel creates a one-click site and cleared the moment the site
  *    is active ({@see Application::booted()}). Null, also for every site from before the column: hands off.
- *  - an application whose own installer finished is kept too; its retry only does what came after.
+ *  - an application whose own installer finished is kept too. Its steps say so, and the next attempt clears
+ *    `unfinished_setup` for good before it forgets them ({@see ProvisionProgress::open()}).
+ *  - a container site (`docker`) is never touched: its data is in volumes and in files the owner edits.
  *  - a setup that never got to its first step has nothing to delete.
  *  - only the database this setup created is deleted, never one somebody attached to the site.
  */
@@ -41,7 +43,7 @@ class SetupReset
     {
         return $application->unfinished_setup !== null
             && $application->status !== ApplicationStatus::Active
-            && $application->serving_profile !== 'container'
+            && $application->serving_profile !== 'docker'
             && $this->installers->hasInstaller((string) $application->site_type)
             && (array) $application->steps !== []
             && ! in_array('install_app', (array) $application->steps, true);

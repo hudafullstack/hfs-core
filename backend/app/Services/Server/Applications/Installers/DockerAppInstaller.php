@@ -358,6 +358,15 @@ class DockerAppInstaller implements SiteInstaller
         // (`POSTGRES_PASSWORD` and `MYSQL_*` apply to an EMPTY data directory only).
         // `$stored + $fresh`, in that order: PHP's `+` keeps the LEFT operand on a shared key.
         $secrets = $this->storedSecrets($application) + $this->generate($type);
+        $compose = $this->render($type, $application, $this->url($application), $secrets, $documentRoot);
+
+        // A retry after a panel update, while the site's containers are up: they and their volumes stay on
+        // the versions they were made with. A recipe with newer ones is for new sites.
+        $stored = (string) $application->compose;
+
+        if (trim($stored) !== '' && $this->images($stored) !== $this->images($compose) && $this->containers->running($application, $documentRoot)) {
+            return;
+        }
 
         // Files the app cannot start without, bind-mounted into the site's directory. Written
         // before the compose file, so a failure stops provisioning rather than producing a
@@ -370,14 +379,17 @@ class DockerAppInstaller implements SiteInstaller
             // Stored before the render that uses them, so a failure part-way
             // leaves the panel knowing what the file on disk contains.
             'docker_secrets' => $secrets,
-            'compose' => $this->render(
-                $type,
-                $application,
-                $this->url($application),
-                $secrets,
-                $documentRoot,
-            ),
+            'compose' => $compose,
         ])->save();
+    }
+
+    /** @return list<string> the images a compose file names, sorted */
+    private function images(string $compose): array
+    {
+        preg_match_all('/^\s*image:\s*["\']?([^\s"\'#]+)/m', $compose, $found);
+        sort($found[1]);
+
+        return $found[1];
     }
 
     /**

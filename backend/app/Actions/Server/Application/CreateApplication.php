@@ -100,7 +100,7 @@ class CreateApplication
                     'rendering_type' => $data['rendering_type'] ?? null,
                     'status' => ApplicationStatus::Pending,
                     // Until the site is active for the first time, a retry may start from nothing.
-                    'unfinished_setup' => $servingProfile !== 'container' && app(InstallerManager::class)->hasInstaller($type->name()) ? [] : null,
+                    'unfinished_setup' => $servingProfile !== 'docker' && app(InstallerManager::class)->hasInstaller($type->name()) ? [] : null,
                     'system_user_id' => $data['system_user_id'],
                     // A type's declared fields that are real columns (typeSettings() skips those).
                     // Spread FIRST so the explicit entries below win: otherwise a type declaring
