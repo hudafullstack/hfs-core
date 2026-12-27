@@ -4,6 +4,7 @@ use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Http\Resources\ApplicationResource;
 use App\Jobs\CheckContainer;
 use App\Models\Application;
+use App\Models\ApplicationRun;
 use App\Models\ServerCapability;
 use App\Models\SystemUser;
 use App\Models\User;
@@ -903,5 +904,116 @@ describe('the way back after a refused change', function () {
         ($this->putBack)(180);
 
         expect($this->application->fresh()->container_status)->toBe('exited');
+    });
+});
+
+describe('a site that answers too late for its check', function () {
+    beforeEach(function () {
+        $this->failure = ['reason' => 'container_not_answering', 'params' => ['seconds' => 150], 'log' => 'migrating', 'at' => '2026-12-27T04:00:00+00:00'];
+        $this->application->forceFill(['container_status' => 'not_answering', 'last_failure' => $this->failure])->save();
+        $this->look = fn () => $this->artisan('containers:look-again')->assertSuccessful();
+        $this->now = fn (): array => $this->application->fresh()->only(['container_status', 'last_failure']);
+        $this->asked = fn (ArrayObject $ran): int => count(array_filter($ran->getArrayCopy(), fn (array $args) => $args[0] === 'curl'));
+    });
+
+    it('is running again once it answers, after one question and without starting anything', function (string $status) {
+        Sleep::fake();
+        $this->application->forceFill(['container_status' => $status])->save();
+        $ran = fakeReadinessBox(['curl' => '302']);
+
+        ($this->look)();
+
+        expect(($this->now)())->toBe(['container_status' => 'running', 'last_failure' => null])
+            ->and(($this->asked)($ran))->toBe(1);
+        Sleep::assertNeverSlept();
+        foreach ($ran as $args) {
+            expect(array_intersect(['up', 'start', 'restart', 'pull', 'down', 'stop'], $args))->toBe([]);
+        }
+
+        // Nothing is left to ask about.
+        $ran = fakeReadinessBox();
+        ($this->look)();
+        expect($ran)->toHaveCount(0);
+    })->with(['not_answering', 'restarting']);
+
+    it('keeps its state and reason while it does not', function (array $box) {
+        fakeReadinessBox($box);
+
+        ($this->look)();
+
+        expect(($this->now)())->toBe(['container_status' => 'not_answering', 'last_failure' => $this->failure]);
+    })->with([
+        'no answer' => [['curl' => '000']],
+        'nothing measured' => [['curl' => '']],
+        'still starting' => [['curl' => '200', 'health' => 'starting']],
+        'unhealthy' => [['curl' => '200', 'health' => 'unhealthy']],
+        'between two restarts' => [['curl' => '200', 'state' => 'restarting']],
+    ]);
+
+    it('does not ask a site that is no candidate', function (array $site) {
+        $this->application->forceFill($site)->save();
+        $before = ($this->now)();
+        $ran = fakeReadinessBox();
+
+        ($this->look)();
+
+        expect($ran)->toHaveCount(0)->and(($this->now)())->toBe($before);
+    })->with([
+        'exited' => [['container_status' => 'exited']],
+        'stopped or never checked' => [['container_status' => null]],
+        'running' => [['container_status' => 'running']],
+        'paused' => [['disabled_at' => '2026-12-27 04:00:00']],
+        'being set up' => [['status' => 'provisioning']],
+        'not a container' => [['serving_profile' => 'php']],
+    ]);
+
+    it('leaves a redeploy that is on its way alone', function () {
+        ApplicationRun::create(['application_id' => $this->application->id, 'kind' => ApplicationRun::CONTAINER_REDEPLOY, 'status' => ApplicationRun::RUNNING, 'started_at' => now()]);
+        $ran = fakeReadinessBox();
+
+        ($this->look)();
+
+        expect($ran)->toHaveCount(0);
+    });
+
+    it('gives a change made meanwhile the last word', function (array $change) {
+        fakeReadinessBox();
+        $containers = Mockery::mock(ContainerSupervisor::class)->makePartial();
+        $containers->shouldReceive('health')->andReturn(null);
+        $containers->shouldReceive('crashLooping')->andReturnUsing(function () use ($change) {
+            Application::query()->whereKey($this->application->id)->update($change);
+
+            return false;
+        });
+        app()->instance(ContainerSupervisor::class, $containers);
+
+        ($this->look)();
+
+        expect($this->application->fresh()->only(array_keys($change)))->toBe($change)
+            ->and($this->application->fresh()->container_status)->not->toBe('running');
+    })->with(['another check' => [['container_status' => 'exited']], 'another port' => [['app_port' => 3999]], 'a deploy' => [['container_status' => null]]]);
+
+    it('stops looking after a while when many sites are down, and one broken site stops no other', function () {
+        foreach (range(1, 9) as $n) {
+            $this->application->replicate()->forceFill(['name' => "Memos {$n}", 'slug' => "memos-{$n}", 'domain' => "memos-{$n}.test", 'app_port' => 3001 + $n])->save();
+        }
+        $this->freezeTime();
+        $looks = 0;
+        $check = Mockery::mock(ContainerReadinessCheck::class);
+        $check->shouldReceive('answersAgain')->andReturnUsing(function () use (&$looks) {
+            $this->travel(5)->seconds();
+
+            return ++$looks === 1 ? throw new RuntimeException('docker is away') : false;
+        });
+        app()->instance(ContainerReadinessCheck::class, $check);
+
+        ($this->look)();
+
+        // 20 seconds of 5 each.
+        expect($looks)->toBe(4);
+    });
+
+    it('is looked at by the scheduler', function () {
+        $this->artisan('schedule:list')->expectsOutputToContain('containers:look-again')->assertSuccessful();
     });
 });

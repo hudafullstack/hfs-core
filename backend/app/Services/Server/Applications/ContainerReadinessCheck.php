@@ -204,6 +204,47 @@ class ContainerReadinessCheck
     }
 
     /**
+     * One short look at a site that did not answer when it was checked: records `running` when it does by
+     * now, and otherwise changes nothing.
+     */
+    public function answersAgain(Application $application, string $documentRoot, ContainerSupervisor $containers): bool
+    {
+        $port = (int) $application->app_port;
+
+        if ($port <= 0) {
+            return false;
+        }
+
+        // As in verify(): a site still starting is not asked for `/`.
+        $health = $containers->health($application, $documentRoot);
+
+        if (in_array($health, ['starting', 'unhealthy'], true)) {
+            return false;
+        }
+
+        $nonHttp = trim((string) $application->compose) === '' && $this->speaksOtherProtocol($application) && $this->imageServes($application);
+
+        // Here only an answer counts: with nothing written, nothing was measured.
+        $answers = $nonHttp
+            ? $containers->running($application, $documentRoot)
+            : (int) $this->probe($application, $port, 3) > 0;
+
+        // One that restarts again and again answers in between.
+        if (! $answers || $containers->crashLooping($application, $documentRoot)) {
+            return false;
+        }
+
+        // Only the state that was looked at: a change or a deploy meanwhile has the last word.
+        return Application::query()
+            ->whereKey($application->id)
+            ->where('status', $application->status)
+            ->where('container_status', $application->container_status)
+            ->where('app_port', $application->app_port)
+            ->whereNull('disabled_at')
+            ->update(['container_status' => 'running', 'last_failure' => null]) === 1;
+    }
+
+    /**
      * Whether the container port is one a non-HTTP service owns.
      *
      * By port, because through docker-proxy a database that drops the request looks exactly like a
