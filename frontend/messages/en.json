@@ -6923,6 +6923,12 @@
         "descManaged": "The panel's default. Saving your own version makes it custom.",
         "descCustom": "Your own version. A change on Domains and SSL, PHP, web root or the protection screens replaces it with the panel's default."
       },
+      "rulesFolder": {
+        "keep": "Rules that should always stay belong in a .conf file in this folder. The panel never changes your files there.",
+        "access": "Add the file over SSH with sudo, then reload the web server.",
+        "rewrites": "Rewrite rules go in its <code>rewrites</code> subfolder.",
+        "copy": "Copy folder path"
+      },
       "unsavedHere": "Unsaved changes in this file",
       "copy": "Copy",
       "compare": "Compare with default",

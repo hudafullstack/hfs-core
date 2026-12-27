@@ -6923,6 +6923,12 @@
         "descManaged": "La configuration par défaut du panneau. Enregistrer votre propre version la rend personnalisée.",
         "descCustom": "Votre propre version. Une modification dans Domaines et SSL, PHP, racine web ou les écrans de protection la remplace par celle du panneau."
       },
+      "rulesFolder": {
+        "keep": "Les règles à conserver en permanence vont dans un fichier .conf de ce dossier. Le panneau n'y modifie jamais vos fichiers.",
+        "access": "Ajoutez le fichier via SSH avec sudo, puis rechargez le serveur web.",
+        "rewrites": "Les règles de réécriture vont dans le sous-dossier <code>rewrites</code>.",
+        "copy": "Copier le chemin du dossier"
+      },
       "unsavedHere": "Modifications non enregistrées dans ce fichier",
       "copy": "Copier",
       "compare": "Comparer avec la version par défaut",

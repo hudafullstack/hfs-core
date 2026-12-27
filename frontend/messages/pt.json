@@ -6923,6 +6923,12 @@
         "descManaged": "O padrão do painel. Salvar sua própria versão a torna personalizada.",
         "descCustom": "Sua própria versão. Uma alteração em Domínios e SSL, PHP, diretório raiz web ou nas telas de proteção a substitui pelo padrão do painel."
       },
+      "rulesFolder": {
+        "keep": "As regras que devem permanecer sempre ficam em um arquivo .conf nesta pasta. O painel nunca altera seus arquivos ali.",
+        "access": "Adicione o arquivo via SSH com sudo e depois recarregue o servidor web.",
+        "rewrites": "As regras de reescrita ficam na subpasta <code>rewrites</code>.",
+        "copy": "Copiar o caminho da pasta"
+      },
       "unsavedHere": "Alterações não salvas neste arquivo",
       "copy": "Copiar",
       "compare": "Comparar com o padrão",

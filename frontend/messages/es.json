@@ -6923,6 +6923,12 @@
         "descManaged": "La configuración predeterminada del panel. Si guarda su propia versión, pasa a ser personalizada.",
         "descCustom": "Su propia versión. Un cambio en Dominios y SSL, PHP, raíz web o en las pantallas de protección la sustituye por la predeterminada del panel."
       },
+      "rulesFolder": {
+        "keep": "Las reglas que deban conservarse siempre van en un archivo .conf dentro de esta carpeta. El panel nunca modifica sus archivos ahí.",
+        "access": "Añada el archivo por SSH con sudo y, después, recargue el servidor web.",
+        "rewrites": "Las reglas de reescritura van en la subcarpeta <code>rewrites</code>.",
+        "copy": "Copiar la ruta de la carpeta"
+      },
       "unsavedHere": "Cambios sin guardar en este archivo",
       "copy": "Copiar",
       "compare": "Comparar con la predeterminada",

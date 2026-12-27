@@ -12,6 +12,7 @@ export const webConfigSchema = z.object({
   mode: z.enum(["managed", "custom"]).catch("managed"),
   web_server: z.string().nullish(),
   current_revision_id: z.number().nullish(),
+  rules_folder: z.string().nullish(),
   files: z.array(webConfigFileSchema).default([]),
   default_files: z.array(webConfigFileSchema).default([]),
 });
