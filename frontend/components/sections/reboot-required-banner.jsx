@@ -52,7 +52,8 @@ export function RebootRequiredBanner({ canManage }) {
           </Button>
 
           <Button asChild variant="ghost" size="sm" className="h-8 md:h-7">
-            <Link href="/settings/maintenance">{t("options")}</Link>
+            {/* On every page: loading the settings beforehand would run apt's slow update check each time. */}
+            <Link href="/settings/maintenance" prefetch={false}>{t("options")}</Link>
           </Button>
         </span>
       ) : null}
