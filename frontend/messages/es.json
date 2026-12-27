@@ -4195,9 +4195,9 @@
       "checkAgain": "Comprobar de nuevo",
       "startedAgo": "Comenzó {ago}. La mayoría de las aplicaciones están listas en unos minutos; un instalador de un clic tarda más.",
       "retryAsk": {
-        "title": "¿Empezar la instalación desde cero?",
+        "title": "¿Empezar la configuración desde cero?",
         "files": "! Se elimina todo lo que hay en la carpeta de este sitio",
-        "database": "! Se elimina la base de datos que creó esta instalación",
+        "database": "! Se elimina la base de datos que creó esta configuración",
         "save": "- Guarda antes los archivos que hayas puesto ahí",
         "confirm": "Eliminar y reintentar"
       },

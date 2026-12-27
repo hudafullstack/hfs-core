@@ -4198,7 +4198,7 @@
         "title": "Einrichtung ganz neu beginnen?",
         "files": "! Alles im Ordner dieser Website wird gelöscht",
         "database": "! Die Datenbank, die diese Einrichtung angelegt hat, wird gelöscht",
-        "save": "- Sichere vorher Dateien, die du selbst dort abgelegt hast",
+        "save": "- Sichern Sie vorher Dateien, die Sie selbst dort abgelegt haben",
         "confirm": "Löschen und neu beginnen"
       },
       "retryFailed": "Die Einrichtung konnte nicht erneut gestartet werden.",

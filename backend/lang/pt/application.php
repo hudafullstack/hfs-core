@@ -233,7 +233,7 @@ return [
     ],
 
     'setup_notice' => [
-        'system_updates' => 'O Ubuntu está a instalar as suas próprias atualizações neste servidor. A instalação começa sozinha quando terminarem, normalmente em poucos minutos.',
+        'system_updates' => 'O Ubuntu está instalando as próprias atualizações neste servidor. A configuração começa sozinha quando elas terminarem, normalmente em poucos minutos.',
     ],
 
     'failure_reason' => [

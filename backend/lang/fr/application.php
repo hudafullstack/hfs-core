@@ -233,7 +233,7 @@ return [
     ],
 
     'setup_notice' => [
-        'system_updates' => 'Ubuntu installe ses propres mises à jour sur ce serveur. L’installation démarrera d’elle-même ensuite, en général dans quelques minutes.',
+        'system_updates' => 'Ubuntu installe ses propres mises à jour sur ce serveur. La configuration démarrera d’elle-même ensuite, en général dans quelques minutes.',
     ],
 
     'failure_reason' => [
