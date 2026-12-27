@@ -45,7 +45,7 @@ class AddDomain
         // A redirect is served from its own server block, so the config has to
         // be rewritten either way — an alias joins the existing block, a
         // redirect adds one.
-        $this->vhost->execute($application);
+        $this->vhost->executeOrUndo($application, fn () => $domain->delete());
 
         $this->activityLogger->log('application.domain_added', $application, [
             'domain' => $domain->domain,

@@ -9,4 +9,6 @@ return [
 
     'reload_failed' => 'Ihre Änderung wurde gespeichert und hat den Konfigurationstest bestanden, aber der Webserver wurde nicht neu geladen und verwendet noch die vorherigen Einstellungen. Starten Sie den Webserver unter „Dienste“ neu oder prüfen Sie sein Protokoll.',
 
+    'config_refused' => 'Der Webserver hat diese Änderung nicht angenommen, daher wurde nichts geändert. Der Grund kann ein Fehler in einer Regeldatei sein, auch in der einer anderen Website. „Testen“ unter „Webkonfiguration“ nennt die Datei und die Zeile.',
+
 ];

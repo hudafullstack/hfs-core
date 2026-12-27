@@ -9,4 +9,6 @@ return [
 
     'reload_failed' => 'Your change was saved and passed the configuration test, but the web server did not reload, so it is still serving the previous settings. Restart the web server from Services, or check its log.',
 
+    'config_refused' => 'The web server did not accept this change, so nothing was changed. The reason can be a mistake in a rule file, also one of another site. Test under Web Configuration names the file and the line.',
+
 ];

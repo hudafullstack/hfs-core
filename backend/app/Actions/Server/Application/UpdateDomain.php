@@ -64,10 +64,14 @@ class UpdateDomain
             return $domain;
         }
 
+        $before = $domain->getRawOriginal();
         $domain->save();
 
         // A redirect has its own server block, so every change here alters the rendered config.
-        $this->vhost->execute($domain->application->fresh(['domains']));
+        $this->vhost->executeOrUndo(
+            $domain->application->fresh(['domains']),
+            fn () => $domain->setRawAttributes($before)->save(),
+        );
 
         $this->activityLogger->log('application.domain_updated', $domain->application, [
             'domain' => $domain->domain,

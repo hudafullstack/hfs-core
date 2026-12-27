@@ -1,0 +1,179 @@
+<?php
+
+use App\Enums\DomainType;
+use App\Models\ActivityLog;
+use App\Models\Application;
+use App\Models\ApplicationDomain;
+use App\Models\ServerCapability;
+use App\Models\SystemUser;
+use App\Models\User;
+use App\Services\Server\WebServers\WebServerManager;
+use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Process;
+
+/*
+ * A domain change the web server refuses is taken back, on disk and in the database. The config
+ * test reads the whole server, so another site's broken rule file refuses it too. The row used to
+ * stay: the customer was told no, and the next change that succeeded put the domain live.
+ */
+beforeEach(function () {
+    $this->seed(PermissionSeeder::class);
+    $this->admin = User::factory()->admin()->create();
+    $this->home = sys_get_temp_dir().'/sv-oss-refused-'.getmypid();
+    $this->shared = '/usr/local/lsws/conf/httpd_config.conf';
+
+    config([
+        'server.web_server_drivers.nginx.sites_available_dir' => '/etc/nginx/sites-available',
+        'server.web_server_drivers.nginx.sites_dir' => '/etc/nginx/sites-enabled',
+        'server.web_server_drivers.apache.sites_available_dir' => '/etc/apache2/sites-available',
+        'server.web_server_drivers.apache.sites_dir' => '/etc/apache2/sites-enabled',
+        'server.web_server_drivers.openlitespeed.shared_config' => $this->shared,
+    ]);
+
+    $systemUser = SystemUser::create(['username' => 'refuser', 'home_path' => $this->home, 'shell' => '/bin/bash', 'sudo' => false]);
+
+    $this->application = Application::forceCreate([
+        'system_user_id' => $systemUser->id,
+        'name' => 'Shop', 'slug' => 'shop', 'domain' => 'shop.example.com',
+        'site_type' => 'wordpress', 'serving_profile' => 'php', 'php_version' => '8.4',
+        'web_root' => '/', 'status' => 'active',
+    ]);
+    $this->application->domains()->create(['domain' => 'shop.example.com', 'type' => DomainType::Primary]);
+    $this->alias = $this->application->domains()->create([
+        'domain' => 'www.example.com', 'type' => DomainType::Alias, 'dns_verified_at' => now(), 'dns_resolved_ip' => '192.0.2.1',
+    ]);
+
+    $this->disk = new ArrayObject([$this->shared => "listener Default {\n  address                 *:80\n  secure                  0\n}\n"]);
+    $this->broken = new ArrayObject;
+    fakeRefusingServer($this->disk, $this->broken);
+});
+
+/** Files live in `$disk`; `$broken['test']` refuses the config test, `$broken['reload']` the reload. */
+function fakeRefusingServer(ArrayObject $disk, ArrayObject $broken): void
+{
+    Process::fake(function ($process) use ($disk, $broken) {
+        $args = $process->command[0] === 'sudo' ? array_slice($process->command, 2) : $process->command;
+        $bin = basename($args[0] ?? '');
+        $line = implode(' ', $args);
+
+        if ($bin === 'cat') {
+            return isset($disk[$args[1]])
+                ? Process::result(output: $disk[$args[1]])
+                : Process::result(exitCode: 1, errorOutput: "cat: {$args[1]}: No such file or directory");
+        }
+
+        if ($bin === 'tee') {
+            $disk[$args[1]] = (string) $process->input;
+        }
+
+        if ($bin === 'cp' && isset($disk[$args[count($args) - 2]])) {
+            $disk[end($args)] = $disk[$args[count($args) - 2]];
+        }
+
+        if ($bin === 'rm') {
+            unset($disk[end($args)]);
+        }
+
+        if (isset($broken['test']) && (preg_match('/^(nginx -t|(apachectl|apache2ctl) (configtest|-t))/', $bin.' '.($args[1] ?? '')) || preg_match('#openlitespeed\S* -t#', $line))) {
+            return Process::result(exitCode: 1, output: '[ERROR] broken.conf:1', errorOutput: '[ERROR] broken.conf:1');
+        }
+
+        if (isset($broken['reload']) && str_contains($line, 'reload')) {
+            return Process::result(exitCode: 1, errorOutput: 'reload failed');
+        }
+
+        // No links, and no v7 folders: OpenLiteSpeed then registers the site in its shared file.
+        if ($bin === 'test' && (($args[1] ?? '') === '-L' || str_contains($line, '-ols'))) {
+            return Process::result(exitCode: 1);
+        }
+
+        if ($bin === 'ls' || $bin === 'find') {
+            return Process::result(exitCode: 1, errorOutput: 'No such file or directory');
+        }
+
+        return Process::result();
+    });
+}
+
+function refusedUrl(string $suffix = ''): string
+{
+    return '/api/applications/'.test()->application->id.'/domains'.$suffix;
+}
+
+/** The site is live with its alias before anything breaks. */
+function siteIsLive(string $webServer): string
+{
+    // The recorded server decides, not the config.
+    ServerCapability::create([
+        'stack' => ['nginx' => 'lemp', 'apache' => 'lamp', 'openlitespeed' => 'ols'][$webServer],
+        'web_server' => $webServer, 'capabilities' => ['php' => true], 'source' => 'installer', 'verified_at' => now(),
+    ]);
+    expect(app(WebServerManager::class)->driver()->name())->toBe($webServer);
+    test()->actingAs(test()->admin)->putJson(refusedUrl('/'.test()->alias->id), ['type' => 'redirect', 'redirect_to' => 'https://old.example.com'])->assertOk();
+    test()->putJson(refusedUrl('/'.test()->alias->id), ['type' => 'alias'])->assertOk();
+
+    return app(WebServerManager::class)->driver()->configPath(test()->application);
+}
+
+/** Without the empty lines at the end: Laravel's fake process drops them from `cat`. */
+function siteConfigs(ArrayObject $disk): array
+{
+    $files = array_filter($disk->getArrayCopy(), fn (string $path) => ! str_ends_with($path, '.panel-bak'), ARRAY_FILTER_USE_KEY);
+    ksort($files);
+
+    return array_map(rtrim(...), $files);
+}
+
+dataset('web servers', ['nginx', 'apache', 'openlitespeed']);
+
+dataset('changes', [
+    'add' => [fn () => test()->postJson(refusedUrl(), ['domain' => 'new.example.com', 'type' => 'alias'])],
+    'change' => [fn () => test()->putJson(refusedUrl('/'.test()->alias->id), ['type' => 'redirect', 'redirect_to' => 'https://example.org'])],
+    'remove' => [fn () => test()->deleteJson(refusedUrl('/'.test()->alias->id))],
+]);
+
+it('takes a refused change back everywhere', function (string $webServer, Closure $change) {
+    $path = siteIsLive($webServer);
+    expect($this->disk[$path])->toContain('www.example.com');
+
+    if ($webServer === 'openlitespeed') {
+        // The path this is about: the site is in the shared file, tested there before ApplyVhost tests.
+        expect($this->disk[$this->shared])->toContain('www.example.com');
+    }
+
+    $files = siteConfigs($this->disk);
+    $rows = ApplicationDomain::query()->orderBy('id')->get()->map->getRawOriginal()->map(fn ($row) => array_diff_key($row, ['updated_at' => 1]))->all();
+    $logged = ActivityLog::count();
+
+    $this->broken['test'] = true;
+    $change()->assertStatus(500)
+        ->assertJsonPath('code', 'web_server_config_refused')
+        ->assertJsonPath('message', __('errors/web-server.config_refused'))
+        ->assertJsonStructure(['reference']);
+
+    expect(ApplicationDomain::query()->orderBy('id')->get()->map->getRawOriginal()->map(fn ($row) => array_diff_key($row, ['updated_at' => 1]))->all())->toEqual($rows)
+        ->and(siteConfigs($this->disk))->toBe($files)
+        ->and(ActivityLog::count())->toBe($logged);
+
+    // Once the mistake is gone the same change goes through.
+    unset($this->broken['test']);
+    expect($change()->isSuccessful())->toBeTrue();
+})->with('web servers')->with('changes');
+
+it('keeps the change when only the reload failed, and says so', function (string $webServer) {
+    $path = siteIsLive($webServer);
+    $this->broken['reload'] = true;
+
+    $this->postJson(refusedUrl(), ['domain' => 'new.example.com', 'type' => 'alias'])
+        ->assertStatus(500)
+        ->assertJsonPath('code', 'web_server_reload_failed');
+
+    expect($this->disk[$path])->toContain('new.example.com')
+        ->and($this->application->domains()->where('domain', 'new.example.com')->exists())->toBeTrue();
+})->with(['nginx', 'apache']);
+
+it('has the message in every language', function () {
+    foreach (['en', 'es', 'de', 'fr', 'pt', 'ja', 'ru', 'hi'] as $locale) {
+        expect(__('errors/web-server.config_refused', [], $locale))->not->toBe('errors/web-server.config_refused');
+    }
+});

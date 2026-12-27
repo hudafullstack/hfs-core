@@ -9,4 +9,6 @@ return [
 
     'reload_failed' => 'A alteração foi guardada e passou no teste de configuração, mas o servidor web não recarregou e continua a usar as definições anteriores. Reinicie o servidor web em Serviços ou consulte o respetivo registo.',
 
+    'config_refused' => 'O servidor web não aceitou esta alteração, então nada foi alterado. O motivo pode ser um erro em um arquivo de regras, inclusive de outro site. “Testar” em Configuração web mostra o arquivo e a linha.',
+
 ];

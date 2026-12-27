@@ -1628,6 +1628,8 @@ The transition is atomic from the caller's point of view. If URL synchronization
 
 **Response `204`:** `null`
 
+**When the web server refuses the change** (`POST`, `PUT` and `DELETE` on a domain): `500` with `code: web_server_config_refused` and a `reference`. The files and the domain list are back as they were. The reason is often a mistake in a rule file of another site, because the test reads the whole server. `code: web_server_reload_failed` is different: the change is saved and passed the test, only the reload failed.
+
 ---
 
 ## Application — Certificate

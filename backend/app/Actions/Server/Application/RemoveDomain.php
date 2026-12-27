@@ -38,9 +38,14 @@ class RemoveDomain
         $name = $domain->domain;
         $type = $domain->type->value;
 
+        $row = $domain->getRawOriginal();
         $domain->delete();
 
-        $this->vhost->execute($application->fresh(['domains']));
+        // Back under its own id, so links to it stay valid.
+        $this->vhost->executeOrUndo(
+            $application->fresh(['domains']),
+            fn () => ApplicationDomain::query()->insert($row),
+        );
 
         $this->activityLogger->log('application.domain_removed', $application, [
             'domain' => $name,

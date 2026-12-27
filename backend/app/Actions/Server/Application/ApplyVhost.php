@@ -3,12 +3,16 @@
 namespace App\Actions\Server\Application;
 
 use App\Exceptions\Server\Application\ProvisioningFailedException;
+use App\Exceptions\Server\WebServer\WebServerConfigRefusedException;
+use App\Exceptions\Server\WebServer\WebServerReloadFailedException;
 use App\Models\Application;
 use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\ManagedFile;
 use App\Services\Server\ServerOpsResult;
 use App\Services\Server\WebConfig\WebConfigHistory;
 use App\Services\Server\WebServers\WebServerManager;
+use Closure;
+use Throwable;
 
 /**
  * Rewrite one application's web-server configuration and put it live: write, test, reload.
@@ -50,9 +54,19 @@ class ApplyVhost
         $history = app(WebConfigHistory::class);
         $history->beforePanelWrite($application);
 
-        $written = $history->quietly(fn () => $driver->apply($application->load('domains'), $documentRoot));
+        try {
+            $written = $history->quietly(fn () => $driver->apply($application->load('domains'), $documentRoot));
+        } catch (Throwable $exception) {
+            $this->restore($application, $previous);
+
+            throw $exception;
+        }
 
         if ($written->failed()) {
+            // Some files may hold the change already. On OpenLiteSpeed a refused config test ends
+            // here too: the driver tests while it registers the site in the shared file.
+            $this->restore($application, $previous);
+
             throw new ProvisioningFailedException('write_config', $written->reference);
         }
 
@@ -71,6 +85,33 @@ class ApplyVhost
         }
 
         $history->recordPanelWrite($application);
+    }
+
+    /**
+     * For a change already saved in the database: when its configuration is not accepted, `$undo`
+     * takes it back. Kept, the next change that succeeds would put a refused one live.
+     *
+     * A failed reload is not undone: the tested configuration is on disk and agrees with the database.
+     *
+     * @throws WebServerConfigRefusedException|WebServerReloadFailedException
+     */
+    public function executeOrUndo(Application $application, Closure $undo): void
+    {
+        try {
+            $this->execute($application);
+        } catch (ProvisioningFailedException $exception) {
+            if ($exception->step === 'reload') {
+                throw new WebServerReloadFailedException($exception->reference);
+            }
+
+            $undo();
+
+            throw new WebServerConfigRefusedException($exception->reference);
+        } catch (Throwable $exception) {
+            $undo();
+
+            throw $exception;
+        }
     }
 
     /**

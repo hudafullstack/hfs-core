@@ -9,4 +9,6 @@ return [
 
     'reload_failed' => 'El cambio se guardó y superó la prueba de configuración, pero el servidor web no se recargó y sigue usando la configuración anterior. Reinicia el servidor web desde Servicios o revisa su registro.',
 
+    'config_refused' => 'El servidor web no aceptó este cambio, así que no se cambió nada. El motivo puede ser un error en un archivo de reglas, también en el de otro sitio. «Probar» en Configuración web indica el archivo y la línea.',
+
 ];
