@@ -9,6 +9,7 @@ use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\Applications\ContainerReadinessCheck;
 use App\Services\Server\Applications\ContainerSupervisor;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Throwable;
 
 /**
@@ -33,17 +34,27 @@ class LookAgainAtContainers extends Command
 
     protected $description = 'Ask the container sites that did not answer once more, and note the ones that do';
 
-    public function handle(ContainerSupervisor $containers, ContainerReadinessCheck $check, ApplicationProvisioner $provisioner): int
+    /** Asked by the scheduler, so a server without such a site doesn't start PHP for nothing. */
+    public static function due(): bool
     {
-        $sites = Application::with('systemUser')
+        return self::sites()->exists();
+    }
+
+    /** @return Builder<Application> */
+    private static function sites(): Builder
+    {
+        return Application::query()
             ->where('serving_profile', 'docker')
             ->where('status', ApplicationStatus::Active->value)
             ->whereNull('disabled_at')
             ->whereIn('container_status', self::STATES)
             // A redeploy that is on its way records its own result.
-            ->whereNotIn('id', ApplicationRun::query()->inFlight()->select('application_id'))
-            ->inRandomOrder()
-            ->get();
+            ->whereNotIn('id', ApplicationRun::query()->inFlight()->select('application_id'));
+    }
+
+    public function handle(ContainerSupervisor $containers, ContainerReadinessCheck $check, ApplicationProvisioner $provisioner): int
+    {
+        $sites = self::sites()->with('systemUser')->inRandomOrder()->get();
 
         $until = now()->addSeconds(self::BUDGET_SECONDS);
         $back = 0;

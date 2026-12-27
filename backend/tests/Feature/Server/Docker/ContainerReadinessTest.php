@@ -12,6 +12,7 @@ use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\Applications\ContainerReadinessCheck;
 use App\Services\Server\Applications\ContainerSupervisor;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
@@ -1013,7 +1014,14 @@ describe('a site that answers too late for its check', function () {
         expect($looks)->toBe(4);
     });
 
-    it('is looked at by the scheduler', function () {
+    it('is looked at by the scheduler, but only while there is such a site', function () {
         $this->artisan('schedule:list')->expectsOutputToContain('containers:look-again')->assertSuccessful();
+        $event = collect(app(Schedule::class)->events())->firstOrFail(fn ($event): bool => str_contains((string) $event->command, 'containers:look-again'));
+
+        $this->application->forceFill(['container_status' => 'running'])->save();
+        expect($event->filtersPass(app()))->toBeFalse();
+
+        $this->application->forceFill(['container_status' => 'not_answering'])->save();
+        expect($event->filtersPass(app()))->toBeTrue();
     });
 });

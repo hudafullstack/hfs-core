@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\LookAgainAtContainers;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -93,7 +94,8 @@ Schedule::command('applications:close-stranded')->everyFiveMinutes()->withoutOve
 
 // A container site that answered too late for its check stayed "not answering" until somebody restarted
 // or changed it. One short question each; see LookAgainAtContainers.
-Schedule::command('containers:look-again')->everyFiveMinutes()->withoutOverlapping(10);
+Schedule::command('containers:look-again')->everyFiveMinutes()->withoutOverlapping(10)
+    ->when(fn (): bool => LookAgainAtContainers::due());
 
 // Prepared backup downloads (SFTP/FTP): a whole site plus database copied to the panel's disk,
 // promised for an hour. Every five minutes so "an hour" is about that.
