@@ -3,11 +3,13 @@
 import { useTranslations } from "next-intl";
 import { FailurePanel } from "@/components/ui/failure-panel";
 import { RetryButton } from "@/components/ui/retry-button";
+import { useCrashReport } from "@/lib/crash-reports/use-crash-report";
 import { RateLimitedCard } from "@/components/sections/rate-limited";
 import { isRateLimited } from "@/lib/api/rate-limited";
 
 export default function AppError({ error, reset }) {
   const t = useTranslations("errors");
+  useCrashReport(error);
 
   if (isRateLimited(error)) {
     return (

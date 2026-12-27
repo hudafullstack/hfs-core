@@ -83,6 +83,7 @@ it('takes everything private out, and leaves what we need', function (string $pr
     'memory' => ['Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)', 'Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)'],
     'the database of the panel' => ['SQLSTATE[HY000]: General error: 5 database is locked', 'SQLSTATE[HY000]: General error: 5 database is locked'],
     'a class' => ['Class "App\Services\Missing" not found', 'Class "App\Services\Missing" not found'],
+    'versions and abbreviations' => ['Composer v2.8.1 (e.g. 2.8.2-dev) wants PHP 8.4.23', 'Composer v2.8.1 (e.g. 2.8.2-dev) wants PHP 8.4.23'],
     'a method' => ['Call to undefined method App\Models\Application::blue()', 'Call to undefined method App\Models\Application::blue()'],
     'a type' => [
         'App\Services\Thing::for(): Return value must be of type string, null returned',
@@ -108,6 +109,15 @@ it('names a file of the panel from its own folder on', function () {
         ->and(anonymous('in '.base_path('app/Models/User.php').':53'))->toBe('in app/Models/User.php:53')
         // Data in the panel's folder is not code.
         ->and(anonymous('cannot read '.base_path('storage/app/private/exports/acme.sql')))->not->toContain('acme');
+});
+
+it('can still be read when a site has an everyday name', function () {
+    Application::factory()->create(['name' => 'app', 'slug' => 'app', 'domain' => 'app.example']);
+    Application::factory()->create(['name' => 'test', 'slug' => 'test', 'domain' => 'test.example']);
+
+    expect(anonymous('App\Services\Thing::for(): Argument #1 must be of type string, called in '.base_path('app/Models/User.php').' on line 5'))
+        ->toBe('App\Services\Thing::for(): Argument #1 must be of type string, called in app/Models/User.php on line 5')
+        ->and(anonymous('the latest application of app'))->toBe('the latest application of <site>');
 });
 
 it('never lets more through than the limit, and cuts before a word rather than in it', function () {

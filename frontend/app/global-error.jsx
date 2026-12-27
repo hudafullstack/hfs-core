@@ -6,6 +6,7 @@ import { RotateCw } from "lucide-react";
 import { locales, defaultLocale } from "@/i18n/routing";
 import { FailurePanel } from "@/components/ui/failure-panel";
 import { Button } from "@/components/ui/button";
+import { useCrashReport } from "@/lib/crash-reports/use-crash-report";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
@@ -30,6 +31,7 @@ export default function GlobalError({ error }) {
   const [copy, setCopy] = useState(null);
   const [locale, setLocale] = useState(defaultLocale);
   const [dark] = useState(prefersDark);
+  useCrashReport(error);
 
   useEffect(() => {
     let live = true;

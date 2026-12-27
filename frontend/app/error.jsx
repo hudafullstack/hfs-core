@@ -3,10 +3,12 @@
 import { useTranslations } from "next-intl";
 import { FailurePanel } from "@/components/ui/failure-panel";
 import { RetryButton } from "@/components/ui/retry-button";
+import { useCrashReport } from "@/lib/crash-reports/use-crash-report";
 
 // A layout's session errors reach the parent boundary, not its own error.jsx.
 export default function RootError({ error, reset }) {
   const t = useTranslations("errors");
+  useCrashReport(error);
 
   return (
     <FailurePanel

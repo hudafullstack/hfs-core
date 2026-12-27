@@ -76,7 +76,7 @@ class AnonymousText
         $this->code = $code;
         $text = $this->begin($text, 8 * $limit);
 
-        foreach (['credentials', 'links', 'accounts'] as $net) {
+        foreach (['credentials', 'links', 'accounts', 'code'] as $net) {
             $text = $this->{$net}($text);
         }
 
@@ -101,7 +101,7 @@ class AnonymousText
         // Laravel prints a failed statement with its values.
         $text = preg_replace('/\(Connection: [^\n]*/', '(…)', $text) ?? '';
 
-        foreach (['credentials', 'links', 'accounts'] as $net) {
+        foreach (['credentials', 'links', 'accounts', 'code'] as $net) {
             $text = $this->{$net}($text);
         }
 
@@ -224,6 +224,18 @@ class AnonymousText
         return $this->replace('~(?<![\w.])[\w.+-]+@[\w-]+(?![\w.])~u', $text, fn (array $m): string => $this->hold(in_array($m[0], ['root@localhost', 'class@anonymous'], true) ? $m[0] : '<account>'));
     }
 
+    /** Our classes and files, before the names: with a site called "app" they could not be read any more. */
+    private function code(string $text): string
+    {
+        $text = $this->replace('/\\\\?(?:[A-Z]\w*\\\\)+\w+(?:(?:::|->)\w+(?:\(\))?)?/', $text, fn (array $m): string => $this->hold($m[0]));
+
+        return $this->replace('#(?<![\w.-])/?(?:[\w.@-]+/)+[\w.@-]+\.php\b#', $text, function (array $m): string {
+            $ours = self::inPanel($m[0]);
+
+            return $ours === null ? $m[0] : $this->hold($ours);
+        });
+    }
+
     /** @param  list<string>  $values */
     private function names(string $text, array $values): string
     {
@@ -311,7 +323,8 @@ class AnonymousText
         return $this->replace('~(?<![\w.@/$\x02-])[\p{L}\d_-]+(?:\.[\p{L}\d_-]+)+(?![\w/])~u', $text, function (array $m): string {
             $name = $m[0];
 
-            if (preg_match('/\A\d+(?:\.\d+)+(?:[-+~][\w.-]+)?\z/', $name) === 1 || $this->isFolder($name) || $this->isOurs($name)
+            // A version, or an abbreviation such as "e.g".
+            if (preg_match('/\A(?:v?\d+(?:\.\d+)+(?:[-+~][\w.-]+)?|\p{L}(?:\.\p{L})+)\z/u', $name) === 1 || $this->isFolder($name) || $this->isOurs($name)
                 || $this->hosted(mb_strtolower($name), [...self::DOWNLOADS, ...self::SERVICES])) {
                 return $this->hold($name);
             }

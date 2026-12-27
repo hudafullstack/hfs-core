@@ -59,6 +59,8 @@ class CrashReporter
                 $place = trim($request->method().' '.($request->route()?->uri() ?? ''));
 
                 if ($e instanceof FatalError) {
+                    // PHP is already on its way out, and what filled the memory is still in it.
+                    @ini_set('memory_limit', (string) (memory_get_usage(true) + 64 * 1024 * 1024));
                     $this->error('api', $e, $place);
                 } else {
                     // After the answer has gone out: nobody waits for this.

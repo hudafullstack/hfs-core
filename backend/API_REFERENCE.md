@@ -8343,6 +8343,57 @@ Server-operation records use `feature`, `operation`, `exit_code`, `command`, `du
 
 **Background failures:** failed queued jobs and failed scheduled tasks are listed too — `operation` `job.failed` / `schedule.failed`, `message` "A background job failed." / "A scheduled task failed.", `command` the job class or the command, `exit_code` for a command, `error` the cause. An API 500 entry now uses the same `reference` the user was shown.
 
+
+---
+
+## Admin — Crash reports
+
+The panel can report its own errors to its makers (`config/crash_reports.php`, a GlitchTip or Sentry project). **Nothing is noted or sent before an administrator has said yes.** A panel that carries a white label from Central has no crash reports: `offered` is `false`, the other two endpoints answer `404`, and the interface shows nothing about them. The same is true while Central has not said whose name the panel carries, and with an empty `CRASH_REPORTS_DSN`.
+
+Private data is taken out on the server, before a report is even stored: names from the panel's own database, addresses, links, paths and every quoted value (`app/Services/CrashReports/AnonymousText.php`). The same error is one report a day with a counter, at most 20 different ones a day.
+
+### GET `/admin/crash-reports/setting`
+**Permission:** `access-admin` (view)
+
+```json
+{"crash_reports": {"offered": true, "enabled": null, "decided_at": null, "sent": 0}}
+```
+
+`enabled` is `null` until somebody has answered; ask then. `sent` counts what was sent and is still listed (90 days).
+
+---
+
+### PUT `/admin/crash-reports/setting`
+**Permission:** `access-admin` (manage) | **Throttle:** 10/min | not for Central's token (`403`)
+
+`{"enabled": true}` or `{"enabled": false}`. A no also drops what was noted but not sent yet. Answers like `GET`.
+
+---
+
+### GET `/admin/crash-reports`
+**Permission:** `access-admin` (view)
+
+```json
+{"crash_reports": {
+  "offered": true, "enabled": true, "decided_at": "28-12-2026 10:15:00", "sent": 1,
+  "panel_id": "3f0c…", "keep_days": 90,
+  "reports": [{
+    "id": 4, "kind": "api", "title": "TypeError: …", "place": "PUT api/server/php/{version}",
+    "times": 3, "first_at": "28-12-2026 10:20:00", "last_at": "28-12-2026 11:02:00", "sent_at": null,
+    "event": {"platform": "php", "exception": {"values": []}, "tags": {}, "extra": {}}
+  }]
+}}
+```
+
+The 50 latest. `event` is word for word what is sent; `sent_at: null` means it waits. `kind` is one of `api | job | command | setup | update | page`. `panel_id` is the random number in every report of this panel, for somebody who wants them deleted.
+
+---
+
+### POST `/crash-reports/page`
+**Auth:** any signed-in user | **Throttle:** 5/min
+
+For the interface itself, when one of its pages has crashed: `name` (required), `message`, `stack`, `page`, `side` (`browser | server`). Always `204`, whether crash reports are on or not. Only the places in the interface's own files, the cleaned message and the pattern of the page are kept.
+
 ---
 
 ## Activity Log Types & Verbs
