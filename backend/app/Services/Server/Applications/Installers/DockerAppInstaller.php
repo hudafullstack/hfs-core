@@ -101,8 +101,9 @@ class DockerAppInstaller implements SiteInstaller
         $type = $this->typeFor($application);
 
         // Nothing to reconcile for an app that is never told its address (Metabase, Wiki.js keep it in
-        // their database), so a re-render would restart a container for no reason.
-        if ($type === null || ! $type->knowsItsAddress()) {
+        // their database), so a re-render would restart a container for no reason. Unless this site's
+        // file names it: from an earlier recipe (Open WebUI until v8.0.4) or in a line of the owner's.
+        if ($type === null || (! $type->knowsItsAddress() && ! $this->namesItsAddress($application))) {
             return;
         }
 
@@ -215,18 +216,32 @@ class DockerAppInstaller implements SiteInstaller
     {
         $old = (string) parse_url($from, PHP_URL_HOST);
         $new = (string) parse_url($to, PHP_URL_HOST);
-        $end = '(?![a-z0-9-]|\.[a-z0-9])';
-        $name = fn (string $host): string => '~(?<![a-z0-9@._-])(?<!(?<!/)/)'.preg_quote($host, '~').$end.'~i';
 
-        return implode("\n", array_map(function (string $line) use ($from, $to, $old, $new, $end, $name): string {
-            if ($old !== $new && preg_match($name($new), $line) === 1) {
+        return implode("\n", array_map(function (string $line) use ($from, $to, $old, $new): string {
+            if ($old !== $new && preg_match($this->hostPattern($new), $line) === 1) {
                 return $line;
             }
 
-            $line = (string) preg_replace('~'.preg_quote($from, '~').$end.'~i', $to, $line);
+            $line = (string) preg_replace('~'.preg_quote($from, '~').self::HOST_END.'~i', $to, $line);
 
-            return $old === $new ? $line : (string) preg_replace($name($old), $new, $line);
+            return $old === $new ? $line : (string) preg_replace($this->hostPattern($old), $new, $line);
         }, explode("\n", $compose)));
+    }
+
+    /** Nothing after a host that would make it a longer name. */
+    private const HOST_END = '(?![a-z0-9-]|\.[a-z0-9])';
+
+    /** A host as an address, not inside a longer name, a mail address or a path. */
+    private function hostPattern(string $host): string
+    {
+        return '~(?<![a-z0-9@._-])(?<!(?<!/)/)'.preg_quote($host, '~').self::HOST_END.'~i';
+    }
+
+    private function namesItsAddress(Application $application): bool
+    {
+        $host = (string) $application->domain;
+
+        return $host !== '' && preg_match($this->hostPattern($host), (string) $application->compose) === 1;
     }
 
     /**

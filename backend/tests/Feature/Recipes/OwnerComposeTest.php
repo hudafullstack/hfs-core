@@ -138,8 +138,42 @@ it('repairs a file that still has the old name on the next panel update', functi
         ->and($this->published)->toBe([$site->fresh()->compose]);
 });
 
-it('puts the owner\'s file back when the new main domain cannot be served', function () {
-    $site = ownerSite();
+/** Open WebUI as v8.0.4 installed it: its file still held the address, today's recipe has none. */
+function siteFromAnEarlierRecipe(string $extra = "\n      WEBUI_URL: \"https://example.test\"\n      CORS_ALLOW_ORIGIN: \"https://example.test\""): Application
+{
+    $site = recipeInstall(recipeSite('openwebui', ['docker_secrets' => null]));
+    expect($site->compose)->not->toContain('://example.test');
+    ApplicationDomain::create(['application_id' => $site->id, 'domain' => $site->domain, 'type' => DomainType::Primary]);
+    $text = (string) preg_replace('/^    environment:$/m', '    environment:'.$extra, (string) $site->compose, 1);
+    $site->update(['status' => 'active', 'compose' => $text]);
+    ownerDisk($text);
+
+    return $site->fresh();
+}
+
+it('lets a file that names the address follow the main domain although today\'s recipe has none', function () {
+    $site = siteFromAnEarlierRecipe();
+    $before = $site->compose;
+
+    app(DockerAppInstaller::class)->syncUrl($site, $site->url());
+    expect($this->published)->toBe([]);
+
+    app(DockerAppInstaller::class)->syncUrl($site, 'https://second.test');
+
+    expect($this->published)->toBe([$site->fresh()->compose])
+        ->and($site->fresh()->compose)->toBe(str_replace('://example.test', '://second.test', $before));
+});
+
+it('does not restart an app that is never told its address when the main domain changes', function () {
+    $site = siteFromAnEarlierRecipe("\n      EXTRA: \"me@example.test in /srv/example.test\"");
+    $before = $site->compose;
+
+    app(DockerAppInstaller::class)->syncUrl($site, 'https://second.test');
+
+    expect($this->published)->toBe([])->and($site->fresh()->compose)->toBe($before);
+});
+
+it('puts the owner\'s file back when the new main domain cannot be served', function (Application $site) {
     $before = $site->compose;
     $alias = ApplicationDomain::create(['application_id' => $site->id, 'domain' => 'second.test', 'type' => DomainType::Alias]);
     $vhost = Mockery::mock(ApplyVhost::class);
@@ -152,6 +186,6 @@ it('puts the owner\'s file back when the new main domain cannot be served', func
     expect($site->fresh()->domain)->toBe('example.test')
         ->and($site->fresh()->compose)->toBe($before)
         ->and($this->published)->toHaveCount(2)
-        ->and($this->published[0])->toContain('url: https://second.test')
+        ->and($this->published[0])->toContain('https://second.test')
         ->and($this->published[1])->toBe($before);
-});
+})->with(['today\'s recipe' => [fn () => ownerSite()], 'an earlier recipe' => [fn () => siteFromAnEarlierRecipe()]]);
