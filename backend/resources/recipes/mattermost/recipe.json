@@ -25,9 +25,9 @@
             ]
         },
         "db": {
-            "ref": "postgres:16.16-alpine",
+            "ref": "postgres:16-alpine",
             "tested": [
-                "postgres:16.16-alpine"
+                "postgres:16-alpine"
             ]
         }
     },
