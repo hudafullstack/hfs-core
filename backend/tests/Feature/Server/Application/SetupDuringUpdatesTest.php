@@ -17,6 +17,7 @@ use App\Services\Server\Settings\SystemUpdatesActivity;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\ProcessResult;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -275,6 +276,17 @@ describe('the setup', function () {
 
         expect(($this->run)(($this->site)(['steps' => []]))->status)->toBe(ApplicationStatus::Active)->and($calls->count)->toBe(1);
         Sleep::assertSleptTimes(2);
+    });
+
+    it('keeps waiting while the updates restart Redis', function () {
+        ($this->server)();
+        ($this->updates)(2);
+        Cache::shouldReceive('put', 'forget', 'get')->andThrow(new RedisException('Connection refused'));
+
+        app(SetupWindow::class)->wait(($this->site)());
+
+        Sleep::assertSleptTimes(2);
+        expect(SetupWindow::isWaiting(1))->toBeFalse();
     });
 
     it('does not repeat a setup when nobody knows whether the database server was restarted', function (array $answers) {

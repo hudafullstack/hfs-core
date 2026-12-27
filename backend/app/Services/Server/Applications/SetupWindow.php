@@ -41,17 +41,18 @@ class SetupWindow
 
         try {
             for ($waited = 0; $waited < self::limit() && $this->updates->mayBeRunning(); $waited += self::EVERY_SECONDS) {
-                Cache::put($key, true, 60);
+                // Only for the sentence on the page: the updates restart Redis too, and that must not end the setup.
+                rescue(fn () => Cache::put($key, true, 60), report: false);
                 Sleep::for(self::EVERY_SECONDS)->seconds();
             }
         } finally {
-            Cache::forget($key);
+            rescue(fn () => Cache::forget($key), report: false);
         }
     }
 
     public static function isWaiting(int $applicationId): bool
     {
-        return (bool) Cache::get(self::key($applicationId));
+        return (bool) rescue(fn () => Cache::get(self::key($applicationId)), false, report: false);
     }
 
     /** When each database server last started. Null when systemd did not say. */
