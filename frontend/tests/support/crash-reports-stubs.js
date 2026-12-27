@@ -3,7 +3,13 @@ export const answerCrashReports = (enabled) => globalThis.__crashReports.answer(
 export const read = async (path, _schema, options) => {
   globalThis.__crashReports.reads.push(options?.searchParams ? { path, ...options.searchParams } : path);
   const data = await globalThis.__crashReports.responses[path];
-  return { data: data ?? null, failed: !data };
+  return { data: data ?? null, failed: !data, status: data ? 200 : (globalThis.__crashReports.status ?? 500) };
+};
+export const notFound = () => {
+  throw new Error("not found");
+};
+export const redirect = (address) => {
+  throw new Error(`redirect ${address}`);
 };
 export const getBranding = async () => ({ name: "ServerAvatar" });
 export const usePathname = () => globalThis.__crashReports.pathname;

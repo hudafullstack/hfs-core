@@ -29,9 +29,11 @@ class HarmlessWords
         }
 
         preg_match_all('/[A-Z]+(?![a-z])|[A-Z]?[a-z]+/', $word, $parts);
+        // `x86_64` has one letter alone; `x7k2p9q4` could be a password.
+        $letters = 0;
 
         foreach ($parts[0] as $part) {
-            if (strlen($part) > 1 && ! isset($this->words()[strtolower($part)])) {
+            if (strlen($part) === 1 ? ++$letters > 2 : ! isset($this->words()[strtolower($part)])) {
                 return false;
             }
         }

@@ -3,6 +3,7 @@
 namespace App\Services\CrashReports;
 
 use App\Support\CommandRedactor;
+use Composer\Autoload\ClassLoader;
 use Illuminate\Support\Arr;
 
 /**
@@ -15,12 +16,13 @@ use Illuminate\Support\Arr;
  */
 class AnonymousText
 {
-    /** Where packages and programs come from: the whole link says what could not be fetched. */
+    /** Where packages and programs come from: the link says what could not be fetched. */
     private const DOWNLOADS = [
         'packages.sury.org', 'archive.ubuntu.com', 'security.ubuntu.com', 'ports.ubuntu.com', 'keyserver.ubuntu.com', 'esm.ubuntu.com', 'deb.nodesource.com', 'nodejs.org',
         'registry.npmjs.org', 'repo.packagist.org', 'packagist.org', 'getcomposer.org', 'api.wordpress.org', 'downloads.wordpress.org', 'wordpress.org', 'downloads.joomla.org',
         'download.nextcloud.com', 'packaging.moodle.org', 'download.moodle.org', 'repo.mysql.com', 'repo.mongodb.org', 'www.mongodb.org', 'pgp.mongodb.com', 'apt.postgresql.org',
         'download.docker.com', 'repo.litespeed.sh', 'rpms.litespeedtech.com', 'www.php.net', 'curl.se', 'curl.haxx.se', 'react.dev', 'nextjs.org',
+        'ppa.launchpadcontent.net', 'ppa.launchpad.net', 'letsencrypt.org', 'community.letsencrypt.org',
     ];
 
     /** Services whose links hold names of the customer (a repository, an image, an account): only the host stays. */
@@ -45,11 +47,17 @@ class AnonymousText
         'wp-content', 'wp-admin', 'wp-includes', 'plugins', 'themes', 'uploads', 'wp-config.php', 'index.php', 'index.html', 'composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'artisan', '.env', '.git',
         '.ssh', 'authorized_keys', '.cache', '.npm', '.next', 'standalone', 'static', 'chunks', 'server', 'frontend', 'compose.yml', 'docker-compose.yml', 'compose.panel.yml', 'database.sqlite', 'docker', 'containers', 'volumes', 'overlay2', 'containerd',
         'archive', 'accounts', 'fullchain.pem', 'privkey.pem', 'cert.pem', 'chain.pem', 'mods-enabled', 'mods-available', 'snippets', 'modules', 'modules-enabled', 'pool.d', 'cli', 'cgi', 'php.ini', 'www.conf', 'my.cnf', 'sources', 'preferences.d',
-        'null', 'stdin', 'stdout', 'stderr', 'fd', 'cgroup', 'meminfo', 'self', 'net', 'multi-user.target.wants', '8g-firewall.conf', 'ai-bot-blocker.conf', 'rewrites', 'openlitespeed', 'apache', 'nginx',
+        'null', 'stdin', 'stdout', 'stderr', 'fd', 'ibdata1', 'ibtmp1', 'ib_logfile0', 'ib_logfile1', 'cgroup', 'meminfo', 'self', 'net', 'multi-user.target.wants', '8g-firewall.conf', 'ai-bot-blocker.conf', 'rewrites', 'openlitespeed', 'apache', 'nginx',
     ];
 
+    /** Words with a slash that are no folders. */
+    private const PAIRS = 'TCP/IP|SSL/TLS|HTTP/\d(?:\.\d)?|[Ii]/[Oo]|[Ii]nput/[Oo]utput|[Rr]ead/[Ww]rite|and/or|N/A';
+
+    /** What may stand behind a number of any length. */
+    private const UNITS = 'bytes|KB|MB|GB|ms|seconds';
+
     /** Words in brackets or quotes that are no values. */
-    private const PLAIN = ['emerg', 'alert', 'crit', 'error', 'warn', 'warning', 'notice', 'info', 'debug', 'yes', 'no', 'true', 'false', 'null', 'localhost', 'root', 'www-data', 'utf8', 'utf8mb4', 'get', 'post', 'put', 'patch', 'delete', 'string', 'int', 'array', 'object', 'main'];
+    private const PLAIN = ['emerg', 'alert', 'crit', 'error', 'warn', 'warning', 'notice', 'info', 'debug', 'yes', 'no', 'true', 'false', 'null', 'localhost', 'root', 'www-data', 'utf8', 'utf8mb4', 'get', 'post', 'put', 'patch', 'delete', 'string', 'int', 'array', 'object', 'main', 'input', 'output', 'forward', 'nat', 'docker-user'];
 
     /** @var list<string> pieces that are done, so that no later net touches them */
     private array $held = [];
@@ -114,6 +122,8 @@ class AnonymousText
     {
         // Laravel quotes a failed statement with its values, and others quote Laravel.
         $text = preg_replace('/\(Connection: [^\n]*/', '(…)', $text) ?? '';
+        // mysqldump puts the whole sentence of the server in quotes.
+        $text = preg_replace('/(\bGot error: \d+: )"([^\n]*)"(?= when\b|\s*$)/m', '$1$2', $text) ?? '';
         // PostgreSQL shows the row it stumbled over in lines of its own.
         $text = preg_replace('/^\s*(?:DETAIL|CONTEXT|STATEMENT|QUERY|LINE \d+):.*$/mu', '', $text) ?? '';
 
@@ -241,7 +251,7 @@ class AnonymousText
             $path = preg_replace('~\A[^/?#]*|[?#].*\z~s', '', $rest) ?? '';
 
             return $this->hold(match (true) {
-                $this->hosted($host, self::DOWNLOADS) => $m[1].'://'.$host.$path,
+                $this->hosted($host, self::DOWNLOADS) => $m[1].'://'.$host.$this->pathOfPackage($path),
                 $this->hosted($host, self::SERVICES) => $m[1].'://'.$host.($path === '' ? '' : '/<path>'),
                 in_array($host, ['localhost', '127.0.0.1', '0.0.0.0'], true) => $m[1].'://'.$host.($path === '' ? '' : '/<path>'),
                 default => $m[1].'://<domain>',
@@ -254,6 +264,20 @@ class AnonymousText
         ));
     }
 
+    /** `/dists/noble/InRelease`, but `/@<name>` for a package that is somebody's own. */
+    private function pathOfPackage(string $path): string
+    {
+        return implode('/', array_map(function (string $segment): string {
+            foreach (preg_split('/[^\w%]+/', $segment, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $part) {
+                if (! $this->harmless->knows($part)) {
+                    return $this->isKnownWord($segment) ? $segment : '<name>';
+                }
+            }
+
+            return $segment;
+        }, explode('/', $path)));
+    }
+
     private function accounts(string $text): string
     {
         $text = $this->replace('~[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+~u', $text, fn (): string => $this->hold('<email>'));
@@ -262,10 +286,13 @@ class AnonymousText
         return $this->replace('~(?<![\w.])[\w.+-]+@[\w-]+(?![\w.])~u', $text, fn (array $m): string => $this->hold(in_array($m[0], ['root@localhost', 'class@anonymous'], true) ? $m[0] : '<account>'));
     }
 
-    /** A class of ours or of a package: the first part of its name is one Composer knows. */
+    /**
+     * A class of ours or of a package. One that is missing is often just what the error is about: then the
+     * first part has to be a namespace Composer knows, and the others harmless words.
+     */
     private function isClass(string $word): bool
     {
-        if (preg_match('/\A\\\\?([A-Z]\w*)\\\\(?:\w+\\\\)*\w+(?:(?:::|->)\w+(?:\(\))?)?\z/', $word, $m) !== 1) {
+        if (preg_match('/\A\\\\?(([A-Z]\w*)((?:\\\\\w+)+))(?:(?:::|->)(\w+)(?:\(\))?)?\z/', $word, $m) !== 1) {
             return false;
         }
 
@@ -274,7 +301,17 @@ class AnonymousText
             $this->namespaces = array_fill_keys(array_map(fn (string $prefix): string => explode('\\', $prefix)[0], array_keys(is_array($known) ? $known : [])), true) + ['App' => true];
         }
 
-        return isset($this->namespaces[$m[1]]);
+        $exists = array_filter(ClassLoader::getRegisteredLoaders(), fn (ClassLoader $loader): bool => $loader->findFile($m[1]) !== false) !== [];
+
+        return isset($this->namespaces[$m[2]])
+            && ($exists || $this->allKnown($m[3]))
+            && (($m[4] ?? '') === '' || $this->harmless->knows($m[4]) || $this->standsInCode($m[4]));
+    }
+
+    /** Whether every word of the text is a harmless one. */
+    private function allKnown(string $text): bool
+    {
+        return array_filter(preg_split('/\W+/', $text, -1, PREG_SPLIT_NO_EMPTY) ?: [], fn (string $part): bool => ! $this->harmless->knows($part)) === [];
     }
 
     /** Our classes and files, before the names: with a site called "app" they could not be read any more. */
@@ -282,6 +319,8 @@ class AnonymousText
     {
         $text = $this->replace('/\\\\?(?:[A-Z]\w*\\\\)+\w+(?:(?:::|->)\w+(?:\(\))?)?/', $text, fn (array $m): string => $this->isClass($m[0]) ? $this->hold($m[0]) : $m[0]);
         $text = $this->replace('/\bSQLSTATE\[\w{5}\](?: \[\d{4}\])?/', $text, fn (array $m): string => $this->hold($m[0]));
+        // The number of a public key says whose package source it is.
+        $text = $this->replace('/\b(?:NO_PUBKEY|EXPKEYSIG|REVKEYSIG|BADSIG|KEYEXPIRED) [0-9A-F]{8,40}\b/', $text, fn (array $m): string => $this->hold($m[0]));
 
         return $this->replace('#(?<![\w.-])/?(?:[\w.@-]+/)+[\w.@-]+\.php\b#', $text, function (array $m): string {
             $ours = self::inPanel($m[0]);
@@ -317,12 +356,18 @@ class AnonymousText
 
     private function addresses(string $text): string
     {
-        $text = $this->replace('/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d|\w)/', $text, fn (array $m): string => $this->hold(
+        // A day with its time is when something happened, as in every log.
+        $text = $this->replace('~(?<![\w/-])20\d\d[-/]\d\d[-/]\d\d[ T]\d\d:\d\d(?::\d\d)?(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?(?![\w/-])~', $text, fn (array $m): string => $this->hold($m[0]));
+        // Telephones, accounts and days: in groups, each of them would be short enough to pass.
+        $text = $this->replace('~(?<![\w.\x02-])[+(]{0,2}\d+\)?(?:[ /-]\(?\d+\)?){2,}(?![\w\x01])~', $text, fn (array $m): string => strlen((string) preg_replace('/\D+/', '', $m[0])) < 8 ? $m[0] : $this->hold('<number>'));
+
+        // Also with a port behind a dot, and as a part of a host name: ip-203-0-113-7.
+        $text = $this->replace('/(?<![\d.])(?:\d{1,3}\.){3}(?:\d{1,3}(?:\.\d+)*(?!\w)|\*)|(?<!\d)(?:\d{1,3}-){3}\d{1,3}(?!\d)/', $text, fn (array $m): string => $this->hold(
             preg_match('/\A(?:127\.|0\.0\.0\.0|255\.)/', $m[0]) === 1 ? $m[0] : '<address>',
         ));
         $text = $this->replace('/(?<![\w:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![\w:])/i', $text, fn (): string => $this->hold('<address>'));
 
-        return $this->replace('/(?<![\w:.])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*(?![\w:])/i', $text, function (array $m): string {
+        $text = $this->replace('/(?<![\w:.])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*(?![\w:])/i', $text, function (array $m): string {
             preg_match('/(?:(?<!:):|\.)?\z/', $m[0], $after);
             $address = substr($m[0], 0, strlen($m[0]) - strlen($after[0]));
 
@@ -332,10 +377,15 @@ class AnonymousText
                 default => $this->hold('<address>').$after[0],
             };
         });
+
+        // What is left with so many groups is one with a port or a word in front.
+        return $this->replace('/(?<![0-9a-f:.])[0-9a-f]{0,4}(?::[0-9a-f]{0,4}){3,}(?:\.\d+)*(?![0-9a-f])/i', $text, fn (): string => $this->hold('<address>'));
     }
 
     private function paths(string $text): string
     {
+        $text = $this->replace('~(?<![\w/.-])(?:'.self::PAIRS.')(?![\w/-])~', $text, fn (array $m): string => $this->hold($m[0]));
+
         $part = '[\w\p{M}.@+%:,$*~\x01\x02-]';
         $text = $this->replace("#(?<![\\w/\\x02])(?:\\.{0,2}|~)/?(?:{$part}+/)+{$part}*#u", $text, fn (array $m): string => $this->path($m[0]));
 
@@ -362,7 +412,7 @@ class AnonymousText
 
         $segments = array_map(
             // Not isOurs(): a folder can be called like any word that happens to stand in our code.
-            fn (string $segment): string => $segment === '' || $segment === '~' || $this->isKnownWord($segment) || preg_match('/\A(?:\x01\d+\x02)+\z/', $segment) === 1 ? $segment : '<name>',
+            fn (string $segment): string => in_array($segment, ['', '~', '.', '..'], true) || $this->isKnownWord($segment) || preg_match('/\A(?:\x01\d+\x02)+\z/', $segment) === 1 ? $segment : '<name>',
             explode('/', $path),
         );
 
@@ -392,8 +442,13 @@ class AnonymousText
         return $this->replace('~(?<![\w.@/$\x02-])[\p{L}\p{M}\d_-]+(?:\.[\p{L}\p{M}\d_-]+)+(?![\w/])~u', $text, function (array $m): string {
             $name = $m[0];
 
-            // A version, or an abbreviation such as "e.g".
-            if (preg_match('/\A(?:v?\d+(?:\.\d+)+(?:[-+~][\w.-]+)?|\p{L}(?:\.\p{L})+)\z/u', $name) === 1 || $this->isFolder($name) || $this->isOurs($name)
+            // 15.03.1984 is a day, no version.
+            if (preg_match('/\A\d{1,2}\.\d{1,2}\.(?:19|20)\d\d\z/', $name) === 1) {
+                return $this->hold('<number>');
+            }
+
+            // A version, a duration or size, or an abbreviation such as "e.g".
+            if (preg_match('/\A(?:v?\d+(?:\.\d+)+(?:[-+~][\w.-]+)?|\d+\.\d+(?:ms|s|[KMGT]i?B)|\p{L}(?:\.\p{L})+)\z/u', $name) === 1 || $this->isFolder($name) || $this->isOurs($name)
                 || $this->hosted(mb_strtolower($name), [...self::DOWNLOADS, ...self::SERVICES])) {
                 return $this->hold($name);
             }
@@ -404,6 +459,9 @@ class AnonymousText
 
     private function quoted(string $text): string
     {
+        // nginx quotes its own directives; what stands behind one isn't in these messages.
+        $text = $this->replace('/(?<=unknown directive )"(\w+)"|(?<=number of arguments in )"(\w+)"|"(\w+)"(?= directive\b)/', $text, fn (array $m): string => $this->harmless->knows((string) end($m)) ? $this->hold($m[0]) : $m[0]);
+
         foreach ([
             ['(?<![\p{L}\d])"', '(?:[^"\\\\\n]|\\\\.)*+', '"'], ["(?<![\\p{L}\\d])'", "(?:[^'\\n]|'(?=\\p{L}))*+", "'(?![\\p{L}\\d])"], ['`', '[^`\n]*', '`'],
             ['“', '[^”\n]*', '”'], ['„', '[^“”\n]*', '[“”]'], ['‘', '[^’\n]*', '’'], ['«', '[^»\n]*', '»'], ['‹', '[^›\n]*', '›'], ['「', '[^」\n]*', '」'], ['『', '[^』\n]*', '』'],
@@ -424,8 +482,9 @@ class AnonymousText
 
         foreach ($pieces as $i => $piece) {
             if ($i % 2 === 0) {
-                $pieces[$i] = $this->replace('/[\p{L}\p{M}\p{N}_]+(?: ?(?:bytes|KB|MB|GB|ms|seconds)\b)?/u', $piece, fn (array $m): string => match (true) {
-                    preg_match('/\A\d+(?: ?[A-Za-z]+)\z/', $m[0]) === 1, $this->harmless->knows($m[0]), $this->standsInCode($m[0]) => $m[0],
+                $pieces[$i] = $this->replace('/[\p{L}\p{M}\p{N}_]+(?: ?(?:'.self::UNITS.')\b)?/u', $piece, fn (array $m): string => match (true) {
+                    // Only units: `2024schmidt` starts with a number as well.
+                    preg_match('/\A\d+ ?(?:'.self::UNITS.')\z/', $m[0]) === 1, $this->harmless->knows($m[0]), $this->standsInCode($m[0]) => $m[0],
                     preg_match('/\A\d+\z/', $m[0]) === 1 => $this->hold('<number>'),
                     default => $this->hold('<word>'),
                 });
@@ -445,9 +504,15 @@ class AnonymousText
     /** Anything long with letters and digits: tokens, hashes, numbers of records. */
     private function random(string $text): string
     {
-        return $this->replace('~(?<![\w\x02])(?=[\w+/=-]*\d)(?=[\w+/=-]*[A-Za-z])[\w+/=-]{16,}(?![\w\x01])~', $text, fn (array $m): string => $this->hold(
-            $this->isOurs($m[0]) || preg_match('/\A20\d\d_\d\d_\d\d_\d{6}_\w+\z/', $m[0]) === 1 ? $m[0] : '<value>',
-        ));
+        return $this->replace('~(?<![\w\x02])(?=[\w+/=-]*\d)(?=[\w+/=-]*[A-Za-z])[\w+/=-]{16,}(?![\w\x01])~', $text, fn (array $m): string => $this->hold(match (true) {
+            $this->isOurs($m[0]) => $m[0],
+            // A migration of a newer release, whose files are gone again when an update has failed.
+            preg_match('/\A(20\d\d_\d\d_\d\d_\d{6}_)(\w+)\z/', $m[0], $migration) === 1 => $migration[1].implode('_', array_map(
+                fn (string $part): string => $this->harmless->knows($part) ? $part : '<word>',
+                explode('_', $migration[2]),
+            )),
+            default => '<value>',
+        }));
     }
 
     /** @param  list<string>  $hosts */
@@ -492,6 +557,8 @@ class AnonymousText
             }
         }
 
-        return isset($this->folders[$segment]) || preg_match('/\A(?:lsphp|php)?\d[\d.]*\z/', $segment) === 1;
+        return isset($this->folders[$segment]) || preg_match('/\A(?:lsphp|php)?\d[\d.]*\z/', $segment) === 1
+            // What we write into the folders of others, such as panel-real-ip.conf.
+            || (preg_match('/\Apanel-[\w.-]+\z/', $segment) === 1 && $this->allKnown($segment));
     }
 }

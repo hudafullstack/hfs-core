@@ -28,25 +28,29 @@ class PageCrash
     {
         $type = in_array($crash['name'], self::ENGINE, true) || (str_ends_with($crash['name'], 'Error') && $this->harmless->knows($crash['name'])) ? $crash['name'] : 'Error';
         $message = strtok((string) ($crash['message'] ?? ''), "\n") ?: '';
+        $frames = $this->frames((string) ($crash['stack'] ?? ''));
+        // The files of the last two calls: a name the engine quotes stands in one of them.
+        $files = array_values(array_unique(array_column(array_slice($frames, -2), 'filename')));
 
         return [
             'type' => $type,
-            'message' => $this->text->clean($message, 300, in_array($type, self::ENGINE, true) ? self::namesInCode($message) : ''),
+            'message' => $this->text->clean($message, 300, in_array($type, self::ENGINE, true) ? $this->namesInCode($message, $this->interface->source($files)) : ''),
             'page' => $this->interface->page((string) ($crash['page'] ?? '')) ?? '[page]',
             'side' => ($crash['side'] ?? '') === 'server' ? 'server' : 'browser',
-            'frames' => $this->frames((string) ($crash['stack'] ?? '')),
+            'frames' => $frames,
         ];
     }
 
     /**
-     * The names an engine quotes from the code: `Cannot read properties of undefined (reading 'name')`.
-     * A name with a dot is none of them there, it would be a domain used as a key.
+     * The names an engine quotes from the code: `Cannot read properties of undefined (reading 'name')`. Only
+     * those that do stand there: anybody signed in can send us this, and a domain can be used as a key.
      */
-    private static function namesInCode(string $message): string
+    private function namesInCode(string $message, string $source): string
     {
         preg_match_all("/\((?:reading|setting) '([A-Za-z_\$][\w\$]{0,40})'\)|\(evaluating '([\w\$.\[\]()]{1,80})'\)|\A([A-Za-z_\$][\w\$.]{0,80}) is not (?:a function|defined|iterable|a constructor)|'([A-Za-z_\$][\w\$]{0,40})' before initialization/", mb_substr($message, 0, 500), $m);
 
-        return implode(' ', array_filter(array_merge(...array_slice($m, 1))));
+        return implode(' ', array_filter(array_merge(...array_slice($m, 1)), fn (string $name): bool => $name !== ''
+            && preg_match('/\.(?:[a-z]{2}|com|net|org|info|biz|app|dev|shop|site|store|online|blog|cloud)\z/i', $name) !== 1 && $this->standsIn($source, $name)));
     }
 
     /**
@@ -98,5 +102,16 @@ class PageCrash
         }
 
         return $name;
+    }
+
+    private function standsIn(string $source, string $name): bool
+    {
+        foreach (preg_split('/[^\w$]+/', $name, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $part) {
+            if (preg_match('/(?<![\w$])'.preg_quote($part, '/').'(?![\w$])/', $source) !== 1) {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

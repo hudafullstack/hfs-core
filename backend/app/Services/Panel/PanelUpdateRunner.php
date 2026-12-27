@@ -7,6 +7,7 @@ use App\Enums\PanelUpdateStatus;
 use App\Models\PanelUpdate;
 use App\Services\ActivityLogger;
 use App\Services\CrashReports\CrashReporter;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -173,13 +174,30 @@ class PanelUpdateRunner
     /** @param  array<string, mixed>  $state  as the script writes it */
     private function record(PanelUpdate $update, array $state): PanelUpdate
     {
+        // All or nothing: an end that is only half written down would never be looked at again.
+        $ended = DB::transaction(fn (): bool => $this->write($update, $state));
+
+        if ($ended && $state['status'] === 'failed' && ! $update->dry_run) {
+            app(CrashReporter::class)->updateFailed($update);
+        }
+
+        return $update->refresh();
+    }
+
+    /**
+     * Whether this process is the one that wrote down how the update ended.
+     *
+     * @param  array<string, mixed>  $state
+     */
+    private function write(PanelUpdate $update, array $state): bool
+    {
+        $ended = in_array($state['status'], ['succeeded', 'failed'], true);
         $attributes = ['current_step' => (string) $state['step']];
 
         // The update page and the scheduled look can read the same file at the same moment: only one of
         // them writes down how it ended.
-        if (in_array($state['status'], ['succeeded', 'failed'], true)
-            && PanelUpdate::query()->whereKey($update->getKey())->whereIn('status', [PanelUpdateStatus::Pending, PanelUpdateStatus::Running])->update(['finished_at' => now(), 'status' => $state['status']]) !== 1) {
-            return $update->refresh();
+        if ($ended && PanelUpdate::query()->whereKey($update->getKey())->whereIn('status', [PanelUpdateStatus::Pending, PanelUpdateStatus::Running])->update(['finished_at' => now(), 'status' => $state['status']]) !== 1) {
+            return false;
         }
 
         if ($state['status'] === 'running') {
@@ -218,10 +236,6 @@ class PanelUpdateRunner
 
         $update->update($attributes);
 
-        if ($state['status'] === 'failed' && ! $update->dry_run) {
-            app(CrashReporter::class)->updateFailed($update);
-        }
-
-        return $update->refresh();
+        return $ended;
     }
 }

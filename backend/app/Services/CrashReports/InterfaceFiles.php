@@ -29,10 +29,30 @@ class InterfaceFiles
     /** Whether `_next/static/…` or `.next/server/…` is a file of the interface. */
     public function has(string $file): bool
     {
+        return $this->find($file) !== null;
+    }
+
+    /**
+     * What stands in some of its files.
+     *
+     * @param  list<string>  $files
+     */
+    public function source(array $files): string
+    {
+        return implode("\n", array_map(fn (string $file): string => (string) @file_get_contents((string) $this->find($file), length: 3_000_000), $files));
+    }
+
+    private function find(string $file): ?string
+    {
         $file = preg_replace('#\A(?:_next|\.next)/#', '', $file) ?? '';
 
-        return ! str_contains($file, '..')
-            && (is_file($this->folder().'/standalone/.next/'.$file) || is_file($this->folder().'/'.$file));
+        foreach (str_contains($file, '..') ? [] : [$this->folder().'/standalone/.next/'.$file, $this->folder().'/'.$file] as $path) {
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+
+        return null;
     }
 
     private function folder(): string

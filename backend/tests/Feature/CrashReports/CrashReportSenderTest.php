@@ -129,7 +129,7 @@ it('does not repeat a report that is refused for what it is, but still shows it:
         ->and(sendCrashReports())->toBe(0);
 });
 
-it('stops the moment an administrator says no, and keeps what has already gone out', function (int $status, int $kept) {
+it('stops the moment an administrator says no, and keeps what has already gone out', function (int $status) {
     foreach (range(1, 4) as $i) {
         crashReportRow();
     }
@@ -143,8 +143,8 @@ it('stops the moment an administrator says no, and keeps what has already gone o
     sendCrashReports();
 
     Http::assertSentCount(1);
-    expect(CrashReport::count())->toBe($kept);
-})->with(['it arrived' => [200, 1], 'it did not arrive' => [502, 0]]);
+    expect(CrashReport::sole()->sent_at)->not->toBeNull();
+})->with(['it arrived' => 200, 'nobody can tell whether it did' => 502]);
 
 it('asks Central anew before a report leaves, whatever the panel remembers', function (int $minutes, bool $silent) {
     config(['central.url' => 'https://api.central.example']);

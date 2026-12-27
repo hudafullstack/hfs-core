@@ -373,6 +373,29 @@ describe('a setup', function () {
     });
 });
 
+it('looks again at an update whose end could not be written down whole', function () {
+    $dir = storage_path('framework/testing/crash-update-'.getmypid());
+    File::ensureDirectoryExists($dir);
+    $update = PanelUpdate::create(['user_id' => User::factory()->admin()->create()->id, 'status' => 'running', 'dry_run' => false, 'from_version' => '8.0.5', 'to_version' => '8.0.6', 'started_at' => now()]);
+    File::put("{$dir}/update-{$update->id}.json", json_encode(['step' => 'migrate', 'status' => 'failed', 'reason' => 'migrate', 'rolled_back' => true]));
+    app()->instance(UpdateScript::class, Mockery::mock(UpdateScript::class)->shouldReceive('statePath')->andReturn("{$dir}/update-{$update->id}.json")->getMock());
+
+    $locked = true;
+    DB::beforeExecuting(function (string $sql) use (&$locked) {
+        throw_if($locked && str_contains($sql, 'insert into "activity_logs"'), new PDOException('SQLSTATE[HY000]: General error: 5 database is locked'));
+    });
+    rescue(fn () => app(PanelUpdateRunner::class)->reconcile(PanelUpdate::find($update->id)), report: false);
+    expect(CrashReport::count())->toBe(0);
+
+    $locked = false;
+    app(PanelUpdateRunner::class)->reconcile(PanelUpdate::find($update->id));
+    File::deleteDirectory($dir);
+
+    expect($update->refresh()->reason)->toBe('migrate')
+        ->and(CrashReport::count())->toBe(1)
+        ->and(ActivityLog::where('type', 'panel_update')->count())->toBe(1);
+});
+
 it('notes a failed panel update with the end of its log', function () {
     $dir = storage_path('framework/testing/crash-update-'.getmypid());
     File::ensureDirectoryExists($dir);

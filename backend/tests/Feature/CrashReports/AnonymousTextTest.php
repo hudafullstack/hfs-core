@@ -77,13 +77,34 @@ it('takes everything private out, and leaves what we need', function (string $pr
     'every kind of quotation mark' => ['“anna” „berta“ «carla» 「dora」 ‘emma’ `frida` [gerda]', '“<value>” „<value>“ «<value>» 「<value>」 ‘<value>’ `<value>` [<value>]'],
     'letters no English text has' => ['Datei „Müller & Söhne.docx“ für kundé.example fehlt', '<word> „<value>“ <word> <domain> <word>'],
     'an apostrophe is no quotation mark' => ["couldn't find remote ref feature, it isn't there", "couldn't find remote ref feature, it isn't there"],
+    'an error of the disk' => ['SQLSTATE[HY000]: General error: 10 disk I/O error, TCP/IP and HTTP/1.1. too', 'SQLSTATE[HY000]: General error: 10 disk I/O error, TCP/IP and HTTP/1.1. too'],
+    'a database that does not start' => ['InnoDB: Unable to lock ./ibdata1 error: 11', 'InnoDB: Unable to lock ./ibdata1 error: 11'],
+    'the time in a log' => ['2026-12-27 10:11:12 0 [ERROR] Aborting, 2026-12-27T10:11:12Z again', '2026-12-27 10:11:12 0 [ERROR] Aborting, 2026-12-27T10:11:12Z again'],
+    'a file we have put among those of others' => ['cat: /etc/nginx/conf.d/panel-real-ip.conf and /etc/nginx/conf.d/panel-kundenladen.conf', 'cat: /etc/nginx/conf.d/panel-real-ip.conf and /etc/nginx/conf.d/<name>'],
+    'a socket of a database' => ["ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)", "ERROR 2002 (HY000): Can't connect to local server through socket '/run/mysqld/mysqld.sock' (2)"],
+    'a sentence of the server in quotes' => [
+        "mysqldump: Got error: 1045: \"Access denied for user 'bob'@'localhost' (using password: YES)\" when trying to connect",
+        "mysqldump: Got error: 1045: Access denied for user '<value>'@'localhost' (using password: YES) when trying to connect",
+    ],
+    'the key of a package source' => ["The following signatures couldn't be verified because the public key is not available: NO_PUBKEY 871920D1991BC93C", "The following signatures couldn't be verified because the public key is not available: NO_PUBKEY 871920D1991BC93C"],
+    'a directive of nginx' => ['nginx: [emerg] unknown directive "gzip_static" in /etc/nginx/nginx.conf:12', 'nginx: [emerg] unknown directive "gzip_static" in /etc/nginx/nginx.conf:12'],
+    'no directive of nginx' => ['nginx: [emerg] unknown directive "kundenladen" in /etc/nginx/nginx.conf:12', 'nginx: [emerg] unknown directive "<value>" in /etc/nginx/nginx.conf:12'],
+    'links to packages' => [
+        'https://packages.sury.org/php/dists/noble/InRelease https://nodejs.org/dist/v24.18.0/node-v24.18.0-linux-x64.tar.xz https://registry.npmjs.org/@schmidt-gmbh%2fshop',
+        'https://packages.sury.org/php/dists/noble/InRelease https://nodejs.org/dist/v24.18.0/node-v24.18.0-linux-x64.tar.xz https://registry.npmjs.org/<name>',
+    ],
+    'a migration of a newer release' => ['2026_12_28_235959_create_crash_kundenladen_table FAIL', '2026_12_28_235959_create_crash_<word>_table FAIL'],
+    'a missing class of ours, and one that only looks like it' => ['Class "App\\Services\\Missing" and App\\Schmidt\\Berta not found', 'Class "App\\Services\\Missing" and App\\<word>\\<word> not found'],
+    'a class of a package' => ['Masbug\\Flysystem\\GoogleDriveAdapter::write() failed', 'Masbug\\Flysystem\\GoogleDriveAdapter::write() failed'],
     'a token' => ['Bearer abc.def-1234567890 was refused, key 9f86d081884c7d659a2feaa0c55ad015', 'Bearer <secret> was refused, key <value>'],
+    'a reference' => ['Provisioning failed (reference 935b88ac-4711-4123-8123-123456789012)', 'Provisioning failed (reference <value>)'],
     'a private key' => ["Could not read\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----", "Could not read\n<key>"],
     'colours of a terminal' => ["\e[31mError:\e[0m it failed", 'Error: it failed'],
     'the panel itself' => ['The panel panel.acme-hosting.example does not answer', 'The panel <panel address> does not answer'],
     'memory' => ['Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)', 'Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)'],
     'the database of the panel' => ['SQLSTATE[HY000]: General error: 5 database is locked', 'SQLSTATE[HY000]: General error: 5 database is locked'],
     'a class' => ['Class "App\Services\Missing" not found', 'Class "App\Services\Missing" not found'],
+    'numbers with their unit' => ['after 30s and 5000 ms with 512M of 2 GB, routes 3.21ms, 1.5GB, timeout 10800 seconds', 'after 30s and 5000 ms with 512M of 2 GB, routes 3.21ms, 1.5GB, timeout 10800 seconds'],
     'versions and abbreviations' => ['Composer v2.8.1 (e.g. 2.8.2-dev) wants PHP 8.4.23', 'Composer v2.8.1 (e.g. 2.8.2-dev) wants PHP 8.4.23'],
     'a method' => ['Call to undefined method App\Models\Application::blue()', 'Call to undefined method App\Models\Application::blue()'],
     'a type' => [
@@ -104,6 +125,10 @@ it('drops what no pattern would recognise', function (string $printed, string ..
 })->with([
     'a user in round brackets' => ["chpasswd: (user schmidt) pam_chauthtok() failed, error:\nAuthentication token manipulation error\nchpasswd: (line 1, user schmidt) password not changed", 'schmidt'],
     'an IPv6 address before a colon' => ['ssh: connect to 2a01:4f8:c0c:1234::5: Connection refused', '2a01', '4f8'],
+    'an IPv6 address in full with a port' => ['connect to 2a01:4f8:c0c:1234:0:0:0:5:443 failed', '2a01', '4f8'],
+    'an IPv6 address behind a word' => ['connect to inet6:2a01:4f8:c0c:1234::5 failed', '2a01', '4f8'],
+    'an address in the name of a host' => ['host ip-203-0-113-7 unreachable, 203.0.113.7.443 and 203.0.113.* too', '203'],
+    'a short password without a word for it' => ['the login with x7k2p9q4 failed', 'x7k2p9q4'],
     'a wildcard domain' => ['Challenge failed for domain *.kundenladen.de', 'kundenladen'],
     'a cookie domain' => ['cookie domain .kundenladen.de rejected', 'kundenladen'],
     'a domain after @' => ['catch-all @kundenladen.de is not allowed', 'kundenladen'],
@@ -125,6 +150,10 @@ it('drops what no pattern would recognise', function (string $printed, string ..
     'a quote that is never closed' => ["Undefined array key \"Schmidt GmbH\nHauptstrasse 5\"", 'schmidt', 'hauptstrasse'],
     'a telephone number' => ["Duplicate entry '4915112345678' for key 'phone'", '4915112345678', '49151'],
     'a telephone number without quotes' => ['entry 4915112345678 exists', '49151'],
+    'a telephone number in groups' => ['mailbox full, call +49 151 1234 5678 or 0151/123/45678 now', '151', '1234', '5678', '45678'],
+    'an account number in groups' => ['transfer to DE89 3704 0044 0532 0130 00 refused', '3704', '0532', '0130'],
+    'a German birthday' => ['row 3 has 15.03.1984 in it', '1984', '15.03'],
+    'names that start with a number' => ['Cannot restart container 2024schmidt: address already in use by 24fitness and 4711mueller', 'schmidt', 'fitness', 'mueller'],
     'a birthday' => ["Incorrect date value: '1984-02-31' for column 'birthday' at row 1", '1984'],
     'five capitals' => ["Access denied for user 'ACME1'@'localhost' (using password: YES)", 'acme1'],
     'a value in round brackets' => ['DateTime::__construct(): Failed to parse time string (Schmidt GmbH) at position 0 (S)', 'schmidt'],
@@ -133,6 +162,7 @@ it('drops what no pattern would recognise', function (string $printed, string ..
     'an umlaut in the other case' => ['Site ökohof and ÖKOHOF are broken', 'ökohof'],
     'a server name nginx knows twice' => ['nginx: [warn] conflicting server name "kundenladen.de" on 0.0.0.0:443, ignored', 'kundenladen'],
     'a value over several lines' => ["SQLSTATE[HY000]: General error (Connection: sqlite, SQL: update \"applications\" set \"env\" = SMTP_HOST=mail\nKUNDE=Berta Schmidt\n where \"id\" = 3)", 'berta', 'schmidt'],
+    'the row PostgreSQL stumbled over, in harmless words' => ["ERROR:  duplicate key\nDETAIL:  Key (name)=(Black Cherry Solutions) already exists.\nCONTEXT:  COPY orders, line 3", 'cherry', 'solutions', 'orders'],
     'a table that is called like a customer' => ['no such table: rechnungen_schmidt_2026', 'rechnungen', 'schmidt'],
     'HTML' => ['<h1>Willkommen bei Schmidt</h1><p>Jane</p>', 'schmidt', 'willkommen', 'jane'],
 ]);
@@ -219,6 +249,17 @@ it('says nothing either when the database itself fails to read them', function (
     DB::statement('create view workers as select abs(-9223372036854775808) as name, 1 as slug, 1 as user, 1 as directory');
 
     expect(fn () => anonymous('a text'))->toThrow(QueryException::class, 'integer overflow');
+});
+
+it('knows the names of a compose file of the customer\'s own, and leaves those of our recipe', function () {
+    $compose = "name: black-cherry\nservices:\n  rails:\n    container_name: cherry-solutions\n  data-store:\n    hostname: red-river\n  web: {}\nvolumes:\n  letters-of-may: {}\n";
+    Application::factory()->create(['name' => 'Chat', 'slug' => 'chat', 'domain' => 'chat.example', 'site_type' => 'chatwoot', 'compose' => $compose]);
+    Application::factory()->create(['name' => 'Broken', 'slug' => 'broken', 'domain' => 'broken.example', 'site_type' => 'docker', 'compose' => "services: [\n  :"]);
+
+    expect(anonymous('container cherry-solutions of black-cherry on red-river is unhealthy, volume letters-of-may, service data-store'))
+        ->toBe('container <container> of <container> on <container> is unhealthy, volume <container>, service <container>')
+        // Ours, and an everyday word.
+        ->and(anonymous('service rails failed, service web too'))->toBe('service rails failed, service web too');
 });
 
 it('looks the names up again: a worker lives for hours, and sites come and go', function () {

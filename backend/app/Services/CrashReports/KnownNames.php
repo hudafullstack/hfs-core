@@ -5,6 +5,8 @@ namespace App\Services\CrashReports;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\Yaml\Exception\ParseException;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * The names this panel knows: sites, domains, users, databases, accounts.
@@ -60,6 +62,8 @@ class KnownNames
         'ghcr.io', 'index.docker.io', 'yes', 'on', 'off', 'none', 'auto', 'get', 'post', 'put', 'delete', 'create', 'enabled', 'disabled', 'json', 'html', 'http', 'https', 'is', 'to', 'of', 'in', 'at', 'by', 'no', 'or', 'an', 'as', 'be', 'if', 'it', 'up', 'ip', 'db', 'id', 'ok', 'os', 'io', 'registry-1.docker.io', '/', 'null', 'true', 'false', 'error', 'failed', 'server', 'database', 'the', 'and', 'not', 'for',
     ];
 
+    public function __construct(private HarmlessWords $harmless) {}
+
     /**
      * Every name with what stands in its place, longest first, so `shop.example.com` goes before `shop`.
      *
@@ -90,6 +94,10 @@ class KnownNames
                     }
                 }
             }
+        }
+
+        foreach ($this->inComposeFiles() as $name) {
+            self::add($names, $name, 'container');
         }
 
         self::add($names, gethostname() ?: null, 'host');
@@ -132,11 +140,70 @@ class KnownNames
         return $text;
     }
 
+    /**
+     * What customers call their containers, networks and volumes in a compose file of their own. The names our
+     * own recipe gives them say nothing about a customer, and neither does a single everyday word.
+     *
+     * @return list<string>
+     */
+    private function inComposeFiles(): array
+    {
+        $names = [];
+
+        foreach (self::ask(fn () => DB::table('applications')->whereNotNull('compose')->get(['site_type', 'compose'])->all()) as $site) {
+            $recipe = resource_path('recipes/'.basename((string) $site->site_type).'/compose.yml.tpl');
+            $ours = is_file($recipe) ? (string) file_get_contents($recipe) : '';
+
+            foreach (self::namesInCompose((string) $site->compose) as $name) {
+                if (preg_match('/(?<![\w-])'.preg_quote($name, '/').'(?![\w-])/', $ours) !== 1 && ! (preg_match('/\A[a-z]+\z/i', $name) === 1 && $this->harmless->knows($name))) {
+                    $names[] = $name;
+                }
+            }
+        }
+
+        return array_values(array_unique($names));
+    }
+
+    /** @return list<string> */
+    private static function namesInCompose(string $compose): array
+    {
+        try {
+            $file = Yaml::parse($compose, Yaml::PARSE_CUSTOM_TAGS);
+        } catch (ParseException) {
+            return [];
+        }
+
+        $names = [];
+
+        foreach (is_array($file) ? $file : [] as $section => $entries) {
+            if (! in_array($section, ['services', 'networks', 'volumes', 'configs', 'secrets'], true)) {
+                $names[] = $section === 'name' ? $entries : null;
+
+                continue;
+            }
+
+            foreach (is_array($entries) ? $entries : [] as $name => $entry) {
+                $names = [...$names, $name, ...(is_array($entry) ? array_values(array_intersect_key($entry, ['container_name' => 0, 'hostname' => 0, 'name' => 0])) : [])];
+            }
+        }
+
+        return array_values(array_filter($names, is_string(...)));
+    }
+
     /** @return array<int, mixed> */
     private static function read(string $table, string $column): array
     {
+        return self::ask(fn () => DB::table($table)->whereNotNull($column)->distinct()->pluck($column)->all());
+    }
+
+    /**
+     * @param  callable(): array<int, mixed>  $question
+     * @return array<int, mixed>
+     */
+    private static function ask(callable $question): array
+    {
         try {
-            return DB::table($table)->whereNotNull($column)->distinct()->pluck($column)->all();
+            return $question();
         } catch (QueryException $e) {
             if (preg_match('/no such (?:table|column)/', (string) $e->getPrevious()?->getMessage()) === 1) {
                 return [];

@@ -20,6 +20,7 @@ const load = () => loadComponent("tests/support/crash-reports-harness.jsx", {
   "@/hooks/use-refresh": "tests/support/use-refresh-stub.js",
   "@/components/ui/app-link": "tests/support/app-link-stub.jsx",
   "next/navigation": stubs,
+  "next-intl/server": "tests/support/dashboard-intl-stub.js",
   "next/font/google": stubs,
   "./globals.css": stubs,
   sonner: "tests/support/sonner-stub.js",
@@ -150,6 +151,24 @@ describe("the page about crash reports", () => {
     fireEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
     fireEvent.click(screen.getByRole("button", { name: "Go to page 1" }));
     assert.deepEqual(globalThis.__crashReports.visits, ["/applications/12/php?page=3", "/applications/12/php"]);
+  });
+
+  test("shows one page of the list with the way to the others", async () => {
+    const meta = { current_page: 2, per_page: 50, total: 120, last_page: 3 };
+    const report = { id: 1, kind: "api", title: "TypeError: broken", place: "GET api/x", times: 1, sent_at: "28-12-2026 10:00:00", event: {} };
+    globalThis.__crashReports.responses["/admin/crash-reports"] = { crash_reports: { ...asked, enabled: true, keep_days: 90, panel_id: "3f0c", reports: [report] }, meta };
+    const at = (page) => ui.CrashReportsPage({ searchParams: Promise.resolve({ page }) });
+    render(createElement(ui.Providers, null, await at("2")));
+    assert.ok(screen.getByRole("button", { name: /TypeError: broken/ }));
+    assert.equal(screen.getByRole("button", { name: "Go to page 2" }).getAttribute("aria-current"), "page");
+    assert.ok(screen.getByText("What a command printed when it failed, and the end of the log when a panel update fails"));
+    // Somebody comes back to a page that is gone, because old reports have been deleted.
+    await assert.rejects(at("9"), /redirect \/admin\/error-logs\/crash-reports\?page=3/);
+  });
+
+  test("isn't there on a panel without crash reports", async () => {
+    globalThis.__crashReports.status = 404;
+    await assert.rejects(ui.CrashReportsPage({ searchParams: Promise.resolve({}) }), /not found/);
   });
 
   test("has nothing to turn with a single page", () => {

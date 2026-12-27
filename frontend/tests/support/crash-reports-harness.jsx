@@ -8,6 +8,7 @@ export { CrashReportCard } from "@/components/admin/error-logs/crash-report-card
 export { CrashReportLine } from "@/components/admin/error-logs/crash-report-line";
 export { CrashReportList, CrashReportPager } from "@/components/admin/error-logs/crash-report-list";
 export { getCrashReports } from "@/lib/admin/get-crash-reports";
+export { default as CrashReportsPage } from "@/app/admin/error-logs/crash-reports/page";
 export { useCrashReport } from "@/lib/crash-reports/use-crash-report";
 // The error pages that tell the panel about a crash.
 export { default as RootError } from "@/app/error";

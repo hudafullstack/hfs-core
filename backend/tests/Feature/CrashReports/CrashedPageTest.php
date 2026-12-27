@@ -26,6 +26,8 @@ beforeEach(function () {
         File::put($built.$file, '');
     }
 
+    File::put($built.'static/chunks/0a1b2c.js', 'let lang,de;function t(e){return e.data.map(x=>x.version)+a.b.c}');
+
     File::put($built.'app-path-routes-manifest.json', json_encode([
         '/(app)/applications/[application]/page' => '/applications/[application]', '/(app)/applications/[application]/php/page' => '/applications/[application]/php',
         '/(app)/databases/[database]/page' => '/databases/[database]', '/admin/error-logs/page' => '/admin/error-logs', '/page' => '/',
@@ -91,6 +93,11 @@ it('keeps names from the code and drops values', function (array $crash, string 
     [['message' => 'e.data.map is not a function'], 'TypeError: e.data.map is not a function'],
     [['message' => "undefined is not an object (evaluating 'a.b.c')"], "TypeError: undefined is not an object (evaluating 'a.b.c')"],
     [['name' => 'ReferenceError', 'message' => "Cannot access 'lang' before initialization"], "ReferenceError: Cannot access 'lang' before initialization"],
+    // What doesn't stand in the file that crashed was not said by our code.
+    [['name' => 'ReferenceError', 'message' => 'BertaSchmidtHauptstrasse5Berlin is not defined'], 'ReferenceError: <value> is not defined'],
+    [['message' => "Cannot read properties of undefined (reading 'BertaSchmidt')"], "TypeError: Cannot read properties of undefined (reading '<value>')"],
+    [['message' => 'data.de is not a function'], 'TypeError: <domain> is not a function'],
+    [['message' => 'e.data.map is not a function', 'stack' => null], 'TypeError: <domain> is not a function'],
     // A domain as a key is a value.
     [['message' => "Cannot read properties of undefined (reading 'kundin.example')"], "TypeError: Cannot read properties of undefined (reading '<domain>')"],
     [['name' => 'Error', 'message' => "No site called 'kundin'"], "Error: No site called '<value>'"],

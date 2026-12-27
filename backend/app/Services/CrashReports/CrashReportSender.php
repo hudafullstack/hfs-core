@@ -65,10 +65,8 @@ class CrashReportSender
 
     private function later(CrashReport $report, ?Response $answer): void
     {
-        // In the meantime somebody has said no.
+        // In the meantime somebody has said no. It may have arrived all the same, so it stays listed as sent.
         if (! $this->crashReports->enabled()) {
-            $report->delete();
-
             return;
         }
 
