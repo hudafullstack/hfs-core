@@ -207,8 +207,29 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
                 throw new \RuntimeException('Moodle wwwroot was not found.');
             }
 
-            return $updated;
+            return self::withOwnRequestDir($updated);
         });
+    }
+
+    /**
+     * The line new sites have had since 8.0.4 (see the config template), for a site from before: without
+     * it every Moodle on a server uses /tmp/requestdir, and only the first one's background jobs work.
+     *
+     * Unchanged when the file says something about it already, also in a comment, or has no plain
+     * `dataroot` line to put it after.
+     */
+    private static function withOwnRequestDir(string $contents): string
+    {
+        if (str_contains($contents, 'localrequestdir')) {
+            return $contents;
+        }
+
+        return preg_replace_callback(
+            '/^\$CFG->dataroot\s*=\s*[\'\"][^\r\n]*[\'\"];[ \t]*$/m',
+            fn (array $line): string => $line[0]."\n\$CFG->localrequestdir = \$CFG->dataroot . '/requestdir';",
+            $contents,
+            1,
+        ) ?? $contents;
     }
 
     /**
@@ -283,6 +304,9 @@ class MoodleInstaller extends AbstractPhpInstaller implements ApplicationUpdater
         try {
             $this->downloadAndExtract($application, $url, $codePath);
             $this->runAsSiteUser('upgrade', $application, [...$php, 'admin/cli/upgrade.php', '--non-interactive'], null, $codePath);
+
+            // The update is done by now; this must not turn it into a failed one.
+            rescue(fn () => $this->configMutator->transform($application, $codePath.'/config.php', self::withOwnRequestDir(...)));
         } finally {
             // Best effort: a failed upgrade is reported by the step that failed,
             // and Moodle itself refuses to serve a half-upgraded site.

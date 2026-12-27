@@ -273,6 +273,53 @@ it('gives every site its own folder for the files of one request', function () {
     expect(moodleConfig(installMoodle()))->toContain("\$CFG->localrequestdir = \$CFG->dataroot . '/requestdir';");
 });
 
+/** What the address change or the update makes of a site's config.php; null when it is not written. */
+function rewrittenMoodleConfig(string $before, string $by): ?string
+{
+    $written = null;
+    Process::fake(function ($process) use ($before, &$written) {
+        $command = (array) $process->command;
+
+        if ($command[0] === 'cat' && str_ends_with($command[1], '/config.php')) {
+            return Process::result(output: $before);
+        }
+
+        if ($command[0] === 'tee' && str_contains($command[1], '/config.php.panel-tmp-')) {
+            $written = (string) $process->input;
+        }
+
+        return Process::result();
+    });
+    $installer = app(MoodleInstaller::class);
+    $by === 'address' ? $installer->syncUrl(test()->application, 'https://learn.example.com') : $installer->update(test()->application, '5.3.0', '5.3.1');
+
+    return $written;
+}
+
+it('gives a site from before that folder when the panel writes its config anyway', function (string $by) {
+    // As 8.0.3 wrote it.
+    $old = preg_replace('/^\/\/ Moodle\'s default is one folder.*?requestdir\';\n/ms', '', moodleConfig(installMoodle()));
+    expect($old)->not->toContain('requestdir')->toContain('$CFG->dataroot  = ');
+
+    $new = rewrittenMoodleConfig($old, $by);
+
+    expect($new)->toMatch('/^\$CFG->dataroot  = \'[^\n]+\';\n\$CFG->localrequestdir = \$CFG->dataroot \. \'\/requestdir\';\n\$CFG->admin/m')
+        ->and(str_replace("\$CFG->localrequestdir = \$CFG->dataroot . '/requestdir';\n", '', $by === 'address' ? str_replace('https://learn', 'http://learn', $new) : $new))
+        ->toEqual($by === 'address' ? preg_replace('/^(\$CFG->wwwroot).*$/m', "\$1   = 'http://learn.example.com';", $old) : $old);
+
+    // Once.
+    expect(substr_count((string) (rewrittenMoodleConfig($new, 'address') ?? $new), 'localrequestdir'))->toBe(1);
+})->with(['address', 'update']);
+
+it('keeps what the owner has written about it, and a config it does not understand', function (string $line) {
+    $config = "<?php\n\$CFG->wwwroot   = 'http://learn.example.com';\n{$line}\n";
+
+    expect(rewrittenMoodleConfig($config, 'update'))->toBeNull();
+})->with([
+    'their own folder' => ["\$CFG->dataroot = '/data';\n\$CFG->localrequestdir = '/mnt/fast/requests';"],
+    'a dataroot that is worked out' => ["\$CFG->dataroot = getenv('MOODLE_DATA');"],
+]);
+
 /** The archive the installer fetched. */
 function moodlePackage(ArrayObject $runs): string
 {
