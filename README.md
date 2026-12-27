@@ -148,7 +148,7 @@ curl -fsSL https://raw.githubusercontent.com/srvrsoorg/serveravatar-core/stable/
 sudo bash install.sh --stack=lemp
 ```
 
-It takes about 10 to 15 minutes.
+It takes about 5 minutes.
 
 With `--stack` you choose the type of server. You can't change it later without reinstalling, so pick the one
 that fits:
