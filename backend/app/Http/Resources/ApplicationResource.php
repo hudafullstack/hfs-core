@@ -49,6 +49,8 @@ class ApplicationResource extends JsonResource
             // screen that rewrites the vhost (domain, SSL, web root, PHP) replaces it with the panel's
             // version, so the screen asks first; the custom version stays in History.
             'web_config_mode' => $this->resource->webConfiguration?->mode ?? 'managed',
+            // The editor is closed: a certificate is being issued and will replace the vhost.
+            'web_config_waiting' => $this->resource->certificate?->beingIssued() ?? false,
             'certificate_trusted' => $this->resource->scheme() === 'https'
                 ? $this->resource->certificate?->trustedByBrowsers()
                 : null,

@@ -6910,6 +6910,7 @@
       "loadFailed": "Die Webkonfiguration konnte nicht geladen werden.",
       "unreadable": "Das Panel konnte die Webserver-Dateien dieser Anwendung nicht lesen.",
       "notSettled": "Verfügbar, sobald die Anwendung fertig eingerichtet ist.",
+      "certificatePending": "Verfügbar, sobald das SSL-Zertifikat ausgestellt ist. Das dauert meist etwa eine Minute.",
       "tabs": {
         "editor": "Editor",
         "history": "Verlauf"

@@ -96,6 +96,19 @@ class Certificate extends Model
     }
 
     /**
+     * Being issued now, so the site's vhost is about to be rewritten.
+     *
+     * Bounded: a job that died leaves the row pending forever, and that must not keep a page
+     * closed. Ten minutes in one state is the job's own time limit.
+     */
+    public function beingIssued(): bool
+    {
+        return in_array($this->status, [CertificateStatus::Pending, CertificateStatus::Issuing], true)
+            && $this->updated_at !== null
+            && $this->updated_at->gt(now()->subMinutes(10));
+    }
+
+    /**
      * Whether this certificate is valid for a hostname.
      *
      * A wildcard covers one label only: *.example.com covers app.example.com,
