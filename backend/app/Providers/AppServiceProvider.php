@@ -9,6 +9,7 @@ use App\Models\SystemUser;
 use App\Models\User;
 use App\Observers\AppShellMapObserver;
 use App\Services\Admin\ApiErrorLogWriter;
+use App\Services\Panel\WorkerLock;
 use App\Services\Recipes\RecipeRegistry;
 use App\Services\Runtime\InstallTracker;
 use App\Services\Server\Applications\ContainerLiveness;
@@ -148,6 +149,9 @@ class AppServiceProvider extends ServiceProvider
         Queue::failing(function (JobFailed $event): void {
             app(ApiErrorLogWriter::class)->recordBackground('job.failed', $event->job->resolveName(), $event->exception);
         });
+
+        // The queue worker and the script that restarts databases after Ubuntu's updates take turns.
+        app(WorkerLock::class)->listen(app('events'));
 
         Event::listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
             app(ApiErrorLogWriter::class)->recordBackground('schedule.failed', (string) ($event->task->description ?: $event->task->command), $event->exception);

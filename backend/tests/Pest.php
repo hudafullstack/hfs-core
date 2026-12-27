@@ -232,7 +232,8 @@ function installerSource(): string
 /** One function out of install.sh, as source. */
 function installerFn(string $name): string
 {
-    preg_match('/^'.preg_quote($name, '/').'\(\) \{\n.*?^\}\n/ms', installerSource(), $m);
+    // Up to its closing brace; a file it writes (<<'TAG' … TAG) may hold such a line itself.
+    preg_match('/^'.preg_quote($name, '/').'\(\) \{\n(?:[^\n]*(?<!<)<<-?\'?(\w+)\'?[^\n]*\n.*?^\s*\1\n|(?!\}\n)[^\n]*\n)*+\}\n/ms', installerSource(), $m);
 
     expect($m)->not->toBeEmpty("install.sh has no {$name}()");
 
