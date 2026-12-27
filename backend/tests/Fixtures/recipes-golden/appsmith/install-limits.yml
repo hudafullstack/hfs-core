@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   appsmith:
-    image: appsmith/appsmith-ce:v2.5.0
+    image: appsmith/appsmith-ce:v2.8.4
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5
