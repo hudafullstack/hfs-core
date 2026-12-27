@@ -187,6 +187,9 @@ new server, even if its version number is higher. You can't upgrade from ServerA
 
 - **The panel needs the internet** to download programs, updates and certificates. It doesn't contact
   ServerAvatar Central, our separate service for managing several servers, unless you connect it.
+- **Crash reports are your choice.** When something in the panel breaks, it can report the error to us, so that we
+  can fix it. It asks an administrator first and sends nothing until somebody says yes. Domains, IP addresses,
+  names, files and passwords are never sent, and you can read every report under **Admin → Error Log**.
 - **On OpenLiteSpeed** some things work differently. `.htaccess` files are only used for WordPress sites, and
   the PHP versions come from LiteSpeed, so the choice can be a little different.
 
