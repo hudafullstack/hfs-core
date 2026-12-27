@@ -169,6 +169,7 @@ it('returns the new fields through the dashboard endpoints', function () {
 });
 
 it('does not sleep on the live endpoint, and measures against the previous poll', function () {
+    $this->freezeTime();
     Process::fake(['*' => Process::result(output: '')]);
     Cache::flush();
 
@@ -184,16 +185,13 @@ it('does not sleep on the live endpoint, and measures against the previous poll'
     // Nothing to compare the first read against.
     expect($first['disk_io']['read'])->toBe(0);
 
-    // Rewind the stored reading by ten seconds, then report 10 MB more read.
-    $sample = Cache::get('server-metrics:counters');
-    Cache::put('server-metrics:counters', ['counters' => $sample['counters'], 'at' => $sample['at'] - 10], 600);
+    // Ten seconds later, 10 MB more read.
+    $this->travel(10)->seconds();
 
     writeDiskstats(diskstatsLine('sda', 100, 2048 + 20480, 50, 1024));
 
-    // 20480 sectors × 512 B = 10 MB over 10 s = 1 MB/s; real clock, so the window is a bit
-    // over 10 s.
-    expect(app(ServerMetrics::class)->live()['disk_io']['read'])
-        ->toEqualWithDelta(1_048_576, 5_000);
+    // 20480 sectors × 512 B = 10 MB over 10 s = 1 MB/s.
+    expect(app(ServerMetrics::class)->live()['disk_io']['read'])->toBe(1_048_576);
 });
 
 it('ignores a previous reading too old to describe anything current', function () {

@@ -52,7 +52,7 @@ function freshAnswer(array $box, string $name, ?string $content, int $exit = 0):
 function freshImage(string $release = '24.04'): array
 {
     [$codename, $php] = FRESH_RELEASES[$release];
-    $dir = sys_get_temp_dir().'/installer-fresh-'.bin2hex(random_bytes(4));
+    $dir = sys_get_temp_dir().'/installer-fresh-'.getmypid().'-'.bin2hex(random_bytes(4));
     $box = ['dir' => $dir, 'root' => $dir.'/root', 'bin' => $dir.'/bin', 'answers' => $dir.'/answers'];
     foreach ([$box['root'], $box['bin'], $box['answers']] as $d) {
         mkdir($d, 0777, true);
@@ -276,7 +276,7 @@ function expectStoppedUnchanged(array $run): void
 }
 
 afterEach(function () {
-    foreach (glob(sys_get_temp_dir().'/installer-fresh-*') ?: [] as $dir) {
+    foreach (glob(sys_get_temp_dir().'/installer-fresh-'.getmypid().'-*') ?: [] as $dir) {
         exec('rm -rf '.escapeshellarg($dir));
     }
 });

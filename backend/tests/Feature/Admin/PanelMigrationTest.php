@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Process;
 
 function fakePanel(): string
 {
-    $root = sys_get_temp_dir().'/panel-migrate-'.bin2hex(random_bytes(4));
+    $root = sys_get_temp_dir().'/panel-migrate-'.getmypid().'-'.bin2hex(random_bytes(4));
 
     mkdir($root.'/backend/database', 0755, true);
     mkdir($root.'/backend/storage/logs', 0755, true);
@@ -49,7 +49,7 @@ function migrationFor(string $root): PanelMigration
 }
 
 afterEach(function () {
-    foreach (glob(sys_get_temp_dir().'/panel-migrate-*') ?: [] as $dir) {
+    foreach (glob(sys_get_temp_dir().'/panel-migrate-'.getmypid().'-*') ?: [] as $dir) {
         Process::run(['rm', '-rf', $dir]);
     }
 });
