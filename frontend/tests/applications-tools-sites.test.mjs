@@ -528,12 +528,18 @@ describe("Web configuration", () => {
       assert.ok(screen.getByText(hint.keep));
       assert.ok(screen.getByText(folder));
       assert.ok(screen.getByRole("button", { name: hint.copy }));
+      assert.ok(screen.getByText(hint.access.replace("{test}", app.webConfig.test)));
+      assert.ok(screen.getByText(hint.mistake));
       assert.equal(rewrites(), null);
       view.unmount();
     }
     const ols = mount(tools.WebConfigEditor, { appId: 4, config: { ...config, rules_folder: "/home/shopowner/shop/conf/openlitespeed" }, canManage: true });
     assert.ok(rewrites());
     ols.unmount();
+    const viewer = mount(tools.WebConfigEditor, { appId: 4, config: { ...config, rules_folder: "/home/shopowner/shop/conf/nginx" }, canManage: false });
+    assert.ok(screen.getByText(hint.keep));
+    assert.equal(screen.queryByText(hint.mistake), null);
+    viewer.unmount();
     mount(tools.WebConfigEditor, { appId: 4, config, canManage: true });
     assert.equal(screen.queryByText(hint.keep), null);
   });

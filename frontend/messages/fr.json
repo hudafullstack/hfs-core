@@ -6925,7 +6925,8 @@
       },
       "rulesFolder": {
         "keep": "Les règles à conserver en permanence vont dans un fichier .conf de ce dossier. Le panneau n'y modifie jamais vos fichiers.",
-        "access": "Ajoutez le fichier via SSH avec sudo, puis rechargez le serveur web.",
+        "access": "Ajoutez le fichier via SSH avec sudo, puis cliquez sur « {test} » ci-dessous. Si le test réussit, rechargez le serveur web.",
+        "mistake": "Une erreur dans le fichier bloque aussi les modifications des autres applications tant que vous ne l'avez pas corrigée.",
         "rewrites": "Les règles de réécriture vont dans le sous-dossier <code>rewrites</code>.",
         "copy": "Copier le chemin du dossier"
       },

@@ -6925,7 +6925,8 @@
       },
       "rulesFolder": {
         "keep": "Rules that should always stay belong in a .conf file in this folder. The panel never changes your files there.",
-        "access": "Add the file over SSH with sudo, then reload the web server.",
+        "access": "Add the file over SSH with sudo, then click “{test}” below. If the test passes, reload the web server.",
+        "mistake": "A mistake in the file also blocks changes to other applications until you fix it.",
         "rewrites": "Rewrite rules go in its <code>rewrites</code> subfolder.",
         "copy": "Copy folder path"
       },

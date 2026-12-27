@@ -6925,7 +6925,8 @@
       },
       "rulesFolder": {
         "keep": "As regras que devem permanecer sempre ficam em um arquivo .conf nesta pasta. O painel nunca altera seus arquivos ali.",
-        "access": "Adicione o arquivo via SSH com sudo e depois recarregue o servidor web.",
+        "access": "Adicione o arquivo via SSH com sudo e depois clique em \"{test}\" abaixo. Se o teste passar, recarregue o servidor web.",
+        "mistake": "Um erro no arquivo também bloqueia alterações em outras aplicações até que você o corrija.",
         "rewrites": "As regras de reescrita ficam na subpasta <code>rewrites</code>.",
         "copy": "Copiar o caminho da pasta"
       },

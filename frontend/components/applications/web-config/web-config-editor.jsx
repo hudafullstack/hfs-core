@@ -33,7 +33,7 @@ export const ConfigDiff = dynamic(() => import("@/components/applications/web-co
   loading: EditorLoading,
 });
 
-function RulesFolderHint({ folder }) {
+function RulesFolderHint({ folder, testLabel }) {
   const t = useTranslations("applications.webConfig.rulesFolder");
   return (
     <div className="flex items-start gap-2.5 border-b bg-muted/30 px-5 py-3 text-sm">
@@ -44,12 +44,17 @@ function RulesFolderHint({ folder }) {
           <code className="min-w-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs [overflow-wrap:anywhere]">{folder}</code>
           <CopyButton value={folder} label={t("copy")} className="size-6" />
         </div>
-        <p className="text-xs text-muted-foreground">
-          {t("access")}
-          {folder.endsWith("/openlitespeed") ? (
-            <> {t.rich("rewrites", { code: (chunks) => <code className="font-mono text-foreground">{chunks}</code> })}</>
-          ) : null}
-        </p>
+        {testLabel ? (
+          <>
+            <p className="text-xs text-muted-foreground">
+              {t("access", { test: testLabel })}
+              {folder.endsWith("/openlitespeed") ? (
+                <> {t.rich("rewrites", { code: (chunks) => <code className="font-mono text-foreground">{chunks}</code> })}</>
+              ) : null}
+            </p>
+            <p className="text-xs">{t("mistake")}</p>
+          </>
+        ) : null}
       </div>
     </div>
   );
@@ -199,7 +204,7 @@ export function WebConfigEditor({ appId, config, canManage }) {
         </div>
       </div>
 
-      {config.rules_folder ? <RulesFolderHint folder={config.rules_folder} /> : null}
+      {config.rules_folder ? <RulesFolderHint folder={config.rules_folder} testLabel={canManage ? t("test") : null} /> : null}
 
       <Tabs value={activeTab} onValueChange={setTab} className="gap-0">
         {files.length > 1 ? (

@@ -6925,7 +6925,8 @@
       },
       "rulesFolder": {
         "keep": "Las reglas que deban conservarse siempre van en un archivo .conf dentro de esta carpeta. El panel nunca modifica sus archivos ahí.",
-        "access": "Añada el archivo por SSH con sudo y, después, recargue el servidor web.",
+        "access": "Añada el archivo por SSH con sudo y luego haga clic en «{test}» abajo. Si la prueba es correcta, recargue el servidor web.",
+        "mistake": "Un error en el archivo también bloquea los cambios en otras aplicaciones hasta que lo corrija.",
         "rewrites": "Las reglas de reescritura van en la subcarpeta <code>rewrites</code>.",
         "copy": "Copiar la ruta de la carpeta"
       },
