@@ -3,6 +3,7 @@
 namespace App\Services\Server\Applications;
 
 use App\Exceptions\Server\Application\ProvisioningFailedException;
+use App\Jobs\CheckContainer;
 use App\Models\Application;
 use App\Services\Recipes\RecipeRegistry;
 use App\Services\Server\Docker\RegistryAuth;
@@ -10,6 +11,7 @@ use App\Services\Server\ManagedFile;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Sleep;
@@ -163,9 +165,9 @@ class ContainerSupervisor
      * The way back after a refused change: the file the site ran before, already stored again on `$application`.
      *
      * Both waits happen in one request, which the web server cuts off at 300 s. So this one gets what is left
-     * since `$began`, or the owner would see a broken connection instead of the reason. When the site is up by
-     * then but still starting (this file served it a moment ago), it keeps the state it had, `$before`. One
-     * that exits or restarts is recorded as that.
+     * since `$began`, or the owner would see a broken connection instead of the reason. When it is still
+     * starting by then (this file served the site a moment ago), or restarts because its database isn't there
+     * yet, the site keeps the state it had, `$before`, and {@see CheckContainer} looks again a little later.
      *
      * @param  array{container_status: ?string, last_failure: mixed}  $before
      *
@@ -178,13 +180,26 @@ class ContainerSupervisor
         try {
             $this->apply($application, $documentRoot, until: $until);
         } catch (ProvisioningFailedException $e) {
-            // Only when the wait was cut short: after a full one, "not answering" is what was seen.
-            if ($e->reason === 'container_not_answering' && ! $until->isFuture()) {
+            // Only when the wait was cut short: after a full one, this is what was seen.
+            if (in_array($e->reason, ['container_not_answering', 'container_restarting'], true) && ! $until->isFuture()) {
                 $application->forceFill($before)->save();
+
+                // A queue that is down must not hide why the change was refused.
+                rescue(fn () => Bus::dispatch((new CheckContainer((int) $application->id, $before['container_status']))->delay(CheckContainer::DELAY_SECONDS)));
             }
 
             throw $e;
         }
+    }
+
+    /**
+     * Ask whether the site answers and record it, without starting anything.
+     *
+     * @throws ProvisioningFailedException
+     */
+    public function check(Application $application, string $documentRoot): void
+    {
+        $this->readiness()->verify($application, $documentRoot, $this);
     }
 
     /** Record `running`, the word an image site's readiness check stores. */

@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\CheckContainer;
 use App\Models\ActivityLog;
 use App\Models\Application;
 use App\Models\Permission;
@@ -10,6 +11,7 @@ use App\Models\User;
 use App\Services\Applications\SiteTypeManager;
 use App\Services\Server\Applications\ContainerSupervisor;
 use Database\Seeders\PermissionSeeder;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 
@@ -315,6 +317,7 @@ it('names the reason before the web server gives up on the request, however slow
     config(['server.docker.readiness.timeout' => 150, 'server.docker.readiness.interval' => 3]);
     $this->freezeTime();
     Sleep::fake(syncWithCarbon: true);
+    Bus::fake([CheckContainer::class]);
     $this->application->forceFill(['compose' => validCompose(), 'container_status' => 'running'])->save();
     Process::fake(function ($process) {
         $args = $process->command;
