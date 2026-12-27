@@ -11,6 +11,7 @@ use App\Services\ActivityLogger;
 use App\Services\Server\ManagedFile;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
+use App\Services\Server\WebServers\SiteConfigLock;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Support\Collection;
 use Illuminate\Validation\ValidationException;
@@ -31,6 +32,7 @@ class Waf8GManager
         private V7Leftovers $leftovers,
         private ManagedFile $files,
         private ServerOps $serverOps,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
@@ -39,6 +41,22 @@ class Waf8GManager
      * @param  array<int, string>|null  $customRules  null leaves the stored list alone
      */
     public function apply(
+        Application $application,
+        bool $enabled,
+        WafMode $mode,
+        ?array $categories = null,
+        ?array $exceptions = null,
+        ?array $customRules = null,
+    ): void {
+        $this->lock->run($application, fn () => $this->change($application, $enabled, $mode, $categories, $exceptions, $customRules));
+    }
+
+    /**
+     * @param  array<int, string>|null  $categories
+     * @param  array<int, string>|null  $exceptions
+     * @param  array<int, string>|null  $customRules
+     */
+    private function change(
         Application $application,
         bool $enabled,
         WafMode $mode,

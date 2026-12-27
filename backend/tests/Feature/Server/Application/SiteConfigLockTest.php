@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\Server\Application\AddDomain;
 use App\Actions\Server\Application\ApplyVhost;
 use App\Actions\Server\Application\SetForceHttps;
 use App\Enums\CertificateStatus;
@@ -12,6 +13,7 @@ use App\Models\Certificate;
 use App\Models\SystemUser;
 use App\Models\User;
 use App\Models\WebConfigurationRevision;
+use App\Services\Server\WebConfig\WebConfigPublisher;
 use App\Services\Server\WebServers\SiteConfigLock;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Support\Facades\Cache;
@@ -53,6 +55,10 @@ beforeEach(function () {
 
         if ($args[0] === 'tee') {
             $this->disk[$args[1]] = (string) $process->input;
+        }
+
+        if ($args[0] === 'rm') {
+            unset($this->disk[end($args)]);
         }
 
         return Process::result(output: in_array('-enddate', $args, true) ? 'notAfter=Dec 31 23:59:59 2030 GMT' : '');
@@ -153,4 +159,61 @@ it('answers busy and changes nothing while another change of the site runs', fun
 
     expect($certificate->fresh()->force_https)->toBeTrue()
         ->and(Cache::lock('site-config:'.$this->site->id, 5)->get())->toBeTrue();
+});
+
+dataset('other writers', [
+    'bot blocker' => [fn () => test()->putJson('/api/applications/'.test()->site->id.'/bot-blocker', ['policy' => 'block_training'])],
+    '8G firewall' => [fn () => test()->putJson('/api/applications/'.test()->site->id.'/waf', ['enabled' => true, 'mode' => 'detect'])],
+    'password protection' => [fn () => test()->putJson('/api/applications/'.test()->site->id.'/security', ['enabled' => true, 'username' => 'admin', 'password' => 'a-long-enough-password'])],
+    'web root' => [fn () => test()->putJson('/api/applications/'.test()->site->id.'/web-root', ['web_root' => 'public'])],
+]);
+
+it('makes every other writer of the vhost wait its turn', function (Closure $change) {
+    config(['cache.default' => 'array']);
+    $this->app->bind(SiteConfigLock::class, fn () => new class extends SiteConfigLock
+    {
+        public function run(Application $application, callable $change, int $wait = 20): mixed
+        {
+            return parent::run($application, $change, 0);
+        }
+    });
+    $other = Cache::lock('site-config:'.$this->site->id, 60);
+    $other->get();
+    $before = [$this->disk->getArrayCopy(), $this->site->fresh()->getAttributes()];
+
+    $change()->assertStatus(503)->assertJsonPath('code', 'server_busy');
+
+    expect([$this->disk->getArrayCopy(), $this->site->fresh()->getAttributes()])->toBe($before);
+    $other->release();
+})->with('other writers');
+
+it('writes the vhost with what the change before it has switched on', function () {
+    // Bound to the request before it had to wait; meanwhile the bot blocker was switched on.
+    $stale = $this->site->fresh();
+    $this->putJson("/api/applications/{$this->site->id}/bot-blocker", ['policy' => 'block_training'])->assertOk();
+    $rules = array_filter(array_keys($this->disk->getArrayCopy()), fn (string $path) => str_ends_with($path, '/ai-bot-blocker.conf'));
+    expect($rules)->not->toBeEmpty()->and($stale->ai_bot_policy)->not->toBe($this->site->fresh()->ai_bot_policy);
+
+    app(AddDomain::class)->execute($stale, ['domain' => 'new.example.com', 'type' => 'alias']);
+
+    expect(array_intersect($rules, array_keys($this->disk->getArrayCopy())))->toBe($rules);
+});
+
+it('gives the page a text and the number of that text', function () {
+    $url = "/api/applications/{$this->site->id}/web-config";
+    $first = $this->getJson($url)->assertOk()->json('web_config.current_revision_id');
+    $saved = false;
+    // Somebody saves after the files were read and before the version is.
+    WebConfigurationRevision::retrieved(function () use (&$saved, $first) {
+        if (! $saved) {
+            $saved = true;
+            app(WebConfigPublisher::class)->save($this->site->fresh(), [$this->path => "# theirs\n".$this->disk[$this->path]], null, startedFrom: $first);
+        }
+    });
+
+    $page = $this->getJson($url)->assertOk()->json('web_config');
+
+    expect($saved)->toBeTrue()
+        ->and(collect($page['files'])->firstWhere('path', $this->path)['contents'])
+        ->toBe(WebConfigurationRevision::query()->find($page['current_revision_id'])->files[$this->path]);
 });

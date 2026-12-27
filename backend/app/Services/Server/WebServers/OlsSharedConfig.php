@@ -2,6 +2,7 @@
 
 namespace App\Services\Server\WebServers;
 
+use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Exceptions\Server\WebServer\OlsListenerNotFoundException;
 use App\Services\Server\Certificates\CertificateFiles;
 use App\Services\Server\ManagedFile;
@@ -99,14 +100,21 @@ class OlsSharedConfig
      * would keep the refused one.
      *
      * @return Closure(): ServerOpsResult
+     *
+     * @throws ProvisioningFailedException when the entry cannot be read
      */
     public function restorer(string $name): Closure
     {
         $read = $this->serverOps->run(['cat', $this->path()], ['feature' => 'application', 'op' => 'ols_read_entry', 'site' => $name]);
 
         if ($read->failed()) {
-            // Not known, so not put back: the change itself needs this file too and fails on it.
-            return fn (): ServerOpsResult => $read;
+            // What cannot be read cannot be put back, so the change stops before it writes. "No such
+            // file" is an answer: there was no entry.
+            if (! str_contains($read->errorOutput(), 'No such file')) {
+                throw new ProvisioningFailedException('read_config', $read->reference);
+            }
+
+            return fn (): ServerOpsResult => new ServerOpsResult(true, $read->reference);
         }
 
         $entry = $this->sites($read->output())[$name] ?? null;

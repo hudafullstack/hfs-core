@@ -205,6 +205,25 @@ it('writes nothing when it could not read what it would have to put back', funct
         ->and($this->application->domains()->where('domain', 'new.example.com')->exists())->toBeFalse();
 })->with('web servers');
 
+it('writes nothing on OpenLiteSpeed when the shared file could not be read', function () {
+    siteIsLive('openlitespeed');
+    $files = siteConfigs($this->disk);
+    $reads = $writes = 0;
+    // Only the first read fails; the refusal comes from the later config test.
+    fakeRefusingServer($this->disk, $this->broken, function (array $args) use (&$reads, &$writes): bool {
+        $writes += $args[0] === 'tee' ? 1 : 0;
+
+        return $args[0] === 'cat' && $args[1] === $this->shared && ++$reads === 1;
+    });
+    $this->broken['test'] = 2;
+
+    $this->postJson(refusedUrl(), ['domain' => 'new.example.com', 'type' => 'alias'])->assertStatus(500)->assertJsonPath('step', 'read_config');
+
+    expect($writes)->toBe(0)
+        ->and(siteConfigs($this->disk))->toBe($files)
+        ->and($this->application->domains()->where('domain', 'new.example.com')->exists())->toBeFalse();
+});
+
 it('never reloads a configuration it could not put back, and says so', function (string $webServer) {
     $path = siteIsLive($webServer);
     $written = $this->disk[$path];

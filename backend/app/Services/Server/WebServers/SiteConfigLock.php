@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
- * One change of a site's web server files at a time: domains, certificates and Web Configuration.
+ * One change of a site's web server files at a time: domains, certificates, Web Configuration, bot
+ * blocker, 8G firewall, password protection and web root.
  *
  * Each of them reads the files, changes a row, writes, tests, and puts both back when refused. Two at
  * once would undo each other's accepted change, or write over an edit saved in between.
@@ -63,6 +64,12 @@ class SiteConfigLock
         $this->held[$id] = true;
 
         try {
+            // As the change before this one left it: a vhost rendered from what was read before the wait
+            // would switch off what that change has switched on. Not over something unsaved.
+            if (! $application->isDirty()) {
+                $application->refresh();
+            }
+
             return $change();
         } finally {
             unset($this->held[$id]);

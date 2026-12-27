@@ -59,6 +59,29 @@ class WebConfigHistory
     }
 
     /**
+     * The vhost on disk together with the version that holds exactly this text. Read as one: a save in
+     * between would give the old text the new version's number, and an edit of it would pass for current.
+     *
+     * @return array{?array<string, string>, ?WebConfigurationRevision}
+     */
+    public function current(Application $application, ?int $userId = null): array
+    {
+        for ($try = 1; ; $try++) {
+            $files = $this->syncWithDisk($application, $userId);
+            $latest = $this->latest($application);
+
+            if ($files === null || $files === [] || $latest?->checksum === WebConfigurationRevision::checksumOf($files)) {
+                return [$files, $latest];
+            }
+
+            // Still not the same after three reads: no number, rather than a wrong one.
+            if ($try === 3) {
+                return [$files, null];
+            }
+        }
+    }
+
+    /**
      * Record what is on disk when it differs from the last version: the first look (`initial`) or
      * a change the panel did not make (`outside`). Returns the current files, or null when they
      * could not be read.
