@@ -2,6 +2,7 @@
 
 namespace App\Services\CrashReports;
 
+use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\Application;
 use App\Models\CrashReport;
 use App\Models\PanelUpdate;
@@ -124,7 +125,11 @@ class CrashReporter
             $type = app(SiteTypeManager::class)->find((string) $application->site_type);
 
             if ($type?->method() === 'one_click') {
-                $this->setup($type->name(), $this->errors->codes($e), ErrorDescription::reference($e));
+                // Mostly a code; for a compose file it is what Docker said about it.
+                $reason = $e instanceof ProvisioningFailedException ? (string) $e->reason : '';
+
+                $this->setup($type->name(), $this->errors->codes($e), ErrorDescription::reference($e), $this->errors->of($e)['exception']['values'],
+                    str_contains($reason, ' ') ? $this->text->clean($reason) : null);
             }
         });
     }
@@ -194,8 +199,12 @@ class CrashReporter
         ]);
     }
 
-    /** @param  array<string, string>  $codes */
-    private function setup(string $what, array $codes, ?string $reference): void
+    /**
+     * @param  array<string, string>  $codes
+     * @param  list<array<string, mixed>>  $exceptions  as {@see ErrorDescription} gives them
+     * @param  string|null  $reason  in words
+     */
+    private function setup(string $what, array $codes, ?string $reference, array $exceptions = [], ?string $reason = null): void
     {
         $codes = array_map(self::code(...), $codes);
 
@@ -210,22 +219,26 @@ class CrashReporter
         $words = implode(', ', array_map(fn (string $name, string $code): string => "{$name} {$code}", array_keys($codes), $codes));
 
         $this->failure('setup', 'SetupFailed', trim("{$what}, {$words}", ', '), $what, [$what, ...array_values($codes)], ['app' => $what, ...$codes], [
+            'reason' => $reason,
             'operation' => $this->commands->describe($reference, ours: true),
-        ]);
+        ], $exceptions);
     }
 
     /**
-     * Something that failed without an exception to show.
+     * Something that failed, under a name of its own: there is no exception, or its class says too little.
      *
      * @param  list<string>  $fingerprint
      * @param  array<string, string>  $tags
      * @param  array<string, mixed>  $extra
+     * @param  list<array<string, mixed>>  $exceptions  those behind it, the last one is the failure itself
      */
-    private function failure(string $kind, string $type, string $message, string $place, array $fingerprint, array $tags = [], array $extra = []): void
+    private function failure(string $kind, string $type, string $message, string $place, array $fingerprint, array $tags = [], array $extra = [], array $exceptions = []): void
     {
+        $last = array_pop($exceptions) ?? [];
+
         $this->note($kind, "{$type}: {$message}", $place, [$type, ...$fingerprint], [
             'platform' => 'php',
-            'exception' => ['values' => [['type' => $type, 'value' => $message]]],
+            'exception' => ['values' => [...$exceptions, [...$last, 'type' => $type, 'value' => $message]]],
             'tags' => $tags,
             'extra' => array_filter($extra, fn ($value): bool => $value !== null),
         ]);

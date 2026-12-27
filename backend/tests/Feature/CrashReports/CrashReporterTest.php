@@ -351,6 +351,21 @@ describe('a setup', function () {
             ->and($report->event['extra']['operation']['output'])->toBe("Error: The site '<site>' could not be created.\nError establishing a database connection.");
     });
 
+    it('of a one-click app says why in words, where it stopped and what was behind it', function () {
+        $application = Application::factory()->create(['site_type' => 'trilium', 'name' => 'Blue Shop', 'slug' => 'blue-shop', 'domain' => 'shop.acme.example']);
+        $e = rescue(fn () => throw new ProvisioningFailedException('compose_invalid', '', "Docker can't read this file: unknown command: docker compose for blue-shop of Karlheinz."), fn (Throwable $e) => $e, false);
+
+        app(CrashReporter::class)->siteSetupFailed($application, $e);
+
+        $report = onlyCrashReport();
+        $error = $report->event['exception']['values'];
+        expect($report->title)->toBe('SetupFailed: trilium, step compose_invalid')
+            ->and($report->event['extra']['reason'])->toBe("Docker can't read this file: unknown command: docker compose for <site> of <word>.")
+            ->and($error)->toHaveCount(1)
+            ->and($error[0])->toMatchArray(['type' => 'SetupFailed', 'value' => 'trilium, step compose_invalid'])
+            ->and(array_column($error[0]['stacktrace']['frames'], 'filename'))->toContain('tests/Feature/CrashReports/CrashReporterTest.php');
+    });
+
     it('of a site with its own code is not our error', function (string $type) {
         $application = Application::factory()->create(['site_type' => $type]);
 
