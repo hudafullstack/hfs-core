@@ -20,9 +20,9 @@
     "docs_url": "https://docs.openwebui.com/",
     "images": {
         "app": {
-            "ref": "ghcr.io/open-webui/open-webui:v0.12.0-slim",
+            "ref": "ghcr.io/open-webui/open-webui:v0.14.3-slim",
             "tested": [
-                "ghcr.io/open-webui/open-webui:v0.12.0-slim"
+                "ghcr.io/open-webui/open-webui:v0.14.3-slim"
             ]
         }
     },
@@ -49,7 +49,7 @@
             "panel_only": false
         }
     ],
-    "url_env_key": "WEBUI_URL",
+    "url_env_key": null,
     "inputs": [
         {
             "name": "admin_email",
@@ -76,9 +76,11 @@
         "No model is bundled. After signing in, add a connection in Admin Settings → Connections: OpenAI, Anthropic, any OpenAI-compatible API (for example this panel's LiteLLM recipe) or your own Ollama server's URL.",
         "The built-in Ollama connection is switched off (ENABLE_OLLAMA_API=false), so nothing calls a local Ollama that does not exist. Open WebUI stores this setting in its database on the first start; turn it back on in Admin Settings → Connections if you add your own Ollama.",
         "WEBUI_ADMIN_EMAIL and WEBUI_ADMIN_PASSWORD create the administrator only while no users exist, and creating that administrator closes sign-up, so a second sign-up is refused. Later changes to these variables do nothing: change the password in the web interface.",
-        "WEBUI_SECRET_KEY (generated) signs sessions and encrypts stored OAuth data; it persists with the application's secrets. WEBUI_URL is the site's own HTTPS address.",
+        "WEBUI_SECRET_KEY (generated) signs sessions and encrypts stored OAuth data; it persists with the application's secrets.",
         "The official slim image is used on purpose: the full image downloads a local embedding model on its first start and took more than 15 minutes to become ready. The slim image has no local embeddings, reranking or speech-to-text; configure external providers for those features.",
         "Everything (the SQLite database, uploads and settings) lives in one named volume on /app/backend/data.",
-        "Verified live on Ubuntu 24.04 and 26.04: created from the 1-Click Recipes tab, Running in 63 s (24.04) and 79 s (26.04); sign-in with the admin email and the generated password as an administrator; Ollama connection off; an OpenAI connection with a fake key saved and a chat returned the provider's clean \"Incorrect API key\" error in 3 s; sign-up refused (403, no sign-up link); restart keeps the account, connection and chats. Idle 280 to 313 MiB with the 1g floor (peak 379 MiB). Every image ref below is in its tested list."
+        "WEBUI_URL is left out on purpose. Open WebUI copies it into its database on the first start and does not read it again, and since 0.14 it accepts the page's live connection only when the stored address is the one in the browser: after a domain change answers would appear late or only after a reload. Without a stored address it uses the address of each request, so every domain of the site works. Links that Open WebUI makes in the background (automations, notifications) need an address: set it in Settings > General > WebUI URL, and change it there again after a domain change.",
+        "Back up the data volume before upgrading from an older release: Open WebUI changes its SQLite database and the stored chats on startup. Sites installed with WEBUI_URL in their Compose file keep the first address in the database; if the domain has changed since, correct Settings > General > WebUI URL after the upgrade.",
+        "Verified live on Ubuntu 24.04 and 26.04: installed through the panel, HTTPS, first login, a real-use check, a new main domain and a reboot of the server passed; every image ref above is in its tested list."
     ]
 }

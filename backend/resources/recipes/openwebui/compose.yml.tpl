@@ -1,5 +1,5 @@
 {{-- Managed by the panel. Manual edits are overwritten on the next deploy.
-     Open WebUI 0.12 (slim), without a bundled Ollama. --}}
+     Open WebUI (slim), without a bundled Ollama. --}}
 name: {{ project }}
 
 services:
@@ -25,7 +25,6 @@ services:
       WEBUI_ADMIN_EMAIL: "{{ input.admin_email }}"
       WEBUI_ADMIN_PASSWORD: "{{ secret.ADMIN_PASSWORD }}"
       WEBUI_ADMIN_NAME: Admin
-      WEBUI_URL: "{{ url }}"
 
     volumes:
       - {{ volume.data }}:/app/backend/data
