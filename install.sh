@@ -5430,11 +5430,14 @@ CRON
     ok "panel, queue worker and scheduler running"
 
     keep_queue_from_needrestart
-    keep_web_from_needrestart
+    # The refresh first, then needrestart's exception: a stop in between leaves the services to needrestart.
     install_apply_updates
     run systemctl daemon-reload
-    # Ubuntu's first update run is usually already going: apt read its hooks before the one above
-    # existed, so start the refresh now. It waits until apt is done.
+    run systemctl enable --now "${PANEL_SLUG}-apply-updates.timer"
+    keep_web_from_needrestart
+    # Ubuntu's first update run is usually already going: apt read its hooks before ours existed, so
+    # ask for the refresh now. It waits until apt is done.
+    run touch "/run/${PANEL_SLUG}-apply-updates.pending"
     run systemctl start --no-block "${PANEL_SLUG}-apply-updates.service"
 
 }
@@ -6205,20 +6208,12 @@ keep_web_from_needrestart() {
 $nrconf{override_rc}{qr(^\Q@SLUG@-fpm.service\E$)} = 0;
 $nrconf{override_rc}{qr(^php[0-9.]+-fpm\.service$)} = 0;
 $nrconf{override_rc}{qr(^(nginx|apache2|lshttpd)\.service$)} = 0;
-# A rule of your own for one of these stays valid. '' (not 0) marks the panel's rule: the script
-# restarts what has it, and leaves alone what your own 0 excludes.
+# Not for a unit you have a rule of your own for: yours stays valid. '' (not 0) marks the panel's
+# rule: the script restarts what has it, and leaves alone what your own 0 excludes.
 {
-    my %panel = (
-        'mysql.service'              => qr(^mysql\.service$),
-        'mariadb.service'            => qr(^mariadb\.service$),
-        'mongod.service'             => qr(^mongod\.service$),
-        'postgresql@16-main.service' => qr(^postgresql\@.+\.service$),
-        'redis-server.service'       => qr(^redis-server\.service$),
-    );
-    foreach my $unit (sort keys %panel) {
-        next if grep { $unit =~ /$_/ } keys %{$nrconf{override_rc}};
-        $nrconf{override_rc}{$panel{$unit}} = '';
-    }
+    my $own = join '|', map { "(?:$_)" } keys %{$nrconf{override_rc}};
+    $own = "(?!.*(?:${own}))" if length $own;
+    $nrconf{override_rc}{qr(^${own}(?:mysql|mariadb|mongod|redis-server|postgresql\@.+)\.service$)} = '';
 }
 # Never the helper itself: it waits for apt to finish, so a synchronous restart from inside apt
 # would make each wait for the other (dpkg lock held for up to the helper's 2 hours).
@@ -6238,6 +6233,7 @@ install_apply_updates() {
     local root="${1:-}"
     local script="${root}/usr/local/sbin/${PANEL_SLUG}-apply-updates"
     local unit="${root}/etc/systemd/system/${PANEL_SLUG}-apply-updates.service"
+    local timer="${root}/etc/systemd/system/${PANEL_SLUG}-apply-updates.timer"
     local hook="${root}/etc/apt/apt.conf.d/99${PANEL_SLUG}-apply-updates"
 
     sed "s/@SLUG@/${PANEL_SLUG}/g" >"$script" <<'APPLY'
@@ -6246,67 +6242,90 @@ install_apply_updates() {
 #
 # Applies library updates once apt is done, instead of needrestart restarting services after every
 # package: PHP-FPM and the web server at once (each restart is a moment of 502s), the database
-# servers and Redis when the panel has nothing running (a restart breaks an installer or a restore).
-# Started by /etc/apt/apt.conf.d/99@SLUG@-apply-updates through @SLUG@-apply-updates.service;
-# what it did: journalctl -u @SLUG@-apply-updates
+# servers and Redis only while the panel's queue worker has no job (a restart breaks an installer or a
+# restore), however long that takes.
+#
+# Started after apt by /etc/apt/apt.conf.d/99@SLUG@-apply-updates, which leaves the file below. The
+# file goes when everything is done; until then @SLUG@-apply-updates.timer starts this again
+# every hour. What it did: journalctl -u @SLUG@-apply-updates
 set -u
 
-busy() { pgrep -x 'apt|apt-get|aptitude|dpkg' >/dev/null 2>&1 || pgrep -f 'bin/unattended-upgrade( |$)' >/dev/null 2>&1; }
+pending=/run/@SLUG@-apply-updates.pending
+queue=@SLUG@-queue.service
 
-outdated() { needrestart -b 2>/dev/null | sed -n 's/^NEEDRESTART-SVC: *//p'; }
+# Units whose restart failed, one per line: they may run no more, so needrestart does not list them.
+retry=$(cat "$pending" 2>/dev/null)
+failed=""
+finished=0
 
-# Asked as the queue worker's user with its PHP. No answer counts as nothing running, so a panel that
-# does not work never keeps a security fix out.
-running_work() {
-    local user command answer
-    user=$(systemctl show -p User --value @SLUG@-queue.service 2>/dev/null)
-    command=$(systemctl show -p ExecStart --value @SLUG@-queue.service 2>/dev/null | sed -n 's/.*argv\[\]=\([^;]*\/artisan\) .*/\1/p' | head -n 1)
-    [ -n "$user" ] && [ -n "$command" ] || return 0
-    # shellcheck disable=SC2086 # the interpreter and artisan, two words
-    answer=$(timeout 60 runuser -u "$user" -- $command panel:running-work 2>/dev/null | tail -n 1)
-    case "$answer" in "running: "*) echo "${answer#running: }" ;; esac
+finish() {
+    [ "$finished" = 1 ] || printf '%s\n%s\n' "$retry" "$failed" >>"$pending"
 }
+trap finish EXIT
+trap 'exit 1' TERM INT
 
-# Wait for 30 quiet seconds (unattended-upgrades pauses between packages), at most $1 times 10
-# seconds. With a second argument the panel's own work counts too, and the reason goes to the log.
-wait_until_quiet() {
-    local quiet=0 reason said=""
-    for _ in $(seq 1 "$1"); do
-        reason=""
-        if busy; then
-            reason="apt"
-        elif [ -n "${2:-}" ]; then
-            reason=$(running_work)
-        fi
-        if [ -n "$reason" ]; then
+apt_runs() { pgrep -x 'apt|apt-get|aptitude|dpkg' >/dev/null 2>&1 || pgrep -f 'bin/unattended-upgrade( |$)' >/dev/null 2>&1; }
+
+panel_update_runs() { pgrep -f -- '-update/update-[0-9]+\.sh' >/dev/null 2>&1; }
+
+# 30 quiet seconds, because unattended-upgrades pauses between packages; at most 2 hours.
+wait_for_apt() {
+    local quiet=0
+    for _ in $(seq 1 720); do
+        if apt_runs; then
             quiet=0
-            [ -n "${2:-}" ] && [ "$reason" != "$said" ] && echo "waiting to restart $2: $reason is running"
-            said=$reason
         else
             quiet=$((quiet + 1))
-            [ "$quiet" -ge 3 ] && return 0
+            [ "$quiet" -ge 4 ] && return 0
         fi
         sleep 10
     done
+    echo "apt is still running after two hours; looking again within the hour"
     return 1
+}
+
+# The units on an old library, into $outdated. A scan that failed is not "nothing to do".
+scan() {
+    local output
+    if ! output=$(timeout -k 10 900 needrestart -b 2>&1); then
+        echo "needrestart failed, looking again within the hour: $(tail -n 1 <<<"$output")"
+        return 1
+    fi
+    outdated=$(sed -n 's/^NEEDRESTART-SVC: *//p' <<<"$output")
+}
+
+# The units to refresh whose names match $1: on an old library, or down since a restart that failed.
+units() {
+    local unit
+    for unit in $(printf '%s\n%s\n' "$outdated" "$retry" | grep -E "^($1)\.service$" | sort -u); do
+        if grep -qxF "$unit" <<<"$outdated" || systemctl is-failed -q "$unit"; then
+            echo "$unit"
+        fi
+    done
+}
+
+restart() {
+    if systemctl restart "$1" || { sleep 5; systemctl restart "$1"; }; then
+        echo "restarted $1"
+    else
+        echo "could not restart $1; trying again within the hour"
+        failed+="$1"$'\n'
+    fi
 }
 
 refresh_web() {
     local unit
-    for unit in $(outdated); do
-        case "$unit" in
-            @SLUG@-fpm.service|php[0-9]*-fpm.service)
-                # USR2: a new master on the new libraries, the socket stays open.
-                if systemctl reload "$unit"; then
-                    echo "reloaded $unit"
-                elif systemctl restart "$unit"; then
-                    echo "restarted $unit (reload failed)"
-                fi
-                ;;
-            nginx.service|apache2.service|lshttpd.service)
-                systemctl restart "$unit" && echo "restarted $unit"
-                ;;
-        esac
+    for unit in $(units '@SLUG@-fpm|php[0-9.]+-fpm'); do
+        # USR2: a new master on the new libraries, the socket stays open.
+        if systemctl reload "$unit"; then
+            echo "reloaded $unit"
+        else
+            echo "could not reload $unit"
+            restart "$unit"
+        fi
+    done
+    for unit in $(units 'nginx|apache2|lshttpd'); do
+        restart "$unit"
     done
 }
 
@@ -6324,58 +6343,123 @@ owner_says_no() {
 
 # The databases first, then Redis.
 databases() {
-    local units unit
-    units=$(outdated)
-    for unit in $(grep -E '^(mysql|mariadb|mongod|postgresql@.+)\.service$' <<<"$units") $(grep -x 'redis-server.service' <<<"$units"); do
+    local unit
+    for unit in $(units 'mysql|mariadb|mongod|postgresql@.+') $(units 'redis-server'); do
         owner_says_no "$unit" || echo "$unit"
     done
 }
 
-wait_until_quiet 720
-
-command -v needrestart >/dev/null 2>&1 || exit 0
-
-refresh_web
-
-waiting=$(databases | tr '\n' ' ')
-[ -n "$waiting" ] || exit 0
-
-wait_until_quiet 360 "${waiting% }" || echo "still busy after an hour; restarting anyway"
-
-# Asked again: a package may have restarted one of them meanwhile.
-for unit in $(databases); do
-    if systemctl restart "$unit"; then
-        echo "restarted $unit"
-    else
-        echo "could not restart $unit"
+# Take the lock the queue worker holds while it has a job (WorkerLock), on descriptor 9. While this
+# script has it, the worker starts none. A free lock counts only when the running worker wrote its
+# process id into the file: one of an older panel release takes no lock, so what it does is not known.
+take_worker_lock() {
+    local pid backend file
+    reason="the queue worker does not say whether it has a job"
+    pid=$(systemctl show -p MainPID --value "$queue" 2>/dev/null)
+    backend=$(systemctl show -p ExecStart --value "$queue" 2>/dev/null | sed -n 's/.*argv\[\]=[^ ;]* \([^ ;]*\)\/artisan .*/\1/p' | head -n 1)
+    file="$backend/storage/framework/queue-worker.lock"
+    [ -n "$backend" ] && [ -n "$pid" ] && [ "$pid" != 0 ] && [ -f "$file" ] && exec 9<"$file" || return 1
+    if ! flock -w 10 -x 9; then
+        reason="$(sed -n 2p "$file" | tr -cd 'A-Za-z0-9_') is running"
+    elif [ "$(sed -n 1p "$file")" = "$pid" ]; then
+        return 0
     fi
+    exec 9<&-
+    return 1
+}
+
+# 0 with the lock, 1 after an hour without, 2 when apt has run again meanwhile.
+wait_for_worker() {
+    local reason said=""
+    for _ in $(seq 1 360); do
+        [ -e "$pending" ] && return 2
+        if panel_update_runs; then
+            reason="an update of the panel is running"
+        elif take_worker_lock; then
+            return 0
+        fi
+        [ "$reason" != "$said" ] && echo "waiting to restart $1: $reason"
+        said=$reason
+        sleep 10
+    done
+    echo "not restarted yet: $1 ($reason); looking again within the hour"
+    return 1
+}
+
+while true; do
+    rm -f "$pending"
+    retry+=$'\n'$failed
+    failed=""
+    wait_for_apt || exit 1
+
+    if ! command -v needrestart >/dev/null 2>&1; then
+        finished=1
+        exit 0
+    fi
+
+    scan || exit 1
+    refresh_web
+
+    waiting=$(databases | tr '\n' ' ')
+    if [ -n "$waiting" ]; then
+        wait_for_worker "${waiting% }"
+        case $? in
+            1) exit 1 ;;
+            2) continue ;;
+        esac
+        if apt_runs; then
+            exec 9<&-
+            continue
+        fi
+        # Asked again: a package may have restarted one of them meanwhile.
+        scan || exit 1
+        for unit in $(databases); do
+            restart "$unit"
+        done
+        exec 9<&-
+    fi
+
+    retry=""
+    # apt ran again while this was working, and could not start it a second time.
+    [ -e "$pending" ] && continue
+    [ -z "$failed" ] || exit 1
+    finished=1
+    exit 0
 done
-
-# An apt run during the wait could not start this script again.
-refresh_web
-
-exit 0
 APPLY
     chmod 0755 "$script"
 
     sed "s/@SLUG@/${PANEL_SLUG}/g" >"$unit" <<'UNIT'
 [Unit]
 Description=Control panel: apply library updates to running services once apt is done
+ConditionPathExists=/run/@SLUG@-apply-updates.pending
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/@SLUG@-apply-updates
-TimeoutStartSec=5h
+TimeoutStartSec=8h
 UNIT
+
+    sed "s/@SLUG@/${PANEL_SLUG}/g" >"$timer" <<'TIMER'
+[Unit]
+Description=Control panel: finish applying library updates that could not be applied yet
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=10min
+
+[Install]
+WantedBy=timers.target
+TIMER
 
     # Skipped for this installer's own apt runs, which set NEEDRESTART_SUSPEND. No double quote in
     # the command: apt's config strings cannot escape one.
     sed "s/@SLUG@/${PANEL_SLUG}/g" >"$hook" <<'HOOK'
-// Managed by the control panel: once apt is done, apply library updates to PHP-FPM and the web server.
-DPkg::Post-Invoke { "if [ -z ${NEEDRESTART_SUSPEND:+x} ] && [ -d /run/systemd/system ]; then systemctl start --no-block @SLUG@-apply-updates.service >/dev/null 2>&1 || true; fi"; };
+// Managed by the control panel: once apt is done, apply library updates to the services running on them.
+DPkg::Post-Invoke { "if [ -z ${NEEDRESTART_SUSPEND:+x} ] && [ -d /run/systemd/system ]; then touch /run/@SLUG@-apply-updates.pending; systemctl start --no-block @SLUG@-apply-updates.service >/dev/null 2>&1 || true; fi"; };
 HOOK
-    chmod 0644 "$unit" "$hook"
-    ok "PHP-FPM and the web server are refreshed once after Ubuntu updates"
+    chmod 0644 "$unit" "$timer" "$hook"
+    ok "running services are refreshed once after Ubuntu updates"
 }
 
 release_needrestart() {

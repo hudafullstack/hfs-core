@@ -7,19 +7,20 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Process;
 
 /**
- * Apply Ubuntu's library updates to PHP-FPM and the web server once and gently, as install.sh now
- * sets up, on a server installed before (see UpdateRestarts).
+ * Apply Ubuntu's library updates to the running services once and gently, as install.sh now sets up,
+ * on a server installed before (see UpdateRestarts).
  *
- * Writes needrestart's exception, the refresh script, its unit and the apt hook, and gives the
+ * Writes the refresh script, its unit, timer and apt hook, then needrestart's exception, and gives the
  * panel's own PHP-FPM master a reload grace. Writes only what differs; the grace applies when the
- * updater restarts the panel straight after. Runs as root. Idempotent; never fatal.
+ * updater restarts the panel straight after. Runs as root. Idempotent; the updaters only warn when it
+ * fails.
  */
 class PanelUpdateRestarts extends Command
 {
     protected $signature = 'panel:update-restarts
         {--dry-run : Report what would be written, without changing anything}';
 
-    protected $description = 'Refresh PHP-FPM and the web server once after Ubuntu updates, without 502s';
+    protected $description = 'Refresh running services once after Ubuntu updates, without 502s';
 
     public function handle(): int
     {
@@ -36,13 +37,9 @@ class PanelUpdateRestarts extends Command
         $files = [
             $root.UpdateRestarts::scriptPath($slug) => [UpdateRestarts::script($slug), 0755],
             $root.UpdateRestarts::unitPath($slug) => [UpdateRestarts::unit($slug), 0644],
+            $root.UpdateRestarts::timerPath($slug) => [UpdateRestarts::timer($slug), 0644],
             $root.UpdateRestarts::aptHookPath($slug) => [UpdateRestarts::aptHook($slug), 0644],
         ];
-
-        // A server without needrestart has nothing restarting services after each package.
-        if (is_dir(dirname($root.UpdateRestarts::needrestartConfPath($slug)))) {
-            $files[$root.UpdateRestarts::needrestartConfPath($slug)] = [UpdateRestarts::needrestartConf($slug), 0644];
-        }
 
         $master = $root.UpdateRestarts::masterConfPath((string) config('panel_update.php_version', '8.4'), $slug);
         $graced = is_file($master) ? UpdateRestarts::masterWithGrace((string) file_get_contents($master)) : null;
@@ -51,10 +48,17 @@ class PanelUpdateRestarts extends Command
             $files[$master] = [$graced, fileperms($master) & 0777];
         }
 
-        $changed = array_filter($files, fn (array $file, string $path) => ! is_file($path) || file_get_contents($path) !== $file[0], ARRAY_FILTER_USE_BOTH);
+        $exception = $root.UpdateRestarts::needrestartConfPath($slug);
+        $differs = fn (string $path, string $contents): bool => ! is_file($path) || file_get_contents($path) !== $contents;
+        $changed = array_filter($files, fn (array $file, string $path) => $differs($path, $file[0]), ARRAY_FILTER_USE_BOTH);
+
+        // A server without needrestart has nothing restarting services after each package.
+        if (is_dir(dirname($exception)) && $differs($exception, UpdateRestarts::needrestartConf($slug))) {
+            $changed[$exception] = [UpdateRestarts::needrestartConf($slug), 0644];
+        }
 
         if ($changed === []) {
-            $this->info('PHP-FPM and the web server are already refreshed once after Ubuntu updates.');
+            $this->info('Running services are already refreshed once after Ubuntu updates.');
 
             return self::SUCCESS;
         }
@@ -65,34 +69,61 @@ class PanelUpdateRestarts extends Command
             return self::SUCCESS;
         }
 
-        $written = 0;
+        // The refresh first, needrestart's exception last: without a working refresh, needrestart has to
+        // go on restarting the services itself.
+        $refresh = array_diff_key($changed, [$exception => true]);
+        $written = array_filter($refresh, fn (array $file, string $path) => $this->write($path, ...$file), ARRAY_FILTER_USE_BOTH);
 
-        foreach ($changed as $path => [$contents, $mode]) {
-            // Beside the target and renamed: a half-written apt hook would break every apt run.
-            $temporary = $path.'.panel-tmp';
-
-            if (! is_dir(dirname($path)) || file_put_contents($temporary, $contents) === false || ! chmod($temporary, $mode) || ! rename($temporary, $path)) {
-                @unlink($temporary);
-                $this->warn("Could not write {$path}.");
-
-                continue;
+        if (count($written) !== count($refresh)
+            || ! $this->systemctl('daemon-reload')
+            || ! $this->systemctl('enable', '--now', basename(UpdateRestarts::timerPath($slug)))) {
+            if (! is_file($root.UpdateRestarts::scriptPath($slug))) {
+                @unlink($exception);
             }
 
-            $written++;
+            $this->warn('The refresh after Ubuntu updates could not be set up completely; needrestart keeps the settings it had.');
+
+            return self::FAILURE;
         }
 
-        if (isset($changed[$root.UpdateRestarts::unitPath($slug)])) {
-            Process::run(['systemctl', 'daemon-reload']);
+        if (isset($changed[$exception]) && ! $this->write($exception, ...$changed[$exception])) {
+            return self::FAILURE;
         }
 
-        // An apt run already going read its hooks before ours existed: refresh once now. The script
+        // An apt run already going read its hooks before ours existed: ask for a refresh now. The script
         // waits until apt is done and does nothing when no service is on an old library.
-        if ($written > 0) {
-            Process::run(['systemctl', 'start', '--no-block', "{$slug}-apply-updates.service"]);
+        if (! @touch($root.UpdateRestarts::pendingPath($slug)) || ! $this->systemctl('start', '--no-block', "{$slug}-apply-updates.service")) {
+            $this->warn('The refresh could not be started now; it runs after the next Ubuntu update.');
         }
 
-        $this->info("Updated {$written} file(s): PHP-FPM and the web server are refreshed once after Ubuntu updates.");
+        $this->info('Updated '.count($changed).' file(s): running services are refreshed once after Ubuntu updates.');
 
         return self::SUCCESS;
+    }
+
+    private function write(string $path, string $contents, int $mode): bool
+    {
+        // Beside the target and renamed: a half-written apt hook would break every apt run.
+        $temporary = $path.'.panel-tmp';
+
+        if (is_dir(dirname($path)) && file_put_contents($temporary, $contents) !== false && chmod($temporary, $mode) && rename($temporary, $path)) {
+            return true;
+        }
+
+        @unlink($temporary);
+        $this->warn("Could not write {$path}.");
+
+        return false;
+    }
+
+    private function systemctl(string ...$arguments): bool
+    {
+        $result = Process::run(['systemctl', ...$arguments]);
+
+        if (! $result->successful()) {
+            $this->warn('systemctl '.implode(' ', $arguments).' failed: '.trim($result->errorOutput()));
+        }
+
+        return $result->successful();
     }
 }
