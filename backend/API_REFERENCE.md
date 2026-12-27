@@ -687,7 +687,7 @@ Today that is NodeBB alone, on a server with both MongoDB and PostgreSQL. The ei
 
 `POST /applications` answers `422` on `database_engine` for three distinct cases — an engine the application does not accept, one the server does not have, and one that is **installed and too old**. They are separate messages on purpose: pick again, install it first, upgrade what you have.
 
-The version floor is per site type, not global: `moodle` and `nextcloud` need PostgreSQL **14+**, `craftcms` **13+**, `joomla` **12+**, and every other type names no minimum at all — so the same PostgreSQL 13 refuses Moodle and accepts Joomla on one server. A type whose floor is not met is also dropped from the `database_engine` picker in `fields`, and reports `available: false` with `unavailable_code: "database"` when it is the only engine — the card and the create endpoint cannot disagree. An engine whose version cannot be read is never refused.
+The version floor is per site type, not global: `moodle` needs PostgreSQL **16+**, `nextcloud` **14+**, `craftcms` **13+**, `joomla` **12+**, and every other type names no minimum at all — so the same PostgreSQL 13 refuses Moodle and accepts Joomla on one server. A type whose floor is not met is also dropped from the `database_engine` picker in `fields`, and reports `available: false` with `unavailable_code: "database"` when it is the only engine — the card and the create endpoint cannot disagree. An engine whose version cannot be read is never refused.
 
 `accepted_engines` is which engines this type can be installed against — `[]` when it needs no database, so "no constraint" and "no database" are the same value rather than a null to special-case. Do not infer this list from the type's name. There are now four distinct lists, and **NodeBB accepts `["mongodb", "postgresql"]`** — the first type in the catalog naming two unrelated engines, which is exactly the case any inference gets wrong. Order is meaningful: the first engine the server actually has is the one used, so a box with both MongoDB and PostgreSQL keeps making Mongo-backed forums.
 
@@ -3785,7 +3785,7 @@ On failure: `status: "failed", "status_title: "Clone failed", "reason": "…"`.
 ## Application — One-click update
 
 Updates a site's own software in place, as v7 did, for **Moodle, Mautic, Statamic, Craft CMS, Uptime Kuma, phpMyAdmin, n8n and Node-RED**.
-Updates stay **inside the installed line** — the major version (Moodle: the branch, e.g. 5.0). A newer line is reported in
+Updates stay **inside the installed line** — the major version (Moodle: the branch, e.g. 5.0). A new Moodle site gets 5.3, or 5.2 when its database is too old for 5.3 (it needs MariaDB 11.4, MySQL 8.4 or PostgreSQL 17); both are served from `/public`, the only `web_root` accepted on create. Sites from before keep 5.0 and their own web root. A newer line is reported in
 `newer_major` and never applied. The panel does **not** take a backup: the screen offers one first (backups screen) and shows
 `last_backup_at`. Every command runs as the site's user on the site's own PHP/Node.
 

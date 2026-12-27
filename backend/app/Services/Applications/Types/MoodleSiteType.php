@@ -2,6 +2,9 @@
 
 namespace App\Services\Applications\Types;
 
+use App\Models\Application;
+use App\Services\Server\Applications\Installers\MoodleInstaller;
+
 /**
  * Moodle — learning management system.
  */
@@ -73,23 +76,40 @@ class MoodleSiteType extends AbstractSiteType
     }
 
     /**
-     * Moodle 5.0.9+.
-     *
-     * 🔴 **Pinned, not latest.** `server.installers.moodle.download_url` is
-     * `stable500`, so the panel installs the 5.0 line however new Moodle gets.
-     * The range has to describe *that*, and a proposal of 8.3 was refused for
-     * being Moodle 5.2's floor — correct for a release we do not install.
-     *
-     * Read from `admin/environment.xml` inside the tarball the panel actually
-     * downloads: the `<MOODLE version="5.0">` block declares
-     * `<PHP version="8.2.0" level="required">` and no upper bound at all,
-     * hence the null ceiling.
-     *
-     * If `stable500` is ever bumped, this moves with it — which is the whole
-     * argument for deriving these from the release rather than typing them.
+     * Moodle 5.2 and 5.3, the lines {@see MoodleInstaller} chooses between: both require PHP 8.3
+     * in their `admin/environment.xml` and state no ceiling, hence null.
      */
     public function supportedPhpRange(): ?array
     {
-        return ['min' => '8.2', 'max' => null];
+        return ['min' => '8.3', 'max' => null];
+    }
+
+    /** A site from before 5.1 (no `public/` folder) is on 5.0, which runs on PHP 8.2 too. */
+    public function supportedPhpRangeFor(Application $application): ?array
+    {
+        return $this->hasCodeAboveWebRoot($application)
+            ? $this->supportedPhpRange()
+            : ['min' => '8.2', 'max' => null];
+    }
+
+    /**
+     * Since 5.1 Moodle is served from `public/`; `config.php`, `admin/cli` and the rest of the
+     * code stay one level above it.
+     */
+    public function defaultWebRoot(): string
+    {
+        return '/public';
+    }
+
+    /** Served from the folder above, Moodle answers every page with an error. */
+    public function fixedWebRoot(): ?string
+    {
+        return $this->defaultWebRoot();
+    }
+
+    /** Not a site from before 5.1: it is served from another folder and has all its code there. */
+    public function hasCodeAboveWebRoot(Application $application): bool
+    {
+        return trim((string) $application->web_root, '/') === trim($this->defaultWebRoot(), '/');
     }
 }

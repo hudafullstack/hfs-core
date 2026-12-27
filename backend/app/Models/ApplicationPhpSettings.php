@@ -123,6 +123,19 @@ class ApplicationPhpSettings extends Model
     }
 
     /**
+     * What a site type needs beyond the defaults. Stored when a site is created (and when the value
+     * is reset), not merged into defaults(): that would change existing sites unasked.
+     *
+     * Moodle's environment check wants 5000 `max_input_vars` and shows an error below it.
+     *
+     * @return array<string, mixed>
+     */
+    public static function defaultsForNew(string $siteType): array
+    {
+        return $siteType === 'moodle' ? ['max_input_vars' => 5000] : [];
+    }
+
+    /**
      * Settings merged over the defaults — what the pool file is rendered from.
      *
      * @return array<string, mixed>

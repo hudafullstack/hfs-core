@@ -302,6 +302,10 @@ class ApplicationProvisioner
                     $settings->pm_max_children ??= ApplicationPhpSettings::workersForMemory(
                         app(MemoryBudget::class)->totalMemoryBytes(),
                     );
+
+                    foreach (ApplicationPhpSettings::defaultsForNew((string) $application->site_type) as $key => $value) {
+                        $settings->{$key} ??= $value;
+                    }
                 }
 
                 $settings->save();

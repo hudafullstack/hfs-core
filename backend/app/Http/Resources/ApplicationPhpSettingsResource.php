@@ -136,7 +136,7 @@ class ApplicationPhpSettingsResource extends JsonResource
      */
     private function overridden(ApplicationPhpSettings $settings, string $siteType): array
     {
-        $defaults = ApplicationPhpSettings::defaults();
+        $defaults = [...ApplicationPhpSettings::defaults(), ...ApplicationPhpSettings::defaultsForNew($siteType)];
         $normal = fn (mixed $value): string => is_bool($value) ? ($value ? '1' : '0') : trim((string) $value);
 
         $flags = [];
