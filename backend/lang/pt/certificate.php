@@ -24,6 +24,7 @@ return [
         'file_taken' => 'O nome de arquivo do certificado desta aplicação já é usado por outro arquivo neste servidor, então nada foi sobrescrito.',
         'file_missing' => 'O ficheiro do certificado não existe neste servidor. Emita-o de novo.',
         'dry_run_skipped' => 'O certbot decidiu que o certificado existente não precisava de renovação, pelo que nada foi validado. Esta execução não prova nada — é um erro, não um veredicto sobre o seu domínio.',
+        'site_edited' => 'A configuração web deste site foi editada enquanto o certificado estava na fila, então o certificado não foi instalado e sua edição foi mantida. Solicite-o novamente; a versão editada fica no histórico.',
         'unknown' => 'Não foi possível emitir o certificado.',
     ],
 

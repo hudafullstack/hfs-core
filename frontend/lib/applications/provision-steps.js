@@ -6,6 +6,8 @@ export const PROVISION_STEPS = new Set([
   "harden_php",
   "create_database",
   "write_config",
+  "read_config",
+  "restore_config",
   "test_config",
   "reload",
   "script",

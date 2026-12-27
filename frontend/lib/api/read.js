@@ -26,6 +26,7 @@ export async function read(path, schema, options) {
         status: res.status,
         failure: "http",
         message: body.message,
+        code: body.code,
         debug: body.debug,
       };
     }

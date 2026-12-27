@@ -1,8 +1,11 @@
 <?php
 
 use App\Actions\Server\Application\ApplyVhost;
+use App\Enums\CertificateStatus;
+use App\Enums\CertificateType;
 use App\Enums\DomainType;
 use App\Models\Application;
+use App\Models\Certificate;
 use App\Models\Role;
 use App\Models\SystemUser;
 use App\Models\User;
@@ -431,6 +434,65 @@ describe('reset and the rest of the panel', function () {
 
         $this->actingAs($this->admin)->getJson('/api/applications/'.$this->application->id)
             ->assertJsonPath('application.web_config_mode', 'custom');
+    });
+});
+
+describe('while a certificate is being issued', function () {
+    beforeEach(function () {
+        $this->certificate = Certificate::create([
+            'application_id' => $this->application->id,
+            'type' => CertificateType::LetsEncrypt,
+            'status' => CertificateStatus::Pending,
+            'domains' => ['shop.example.com'],
+        ]);
+    });
+
+    it('is closed with the reason and changes nothing', function (CertificateStatus $status) {
+        $this->certificate->update(['status' => $status]);
+        $revision = WebConfigurationRevision::create([
+            'application_id' => $this->application->id, 'source' => 'initial', 'mode' => 'managed',
+            'web_server' => 'nginx', 'files' => [$this->main => "server {}\n"],
+            'checksum' => hash('sha256', 'x'),
+        ]);
+        $before = $this->disk->getArrayCopy();
+        $this->actingAs($this->admin);
+
+        foreach ([
+            $this->getJson(wcUrl()),
+            $this->postJson(wcUrl('/test'), wcFiles("server {}\n")),
+            $this->putJson(wcUrl(), wcFiles("server {}\n")),
+            $this->postJson(wcUrl('/reset')),
+            $this->postJson(wcUrl("/revisions/{$revision->id}/restore")),
+        ] as $response) {
+            $response->assertStatus(409)->assertJsonPath('message', __('web_config.errors.certificate_pending'));
+        }
+
+        $this->getJson(wcUrl('/revisions'))->assertOk();
+        $this->getJson('/api/applications/'.$this->application->id)->assertJsonPath('application.web_config_waiting', true);
+
+        expect($this->disk->getArrayCopy())->toBe($before)
+            ->and($this->reloads)->toHaveCount(0)
+            ->and(WebConfigurationRevision::count())->toBe(1);
+    })->with([CertificateStatus::Pending, CertificateStatus::Issuing]);
+
+    it('opens once the certificate is there or has failed', function (CertificateStatus $status) {
+        $this->certificate->update(['status' => $status]);
+
+        $this->actingAs($this->admin)->getJson(wcUrl())->assertOk();
+        $this->getJson('/api/applications/'.$this->application->id)->assertJsonPath('application.web_config_waiting', false);
+    })->with([CertificateStatus::Active, CertificateStatus::Failed]);
+
+    it('does not stay closed for a certificate that never comes', function () {
+        $this->travel(9)->minutes();
+        $this->actingAs($this->admin)->getJson(wcUrl())->assertStatus(409);
+
+        $this->travel(2)->minutes();
+        $this->getJson(wcUrl())->assertOk();
+        $this->putJson(wcUrl(), wcFiles("server {\n    listen 80;\n    server_name shop.example.com;\n    # mine\n}\n"))->assertOk();
+    });
+
+    it('still tells a user without the permission no', function () {
+        $this->actingAs(User::factory()->create())->getJson(wcUrl())->assertForbidden();
     });
 });
 

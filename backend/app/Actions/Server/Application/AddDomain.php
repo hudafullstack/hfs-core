@@ -7,6 +7,8 @@ use App\Models\Application;
 use App\Models\ApplicationDomain;
 use App\Services\ActivityLogger;
 use App\Services\Server\Applications\DnsVerifier;
+use App\Services\Server\WebServers\SiteConfigLock;
+use Throwable;
 
 /**
  * Attach another name to an application and rewrite its vhost.
@@ -22,12 +24,19 @@ class AddDomain
         private DnsVerifier $dns,
         private ApplyVhost $vhost,
         private ActivityLogger $activityLogger,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
      * @param  array<string, mixed>  $data
      */
     public function execute(Application $application, array $data): ApplicationDomain
+    {
+        return $this->lock->run($application, fn () => $this->add($application, $data));
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function add(Application $application, array $data): ApplicationDomain
     {
         $domain = $application->domains()->create([
             'domain' => strtolower(trim((string) $data['domain'])),
@@ -40,12 +49,18 @@ class AddDomain
             'is_test' => ApplicationDomain::looksTemporary((string) $data['domain']),
         ]);
 
-        $this->dns->verify($domain);
+        try {
+            $this->dns->verify($domain);
+        } catch (Throwable $exception) {
+            $domain->delete();
+
+            throw $exception;
+        }
 
         // A redirect is served from its own server block, so the config has to
         // be rewritten either way — an alias joins the existing block, a
         // redirect adds one.
-        $this->vhost->execute($application);
+        $this->vhost->executeOrUndo($application, fn () => $domain->delete());
 
         $this->activityLogger->log('application.domain_added', $application, [
             'domain' => $domain->domain,

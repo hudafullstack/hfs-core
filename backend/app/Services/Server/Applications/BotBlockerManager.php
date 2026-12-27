@@ -9,6 +9,7 @@ use App\Models\Application;
 use App\Models\ApplicationBotRule;
 use App\Services\ActivityLogger;
 use App\Services\Server\ServerOpsResult;
+use App\Services\Server\WebServers\SiteConfigLock;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Support\Collection;
 
@@ -28,6 +29,7 @@ class BotBlockerManager
         private WebServerManager $webServers,
         private ApplicationProvisioner $provisioner,
         private V7Leftovers $leftovers,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
@@ -35,6 +37,19 @@ class BotBlockerManager
      * @param  array<int, string>|null  $allowed  null leaves the stored list alone
      */
     public function apply(
+        Application $application,
+        AiBotPolicy $policy,
+        ?array $blocked = null,
+        ?array $allowed = null,
+    ): void {
+        $this->lock->run($application, fn () => $this->change($application, $policy, $blocked, $allowed));
+    }
+
+    /**
+     * @param  array<int, string>|null  $blocked
+     * @param  array<int, string>|null  $allowed
+     */
+    private function change(
         Application $application,
         AiBotPolicy $policy,
         ?array $blocked = null,

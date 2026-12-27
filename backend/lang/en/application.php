@@ -205,6 +205,8 @@ return [
         'set_ownership' => 'Setting ownership',
         'placeholder' => 'Adding a placeholder page',
         'write_config' => 'Writing the application config',
+        'read_config' => 'Reading the web server configuration',
+        'restore_config' => 'Restoring the web server configuration',
         'test_config' => 'Testing the config',
         'reload' => 'Reloading the web server',
         'write_env' => 'Writing the environment variables',

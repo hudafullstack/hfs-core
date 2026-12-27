@@ -3,6 +3,7 @@
 use App\Enums\DomainType;
 use App\Models\Application;
 use App\Models\ApplicationDomain;
+use App\Models\ServerCapability;
 use App\Models\SystemUser;
 use App\Models\User;
 use App\Services\Server\Applications\ApplicationProvisioner;
@@ -218,7 +219,11 @@ it('needs the app_domain permission to read and manage to write', function () {
 });
 
 it('renders every name on all three web servers', function (string $driver) {
-    config(['server.web_server' => $driver]);
+    // The recorded server decides, not the config.
+    ServerCapability::create([
+        'stack' => 'test', 'web_server' => $driver, 'capabilities' => ['php' => true], 'source' => 'installer', 'verified_at' => now(),
+    ]);
+    expect(app(WebServerManager::class)->driver()->name())->toBe($driver);
 
     $this->application->domains()->create(['domain' => 'www.shop.example.com', 'type' => DomainType::Alias]);
 

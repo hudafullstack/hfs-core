@@ -9,6 +9,8 @@ return [
         'unknown_file' => 'Aquí solo se pueden editar los archivos vhost propios de esta aplicación.',
         'empty_file' => ':file no puede estar vacío.',
         'busy' => 'Hay otro cambio de vhost en curso. Inténtalo de nuevo en un momento.',
+        'certificate_pending' => 'Disponible cuando se haya emitido el certificado SSL. Suele tardar alrededor de un minuto.',
+        'changed_meanwhile' => 'La configuración de este sitio ha cambiado desde que abriste la página, por ejemplo por un certificado nuevo. Copia tu texto, recarga la página y guarda de nuevo.',
         'current_revision' => 'La versión actual no se puede eliminar.',
         'no_vhost' => 'Esta aplicación todavía no tiene vhost en este servidor.',
     ],

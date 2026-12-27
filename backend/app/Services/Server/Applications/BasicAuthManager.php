@@ -8,6 +8,7 @@ use App\Models\Application;
 use App\Services\Server\ManagedFile;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
+use App\Services\Server\WebServers\SiteConfigLock;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Support\Facades\Hash;
 
@@ -29,6 +30,7 @@ class BasicAuthManager
         private ManagedFile $files,
         private ServerOps $serverOps,
         private SiteRootLock $rootLock,
+        private SiteConfigLock $lock,
     ) {}
 
     public function credentialsPath(Application $application): string
@@ -55,6 +57,11 @@ class BasicAuthManager
      * protected) — one action either way, one save button.
      */
     public function protect(Application $application, string $username, string $password): void
+    {
+        $this->lock->run($application, fn () => $this->enable($application, $username, $password));
+    }
+
+    private function enable(Application $application, string $username, string $password): void
     {
         $hash = Hash::make($password);
 
@@ -95,6 +102,11 @@ class BasicAuthManager
     }
 
     public function unprotect(Application $application): void
+    {
+        $this->lock->run($application, fn () => $this->disable($application));
+    }
+
+    private function disable(Application $application): void
     {
         $application->basic_auth_enabled = false;
 

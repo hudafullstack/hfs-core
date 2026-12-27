@@ -5,6 +5,7 @@ namespace App\Actions\Server\Application;
 use App\Enums\DomainType;
 use App\Models\ApplicationDomain;
 use App\Services\ActivityLogger;
+use App\Services\Server\WebServers\SiteConfigLock;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -21,12 +22,23 @@ class RemoveDomain
     public function __construct(
         private ApplyVhost $vhost,
         private ActivityLogger $activityLogger,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
      * @throws ValidationException
      */
     public function execute(ApplicationDomain $domain): void
+    {
+        $this->lock->run($domain->application, function () use ($domain): void {
+            // Already removed by another request while this one waited: that is what was asked for.
+            if (($current = $domain->fresh()) !== null) {
+                $this->remove($current);
+            }
+        });
+    }
+
+    private function remove(ApplicationDomain $domain): void
     {
         if ($domain->type === DomainType::Primary) {
             throw ValidationException::withMessages([
@@ -38,9 +50,14 @@ class RemoveDomain
         $name = $domain->domain;
         $type = $domain->type->value;
 
+        $row = $domain->getRawOriginal();
         $domain->delete();
 
-        $this->vhost->execute($application->fresh(['domains']));
+        // Back under its own id, so links to it stay valid. Unless another site took the name meanwhile.
+        $this->vhost->executeOrUndo(
+            $application->fresh(['domains']),
+            fn () => ApplicationDomain::query()->insertOrIgnore($row),
+        );
 
         $this->activityLogger->log('application.domain_removed', $application, [
             'domain' => $name,

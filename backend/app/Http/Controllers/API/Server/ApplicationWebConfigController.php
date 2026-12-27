@@ -11,6 +11,7 @@ use App\Services\ActivityLogger;
 use App\Services\Server\WebConfig\WebConfigFiles;
 use App\Services\Server\WebConfig\WebConfigHistory;
 use App\Services\Server\WebConfig\WebConfigPublisher;
+use App\Services\Server\WebServers\SiteConfigLock;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -27,6 +28,7 @@ class ApplicationWebConfigController extends Controller
         private WebConfigHistory $history,
         private WebConfigPublisher $publisher,
         private ActivityLogger $activity,
+        private SiteConfigLock $siteLock,
     ) {}
 
     /**
@@ -36,15 +38,16 @@ class ApplicationWebConfigController extends Controller
     public function show(Request $request, Application $application): JsonResponse
     {
         $this->viewable($request, $application);
+        WebConfigPublisher::refuseWhileCertificatePending($application);
 
-        $current = $this->history->syncWithDisk($application, $request->user()?->id);
+        // Under the lock: read in the middle of another change, half of it would be recorded as a version.
+        [$current, $latest] = $this->siteLock->run($application, fn (): array => $this->history->current($application, $request->user()?->id));
 
         if ($current === null) {
             return response()->json(['message' => __('web_config.errors.unreadable')], 409);
         }
 
         $generated = rescue(fn () => $this->files->generated($application), [], report: false);
-        $latest = $this->history->latest($application);
 
         return response()->json(['web_config' => [
             'mode' => $this->history->mode($application),
@@ -65,7 +68,7 @@ class ApplicationWebConfigController extends Controller
 
     public function update(WebConfigFilesRequest $request, Application $application): JsonResponse
     {
-        $revision = $this->publisher->save($application, $request->vhostFiles(), $request->user()?->id);
+        $revision = $this->publisher->save($application, $request->vhostFiles(), $request->user()?->id, startedFrom: $request->startedFrom());
         $this->activity->log('application.web_config_saved', $application, ['name' => $application->name]);
 
         return $this->saved($application, $revision);
@@ -107,7 +110,6 @@ class ApplicationWebConfigController extends Controller
     public function restore(WebConfigActionRequest $request, Application $application, WebConfigurationRevision $revision): JsonResponse
     {
         $this->belongs($application, $revision);
-
         $restored = $this->publisher->restore($application, $revision, $request->user()?->id);
         $this->activity->log('application.web_config_restored', $application, ['name' => $application->name, 'revision' => $revision->id]);
 

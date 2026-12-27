@@ -2,11 +2,13 @@
 
 namespace App\Services\Server\WebServers;
 
+use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Exceptions\Server\WebServer\OlsListenerNotFoundException;
 use App\Services\Server\Certificates\CertificateFiles;
 use App\Services\Server\ManagedFile;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
+use Closure;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -89,6 +91,39 @@ class OlsSharedConfig
 
             return $sites;
         }, $name, 'ols_unregister');
+    }
+
+    /**
+     * Puts this site's entry back as it is now. Only its own: other sites may change theirs meanwhile.
+     *
+     * Without the config test: the entry was live, and a test that fails for another site's reason
+     * would keep the refused one.
+     *
+     * @return Closure(): ServerOpsResult
+     *
+     * @throws ProvisioningFailedException when the entry cannot be read
+     */
+    public function restorer(string $name): Closure
+    {
+        $read = $this->serverOps->run(['cat', $this->path()], ['feature' => 'application', 'op' => 'ols_read_entry', 'site' => $name]);
+
+        if ($read->failed()) {
+            // What cannot be read cannot be put back, so the change stops before it writes. "No such
+            // file" is an answer: there was no entry.
+            if (! str_contains($read->errorOutput(), 'No such file')) {
+                throw new ProvisioningFailedException('read_config', $read->reference);
+            }
+
+            return fn (): ServerOpsResult => new ServerOpsResult(true, $read->reference);
+        }
+
+        $entry = $this->sites($read->output())[$name] ?? null;
+
+        return fn (): ServerOpsResult => $this->rewrite(function (array $sites) use ($name, $entry) {
+            unset($sites[$name]);
+
+            return $entry === null ? $sites : [...$sites, $name => $entry];
+        }, $name, 'ols_restore_entry', tested: false);
     }
 
     /**
@@ -279,18 +314,18 @@ class OlsSharedConfig
     /**
      * @param  callable(array<string, array<int, string>>): array<string, array<int, string>>  $change
      */
-    private function rewrite(callable $change, string $name, string $op, bool $secureListener = false): ServerOpsResult
+    private function rewrite(callable $change, string $name, string $op, bool $secureListener = false, bool $tested = true): ServerOpsResult
     {
         // Read-modify-write on a file shared by every site, from a queue with more than one worker.
         // Without the lock the second site's read misses the first's entry and writes it back out, so
         // the site reports Active with a vhost the server has never heard of.
-        return Cache::lock('ols-shared-config', 30)->block(20, fn () => $this->rewriteLocked($change, $name, $op, $secureListener));
+        return Cache::lock('ols-shared-config', 30)->block(20, fn () => $this->rewriteLocked($change, $name, $op, $secureListener, $tested));
     }
 
     /**
      * @param  callable(array<string, array<int, string>>): array<string, array<int, string>>  $change
      */
-    private function rewriteLocked(callable $change, string $name, string $op, bool $secureListener): ServerOpsResult
+    private function rewriteLocked(callable $change, string $name, string $op, bool $secureListener, bool $tested): ServerOpsResult
     {
         $path = $this->path();
         $context = ['feature' => 'application', 'op' => $op, 'site' => $name];
@@ -369,7 +404,7 @@ class OlsSharedConfig
             return $written;
         }
 
-        $test = $this->test();
+        $test = $tested ? $this->test() : $written;
 
         if ($test->failed()) {
             // The whole file back, not just our region: a config that fails its own test must never

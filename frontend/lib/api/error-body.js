@@ -1,7 +1,7 @@
 const MAX = 300;
 
 export async function readErrorBody(res) {
-  const empty = { message: null, debug: false };
+  const empty = { message: null, code: null, debug: false };
 
   const type = res.headers?.get?.("content-type") ?? "";
   if (!type.includes("json")) return empty;
@@ -16,8 +16,10 @@ export async function readErrorBody(res) {
 
   const debug = ["trace", "exception", "file", "line"].some((key) => key in data);
 
+  const code = typeof data.code === "string" ? data.code : null;
+
   let message = typeof data.message === "string" ? data.message.trim() : null;
-  if (!message) return { message: null, debug };
+  if (!message) return { message: null, code, debug };
 
   const firstError =
     data.errors && typeof data.errors === "object"
@@ -27,5 +29,5 @@ export async function readErrorBody(res) {
 
   if (message.length > MAX) message = `${message.slice(0, MAX - 1).trimEnd()}…`;
 
-  return { message, debug };
+  return { message, code, debug };
 }

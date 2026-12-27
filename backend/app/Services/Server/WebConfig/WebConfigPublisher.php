@@ -4,10 +4,14 @@ namespace App\Services\Server\WebConfig;
 
 use App\Actions\Server\Application\ApplyVhost;
 use App\Exceptions\Server\Application\ProvisioningFailedException;
+use App\Exceptions\Server\WebServer\SiteConfigBusyException;
+use App\Exceptions\Server\WebServer\WebConfigClosedException;
 use App\Models\Application;
+use App\Models\Certificate;
 use App\Models\WebConfiguration;
 use App\Models\WebConfigurationRevision;
 use App\Services\Server\ManagedFile;
+use App\Services\Server\WebServers\SiteConfigLock;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
@@ -33,6 +37,7 @@ class WebConfigPublisher
         private WebServerManager $webServers,
         private ManagedFile $managedFile,
         private ApplyVhost $applyVhost,
+        private SiteConfigLock $siteLock,
     ) {}
 
     /**
@@ -43,7 +48,7 @@ class WebConfigPublisher
      */
     public function test(Application $application, array $files): array
     {
-        return $this->locked(function () use ($application, $files) {
+        return $this->locked($application, function () use ($application, $files) {
             $previous = $this->prepare($application, $files);
 
             try {
@@ -61,13 +66,16 @@ class WebConfigPublisher
      * Test, then make it live. The site becomes custom: routine resyncs leave it alone.
      *
      * @param  array<string, string>  $files
+     * @param  int|null  $startedFrom  the version the edit started from; null when the client did not say
      *
      * @throws ValidationException when the test refuses it (nothing changed)
+     * @throws WebConfigClosedException when the vhost is no longer that version, or a certificate is on its way
      * @throws ProvisioningFailedException when the reload failed (the previous text is back)
      */
-    public function save(Application $application, array $files, ?int $userId, string $source = WebConfigurationRevision::SOURCE_USER, ?int $restoredFrom = null, array $trusted = []): WebConfigurationRevision
+    public function save(Application $application, array $files, ?int $userId, string $source = WebConfigurationRevision::SOURCE_USER, ?int $restoredFrom = null, array $trusted = [], ?int $startedFrom = null): WebConfigurationRevision
     {
-        return $this->locked(function () use ($application, $files, $userId, $source, $restoredFrom, $trusted) {
+        return $this->locked($application, function () use ($application, $files, $userId, $source, $restoredFrom, $trusted, $startedFrom) {
+            $this->sameAs($application, $startedFrom);
             $previous = $this->prepare($application, $files, $trusted);
             $driver = $this->webServers->driver();
 
@@ -134,7 +142,7 @@ class WebConfigPublisher
      */
     public function reset(Application $application, ?int $userId): WebConfigurationRevision
     {
-        return $this->locked(function () use ($application, $userId) {
+        return $this->locked($application, function () use ($application, $userId) {
             $this->history->syncWithDisk($application);
             $wasCustom = $application->hasCustomVhost();
             $this->history->setMode($application, WebConfiguration::MANAGED, $userId);
@@ -228,12 +236,40 @@ class WebConfigPublisher
      * @param  callable(): T  $callback
      * @return T
      */
-    private function locked(callable $callback): mixed
+    private function locked(Application $application, callable $callback): mixed
     {
         try {
-            return Cache::lock('web-config:publish', 120)->block(15, $callback);
-        } catch (LockTimeoutException) {
+            return $this->siteLock->run($application, function () use ($application, $callback) {
+                // Asked again: the certificate may have been requested while this waited.
+                self::refuseWhileCertificatePending($application);
+
+                return Cache::lock('web-config:publish', 120)->block(15, $callback);
+            });
+        } catch (LockTimeoutException|SiteConfigBusyException) {
             throw ValidationException::withMessages(['files' => [__('web_config.errors.busy')]]);
+        }
+    }
+
+    /**
+     * A certificate being issued ends by rewriting the vhost, so an edit made now would be lost.
+     *
+     * @throws WebConfigClosedException
+     */
+    public static function refuseWhileCertificatePending(Application $application): void
+    {
+        if (Certificate::query()->where('application_id', $application->id)->first()?->beingIssued()) {
+            throw WebConfigClosedException::certificatePending();
+        }
+    }
+
+    /**
+     * An edit from a page opened before a certificate, a domain or somebody else changed the vhost
+     * would put the old text back.
+     */
+    private function sameAs(Application $application, ?int $startedFrom): void
+    {
+        if ($startedFrom !== null && $this->history->latest($application)?->id !== $startedFrom) {
+            throw WebConfigClosedException::changedMeanwhile();
         }
     }
 

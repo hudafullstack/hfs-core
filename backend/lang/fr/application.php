@@ -200,6 +200,8 @@ return [
         'set_ownership' => 'Attribution des droits',
         'placeholder' => 'Ajout d\'une page provisoire',
         'write_config' => 'Écriture de la configuration de l’application',
+        'read_config' => 'Lecture de la configuration du serveur web',
+        'restore_config' => 'Restauration de la configuration du serveur web',
         'test_config' => 'Test de la configuration',
         'reload' => 'Rechargement du serveur web',
         'write_env' => 'Écriture des variables d\'environnement',

@@ -24,6 +24,7 @@ return [
         'file_taken' => 'This application\'s certificate file name is already used by another file on this server, so nothing was overwritten.',
         'file_missing' => 'The certificate file is missing from this server. Reissue it.',
         'dry_run_skipped' => 'certbot decided the existing certificate did not need renewing, so nothing was validated. This run proved nothing — it is a bug, not a verdict on your domain.',
+        'site_edited' => 'Web Configuration of this site was edited while the certificate was waiting, so the certificate was not installed and your edit was kept. Request it again; the edited version stays in History.',
         'unknown' => 'The certificate could not be issued.',
     ],
 

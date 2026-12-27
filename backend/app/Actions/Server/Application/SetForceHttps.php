@@ -5,6 +5,7 @@ namespace App\Actions\Server\Application;
 use App\Models\Certificate;
 use App\Services\ActivityLogger;
 use App\Services\Server\Applications\V7Leftovers;
+use App\Services\Server\WebServers\SiteConfigLock;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -22,12 +23,18 @@ class SetForceHttps
         private ApplyVhost $vhost,
         private ActivityLogger $activityLogger,
         private V7Leftovers $leftovers,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
      * @throws ValidationException
      */
     public function execute(Certificate $certificate, bool $force): Certificate
+    {
+        return $this->lock->run($certificate->application, fn () => $this->set($certificate->refresh(), $force));
+    }
+
+    private function set(Certificate $certificate, bool $force): Certificate
     {
         if ($force && ! $certificate->servable()) {
             throw ValidationException::withMessages([

@@ -140,6 +140,7 @@ export const applicationSchema = z.object({
   certificate_trusted: z.boolean().nullish(),
   // Replacing a custom vhost requires confirmation.
   web_config_mode: z.enum(["managed", "custom"]).catch("managed").nullish(),
+  web_config_waiting: z.boolean().nullish(),
   site_type: z.string(),
   site_type_title: z.string().nullish(),
   origin: z.object({

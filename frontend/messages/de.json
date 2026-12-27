@@ -4137,6 +4137,8 @@
         "harden_php": "PHP-Funktionen werden eingeschränkt",
         "create_database": "Datenbank wird angelegt",
         "write_config": "Webserver-Konfiguration wird geschrieben",
+        "read_config": "Webserver-Konfiguration wird gelesen",
+        "restore_config": "Webserver-Konfiguration wird wiederhergestellt",
         "test_config": "Webserver-Konfiguration wird geprüft",
         "reload": "Webserver wird neu geladen",
         "script": "Einrichtungsskript wird ausgeführt",
@@ -6917,6 +6919,7 @@
       "loadFailed": "Die Webkonfiguration konnte nicht geladen werden.",
       "unreadable": "Das Panel konnte die Webserver-Dateien dieser Anwendung nicht lesen.",
       "notSettled": "Verfügbar, sobald die Anwendung fertig eingerichtet ist.",
+      "certificatePending": "Verfügbar, sobald das SSL-Zertifikat ausgestellt ist. Das dauert meist etwa eine Minute.",
       "tabs": {
         "editor": "Editor",
         "history": "Verlauf"

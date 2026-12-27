@@ -200,6 +200,8 @@ return [
         'set_ownership' => 'Definindo o proprietário',
         'placeholder' => 'Adicionando uma página provisória',
         'write_config' => 'Gravando a configuração da aplicação',
+        'read_config' => 'Lendo a configuração do servidor web',
+        'restore_config' => 'Restaurando a configuração do servidor web',
         'test_config' => 'Testando a configuração',
         'reload' => 'Recarregando o servidor web',
         'write_env' => 'A escrever as variáveis de ambiente',

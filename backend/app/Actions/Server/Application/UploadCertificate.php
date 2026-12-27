@@ -12,6 +12,7 @@ use App\Services\Server\Applications\InstallerManager;
 use App\Services\Server\Certificates\CertbotClient;
 use App\Services\Server\Certificates\CertificateExpiry;
 use App\Services\Server\Certificates\CertificateFiles;
+use App\Services\Server\WebServers\SiteConfigLock;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -31,6 +32,7 @@ class UploadCertificate
         private ActivityLogger $activityLogger,
         private InstallerManager $installers,
         private CertbotClient $certbot,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
@@ -39,6 +41,12 @@ class UploadCertificate
      * @throws ProvisioningFailedException
      */
     public function execute(Application $application, array $data): Certificate
+    {
+        return $this->lock->run($application, fn () => $this->upload($application, $data));
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private function upload(Application $application, array $data): Certificate
     {
         $before = $application->fresh(['certificate']);
         $previousUrl = $before->url();

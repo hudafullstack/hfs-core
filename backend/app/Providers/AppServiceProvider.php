@@ -43,6 +43,7 @@ use App\Services\Server\Sync\Discoverers\SystemUserDiscoverer;
 use App\Services\Server\Sync\Discoverers\WorkerDiscoverer;
 use App\Services\Server\Sync\ServerSync;
 use App\Services\Server\WebConfig\WebConfigHistory;
+use App\Services\Server\WebServers\SiteConfigLock;
 use App\Support\PasswordPolicy;
 use App\Support\Scheduling\BootScopedEventMutex;
 use Google\Client as GoogleClient;
@@ -72,6 +73,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Remembers what this request or job holds, so a change may go through it more than once.
+        $this->app->scoped(SiteConfigLock::class);
+
         $this->app->singleton(RecipeRegistry::class);
         // Holds the editor's "don't record panel writes" switch (WebConfigHistory::quietly()).
         $this->app->singleton(WebConfigHistory::class);

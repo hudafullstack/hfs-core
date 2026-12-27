@@ -24,6 +24,7 @@ return [
         'file_taken' => 'Le nom de fichier du certificat de cette application est déjà utilisé par un autre fichier sur ce serveur ; rien n\'a été écrasé.',
         'file_missing' => 'Le fichier du certificat est absent de ce serveur. Réémettez-le.',
         'dry_run_skipped' => 'certbot a estimé que le certificat existant n\'avait pas besoin d\'être renouvelé : rien n\'a donc été validé. Cette exécution ne prouve rien — c\'est un bogue, pas un verdict sur votre domaine.',
+        'site_edited' => 'La configuration web de ce site a été modifiée pendant que le certificat était en attente ; le certificat n’a donc pas été installé et votre modification a été conservée. Demandez-le à nouveau ; la version modifiée reste dans l’historique.',
         'unknown' => 'Le certificat n\'a pas pu être émis.',
     ],
 

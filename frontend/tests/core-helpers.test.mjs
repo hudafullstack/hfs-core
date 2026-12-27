@@ -89,9 +89,10 @@ describe("API responses", () => {
 
   test("error messages ignore HTML, prefer field errors and truncate long replies", async () => {
     const html = new Response("<h1>Bad gateway</h1>", { headers: { "content-type": "text/html" } });
-    assert.deepEqual(await readErrorBody(html), { message: null, debug: false });
+    assert.deepEqual(await readErrorBody(html), { message: null, code: null, debug: false });
     const validation = Response.json({ message: "Invalid data", errors: { name: ["Name is taken"] } });
-    assert.deepEqual(await readErrorBody(validation), { message: "Name is taken", debug: false });
+    assert.deepEqual(await readErrorBody(validation), { message: "Name is taken", code: null, debug: false });
+    assert.equal((await readErrorBody(Response.json({ message: "Wait", code: "certificate_pending" }, { status: 409 }))).code, "certificate_pending");
     const long = await readErrorBody(Response.json({ message: "a".repeat(350) }));
     assert.equal(long.message, `${"a".repeat(299)}…`);
   });

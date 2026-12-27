@@ -3,7 +3,7 @@ import { webConfigResponseSchema, webConfigRevisionsResponseSchema } from "@/lib
 
 export async function getWebConfig(id) {
   const result = await read(`/applications/${id}/web-config`, webConfigResponseSchema);
-  return { config: result.data?.web_config ?? null, failed: result.failed, status: result.status, failure: result.failure, message: result.message, debug: result.debug };
+  return { config: result.data?.web_config ?? null, failed: result.failed, status: result.status, failure: result.failure, message: result.message, code: result.code, debug: result.debug };
 }
 
 export async function getWebConfigRevisions(id) {

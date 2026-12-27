@@ -139,4 +139,12 @@ interface WebServerDriver
 
     /** Whether a configFiles() path is one of those. */
     public function isSiteConfPath(Application $application, string $path): bool;
+
+    /**
+     * Puts back what a file shared by every site says about this one now, whatever a later apply()
+     * makes of it. Null when this web server has no such file.
+     *
+     * @return (\Closure(): ServerOpsResult)|null
+     */
+    public function sharedConfigRestorer(Application $application): ?\Closure;
 }

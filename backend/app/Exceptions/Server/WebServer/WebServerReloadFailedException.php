@@ -3,6 +3,8 @@
 namespace App\Exceptions\Server\WebServer;
 
 use App\Exceptions\Server\ServerOperationException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 /**
  * The configuration was written and passed the web server's own test, and the
@@ -24,5 +26,13 @@ class WebServerReloadFailedException extends ServerOperationException
     protected function code(): string
     {
         return 'web_server_reload_failed';
+    }
+
+    /** `step` and `reason` as every other answer about a web server change has them. */
+    public function render(Request $request): JsonResponse
+    {
+        $response = parent::render($request);
+
+        return $response->setData($response->getData(true) + ['step' => 'reload', 'reason' => null]);
     }
 }

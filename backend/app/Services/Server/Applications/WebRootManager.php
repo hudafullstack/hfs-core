@@ -9,6 +9,7 @@ use App\Models\Application;
 use App\Services\Server\Php\PoolManager;
 use App\Services\Server\ServerOps;
 use App\Services\Server\ServerOpsResult;
+use App\Services\Server\WebServers\SiteConfigLock;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Validation\ValidationException;
 
@@ -35,6 +36,7 @@ class WebRootManager
         private ProcessSupervisor $supervisor,
         private PoolManager $pools,
         private ServerOps $serverOps,
+        private SiteConfigLock $lock,
     ) {}
 
     /**
@@ -42,6 +44,11 @@ class WebRootManager
      * @throws ValidationException when a live site is pointed at a folder that is not there
      */
     public function apply(Application $application, ?string $webRoot): void
+    {
+        $this->lock->run($application, fn () => $this->change($application, $webRoot));
+    }
+
+    private function change(Application $application, ?string $webRoot): void
     {
         $application->loadMissing('systemUser');
 

@@ -200,6 +200,8 @@ return [
         'set_ownership' => 'Estableciendo la propiedad',
         'placeholder' => 'Añadiendo una página de marcador',
         'write_config' => 'Escribiendo la configuración de la aplicación',
+        'read_config' => 'Leyendo la configuración del servidor web',
+        'restore_config' => 'Restaurando la configuración del servidor web',
         'test_config' => 'Probando la configuración',
         'reload' => 'Recargando el servidor web',
         'write_env' => 'Escribiendo las variables de entorno',

@@ -7,6 +7,7 @@ use App\Models\Application;
 use App\Models\ApplicationDomain;
 use App\Services\ActivityLogger;
 use App\Services\Server\Applications\InstallerManager;
+use App\Services\Server\WebServers\SiteConfigLock;
 use Throwable;
 
 /**
@@ -24,9 +25,15 @@ class ChangePrimaryDomain
         private ApplyVhost $vhost,
         private ActivityLogger $activityLogger,
         private InstallerManager $installers,
+        private SiteConfigLock $lock,
     ) {}
 
     public function execute(Application $application, ApplicationDomain $domain): Application
+    {
+        return $this->lock->run($application, fn () => $this->change($application->refresh(), $domain->refresh()));
+    }
+
+    private function change(Application $application, ApplicationDomain $domain): Application
     {
         $previous = $application->domain;
 

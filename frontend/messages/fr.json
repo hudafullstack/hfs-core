@@ -4137,6 +4137,8 @@
         "harden_php": "Verrouillage des fonctions PHP",
         "create_database": "Création de la base de données",
         "write_config": "Écriture de la configuration du serveur web",
+        "read_config": "Lecture de la configuration du serveur web",
+        "restore_config": "Restauration de la configuration du serveur web",
         "test_config": "Vérification de la configuration du serveur web",
         "reload": "Rechargement du serveur web",
         "script": "Exécution du script d'installation",
@@ -6917,6 +6919,7 @@
       "loadFailed": "Impossible de charger la configuration web.",
       "unreadable": "Le panneau n'a pas pu lire les fichiers du serveur web de cette application.",
       "notSettled": "Disponible une fois l'installation de l'application terminée.",
+      "certificatePending": "Disponible une fois le certificat SSL émis. Cela prend généralement environ une minute.",
       "tabs": {
         "editor": "Éditeur",
         "history": "Historique"
