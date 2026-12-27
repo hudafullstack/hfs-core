@@ -41,6 +41,7 @@ return [
 
     'primary_domain_not_removable' => 'A primary domain cannot be removed. Make another domain primary first.',
     'primary_domain_not_editable' => 'A primary domain cannot be edited. Make another domain primary first.',
+    'primary_domain_unchanged' => 'The primary domain was not changed. :reason',
     'domain_taken' => 'This domain is already in use on this server.',
     'domain_is_ip' => 'Enter a domain name, not an IP address.',
     'invalid_domain' => 'Enter a valid domain name, such as example.com. Each part may use letters, digits and hyphens, but cannot start or end with a hyphen or be empty.',
@@ -52,6 +53,7 @@ return [
     'unsupported_web_server' => 'The panel cannot write application configuration for :web_server.',
     'no_web_server' => 'no detected web server',
     'provision_failed' => 'Setting up the application failed at the ":step" step.',
+    'step_failed' => 'The change failed at the ":step" step.',
     'not_a_git_application' => 'The application is not a git deployment, so there is nothing to fetch.',
     'not_a_container' => 'This application does not run in a container, so it has no container settings.',
     'container_not_running' => 'This container is not running, so there is nothing to update. Provision or enable the application first.',

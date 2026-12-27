@@ -4,6 +4,7 @@ namespace App\Http\Resources;
 
 use App\Enums\ApplicationStatus;
 use App\Enums\CertificateStatus;
+use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\Application;
 use App\Services\Applications\SiteTypeManager;
 use App\Services\Applications\SiteTypeSuggestion;
@@ -280,9 +281,7 @@ class ApplicationResource extends JsonResource
             // Why it failed, when the exit status could say; usually null (the step and the reference
             // are the answer). Titled at read time in the viewer's locale.
             'failed_reason' => $this->failed_reason,
-            'failed_reason_title' => $this->failed_reason === null
-                ? null
-                : __('application.failure_reason.'.$this->failed_reason),
+            'failed_reason_title' => ProvisioningFailedException::describe($this->failed_reason),
             // When the CURRENT run started, restamped on every retry (`created_at` is wrong for elapsed
             // time after a retry). Null on a site never provisioned.
             'provisioning_started_at' => $this->provisioning_started_at?->format('d-m-Y H:i:s'),

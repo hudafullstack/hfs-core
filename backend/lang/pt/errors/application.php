@@ -41,6 +41,7 @@ return [
 
     'primary_domain_not_removable' => 'O domínio principal não pode ser removido. Defina outro domínio como principal primeiro.',
     'primary_domain_not_editable' => 'Um domínio principal não pode ser editado. Torne outro domínio principal primeiro.',
+    'primary_domain_unchanged' => 'O domínio principal não foi alterado. :reason',
     'domain_taken' => 'Este domínio já está a ser utilizado neste servidor.',
     'domain_is_ip' => 'Introduza um nome de domínio, não um endereço IP.',
     'invalid_domain' => 'Informe um nome de domínio válido, como example.com. Cada parte pode usar letras, números e hífens, mas não pode começar nem terminar com hífen nem estar vazia.',
@@ -52,6 +53,7 @@ return [
     'unsupported_web_server' => 'O painel não consegue gravar a configuração da aplicação para :web_server.',
     'no_web_server' => 'nenhum servidor web detectado',
     'provision_failed' => 'A configuração da aplicação falhou na etapa ":step".',
+    'step_failed' => 'A alteração falhou na etapa ":step".',
     'not_a_git_application' => 'A aplicação não é uma implantação git, portanto não há nada para baixar.',
     'not_a_container' => 'Esta aplicação não é executada num contentor, por isso não tem definições de contentor.',
     'container_not_running' => 'Este contentor não está em execução, por isso não há nada para atualizar. Aprovisione ou ative a aplicação primeiro.',

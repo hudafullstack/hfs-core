@@ -18,7 +18,7 @@
 | 403 | `{"message": "…"}` | Permission denied |
 | 404 | `{"message": "Not Found."}` | Resource not found |
 | 422 | `{"message": "…", "errors": {"field": ["…"]}}` | Validation failure |
-| 500 | `{"message": "…", "reference": "…"}` | Server-op failure; `reference` locates the log entry |
+| 500 | `{"message": "…", "reference": "…"}` | Server-op failure; `reference` locates the log entry. A refused change of a site (its domain, certificate, …) also carries `code`, `step` and `reason`, a `failed_reason` code or `null` |
 
 **Timestamps:** `DD-MM-YYYY HH:mm:ss` + `_human` sibling (e.g. `created_at_human: "3 minutes ago"`).
 
@@ -1106,7 +1106,8 @@ It is set only where the cause is genuinely identified. For the download
 reasons the title is a fixed, translated sentence — curl's own output is never
 put in it; it stays in the server-ops log under `reference`. Render
 `failed_reason_title` when present — it is localized in the viewer's locale —
-and fall back to `failed_step` + `reference` when it is `null`.
+and fall back to `failed_step` + `reference` when it is `null`. On the step
+`compose_invalid`, reason and title are the compose check's own sentences.
 
 | `failed_reason` | Meaning |
 |---|---|
@@ -1302,7 +1303,7 @@ Reverse `disable` — restore the live vhost.
 
 **Response `200`:** `{"application": {...}}`
 
-`500 {"message": "…", "code": "server_operation_failed", "reference": "…"}` on failure; the site stays disabled. For a container site, when the container step refused for a known reason, the message names it and the body also carries `"reason"` — the same codes as `failed_reason` (e.g. `container_restarting`, `registry_credentials_rejected`). Absent when there is no known reason.
+`500 {"message": "…", "code": "server_operation_failed", "reference": "…"}` on failure; the site stays disabled. For a container site, when the container step refused for a known reason, the message names it and the body also carries `"reason"` — the same codes as `failed_reason` (e.g. `container_restarting`, `registry_credentials_rejected`), or the compose check's sentences when the file is not accepted (any more). Absent when there is no known reason.
 
 ---
 
@@ -1614,7 +1615,7 @@ Re-check DNS for this domain. Returns the full domain object with `dns_verified`
 
 Promote this domain to primary and synchronize the application's own canonical URL before applying the vhost. The canonical URL uses HTTPS only when the current certificate is servable **and covers the new hostname**; otherwise it uses HTTP, avoiding an application-level redirect to a name whose certificate is invalid.
 
-The transition is atomic from the caller's point of view. If URL synchronization or vhost application fails, the previous primary domain, application-domain mirror, canonical URL, and vhost are restored best-effort and the request fails; do not update the UI optimistically before the `200` response.
+The transition is atomic from the caller's point of view. If URL synchronization or vhost application fails, the previous primary domain, application-domain mirror, canonical URL, and vhost are restored best-effort and the request fails with `500`; its `message` says that the primary domain was not changed, and why. A container app is given up to 150 seconds to come up with the new name, and the answer to a refused change can take 250. Do not update the UI optimistically before the `200` response.
 
 **Which types reconcile a canonical URL.** Only applications that keep their own copy of the site address have anything to synchronize — the rest are a deliberate no-op, and this is the same list for certificate issue, certificate removal and the primary-domain change above:
 
