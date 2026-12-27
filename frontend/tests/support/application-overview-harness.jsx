@@ -6,3 +6,4 @@ export { default as ClonePage } from "@/app/(app)/applications/[application]/clo
 export { default as StagingPage } from "@/app/(app)/applications/[application]/staging/page";
 export { default as ApplicationsPage } from "@/app/(app)/applications/page";
 export { default as DashboardPage } from "@/app/(app)/dashboard/page";
+export { UpdateNotice } from "@/components/dashboard/update-notice";

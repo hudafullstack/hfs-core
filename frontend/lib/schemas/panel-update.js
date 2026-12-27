@@ -61,6 +61,12 @@ const preflightCheckSchema = z
   })
   .passthrough();
 
+export const availableUpdateSchema = z.object({
+  installed_version: z.string().nullish(),
+  available_version: z.string().nullish(),
+  update_available: z.boolean().catch(false),
+});
+
 export const panelUpdateStateSchema = z
   .object({
     installed: installedSchema.default({}),

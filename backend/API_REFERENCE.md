@@ -448,6 +448,20 @@ Bind the update button to both `update_available` and `preflight.ready` — the 
 
 ---
 
+### GET `/admin/panel-update/available`
+**Permission:** `access-admin` (view)
+
+Is there a newer version? For a notice, for example on the dashboard: only the two versions, without the preflight or a run. It answers from what the panel knows and never calls the release host itself: the panel looks every hour (`panel:check-release`), and an hour in which the host cannot be reached changes nothing. Until the first look, `available_version` is `null` and `update_available` is `false`.
+
+```json
+{"panel_update": {
+  "installed_version": "1.0.0", "available_version": "1.1.0",
+  "published_at": "2026-08-10T09:00:00Z", "update_available": true
+}}
+```
+
+---
+
 ### POST `/admin/panel-update`
 **Permission:** `access-admin` (manage) | **Throttle:** 3/min
 

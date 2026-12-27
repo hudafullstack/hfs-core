@@ -7004,6 +7004,11 @@
   "panelUpdate": {
     "title": "パネルの更新",
     "subtitle": "ホストされているアプリケーションはオンラインのまま、パネルだけが再起動します。",
+    "notice": {
+      "title": "パネルのバージョン {version} を利用できます",
+      "installed": "このパネルのバージョンは {version} です。",
+      "hide": "次のバージョンまで非表示"
+    },
     "loadFailed": "更新状況を読み込めませんでした。しばらくしてから再試行してください。",
     "versionValue": "v{version}",
     "versionUnknown": "不明なバージョン",

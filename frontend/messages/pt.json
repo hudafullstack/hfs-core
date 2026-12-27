@@ -7004,6 +7004,11 @@
   "panelUpdate": {
     "title": "Atualização do painel",
     "subtitle": "As aplicações hospedadas continuam no ar; apenas este painel reinicia.",
+    "notice": {
+      "title": "A versão {version} do painel está disponível",
+      "installed": "Este painel usa a versão {version}.",
+      "hide": "Ocultar até a próxima versão"
+    },
     "loadFailed": "Não foi possível carregar o status da atualização. Tente novamente em alguns instantes.",
     "versionValue": "v{version}",
     "versionUnknown": "Versão desconhecida",

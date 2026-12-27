@@ -43,21 +43,42 @@ class InstalledPanelInfo
      */
     public function installed(): array
     {
+        $release = $this->release();
+        $commit = $release['commit_hash'];
+
+        return [
+            ...$release,
+            'commit_short' => $commit === null ? null : substr($commit, 0, 7),
+            'branch' => $this->branch(),
+            // An install without .git cannot be updated in place.
+            'is_git_checkout' => $this->isGitCheckout(),
+            'has_local_changes' => $this->hasLocalChanges(),
+        ];
+    }
+
+    /**
+     * The part of {@see installed()} that says which release this is, all that
+     * AvailableRelease::isUpdate() needs. Without the check of every file for changes, so it is
+     * cheap enough for each view of the dashboard.
+     *
+     * @return array{
+     *     version: ?string,
+     *     commit_hash: ?string,
+     *     source: 'tag'|'tag-ahead'|'file'|'env'|'unknown',
+     *     committed_at: ?string,
+     * }
+     */
+    public function release(): array
+    {
         [$version, $source] = $this->version();
-        $commit = $this->commit();
 
         return [
             'version' => $version,
-            'commit_hash' => $commit,
-            'commit_short' => $commit === null ? null : substr($commit, 0, 7),
-            'branch' => $this->branch(),
+            'commit_hash' => $this->commit(),
             'source' => $source,
             // When the running code was committed; on a fresh install (shallow clone, no tags)
             // the only fact relating it to a release: see AvailableRelease::isUpdate().
             'committed_at' => $this->committedAt(),
-            // An install without .git cannot be updated in place.
-            'is_git_checkout' => $this->isGitCheckout(),
-            'has_local_changes' => $this->hasLocalChanges(),
         ];
     }
 

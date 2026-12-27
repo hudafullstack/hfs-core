@@ -7004,6 +7004,11 @@
   "panelUpdate": {
     "title": "Mise à jour du panneau",
     "subtitle": "Les applications hébergées restent en ligne ; seul ce panneau redémarre.",
+    "notice": {
+      "title": "La version {version} du panneau est disponible",
+      "installed": "Ce panneau utilise la version {version}.",
+      "hide": "Masquer jusqu'à la prochaine version"
+    },
     "loadFailed": "Impossible de charger l'état de la mise à jour. Réessayez dans un instant.",
     "versionValue": "v{version}",
     "versionUnknown": "Version inconnue",

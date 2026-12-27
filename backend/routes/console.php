@@ -32,6 +32,10 @@ Schedule::command('disk-cleaner:run')->everyMinute()->withoutOverlapping(60);
 // Site-migration access past its expiry: remove the key line, the dump and maintenance mode.
 Schedule::command('migrations:expire-access')->everyFiveMinutes()->withoutOverlapping(10);
 
+// A new version of the panel, for the notice on the dashboard: a page never waits for the release
+// host. Each panel has a minute of its own, so that not all of them ask at once.
+Schedule::command('panel:check-release')->hourlyAt(crc32((string) config('app.key')) % 60)->withoutOverlapping(30);
+
 // Support and end-of-life dates for Node and PHP. Daily is plenty; the point is that the API
 // never makes a network call inside a request. With no egress the cache stays empty (no badges).
 Schedule::command('runtimes:refresh-lifecycle')->daily()->withoutOverlapping(120);

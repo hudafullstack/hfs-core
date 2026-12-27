@@ -9,10 +9,14 @@ use App\Services\Panel\InstalledPanelInfo;
 use App\Services\Panel\UpdatePreflight;
 use App\Services\Panel\UpdateScript;
 use App\Support\Bytes;
+use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
@@ -96,6 +100,99 @@ it('bypasses the cache when asked to refresh', function () {
     $this->withHeaders(panelAdminHeader())->getJson('/api/admin/panel-update?refresh=1')->assertOk();
 
     Http::assertSentCount(2);
+});
+
+describe('the notice on the dashboard', function () {
+    function askForNotice(): TestResponse
+    {
+        return test()->withHeaders(panelAdminHeader())->getJson('/api/admin/panel-update/available')->assertOk();
+    }
+
+    it('names both versions once the panel has seen a newer one', function () {
+        fakeRelease();
+        $this->artisan('panel:check-release')->expectsOutputToContain('9.9.9')->assertSuccessful();
+
+        askForNotice()->assertExactJson(['panel_update' => [
+            'installed_version' => app(InstalledPanelInfo::class)->versionNumber(),
+            'available_version' => '9.9.9',
+            'published_at' => '2026-08-01T10:00:00Z',
+            'update_available' => true,
+        ]]);
+    });
+
+    it('answers the same as the update page', function (string $tag) {
+        fakeRelease($tag);
+
+        $page = $this->withHeaders(panelAdminHeader())->getJson('/api/admin/panel-update')->json('panel_update');
+        $notice = askForNotice()->json('panel_update');
+
+        expect($notice['update_available'])->toBe($page['update_available'])
+            ->and($notice['installed_version'])->toBe($page['installed']['version'])
+            ->and($notice['available_version'])->toBe($page['available']['version']);
+    })->with(['newer' => 'v9.9.9', 'older' => 'v0.0.1', 'the one installed' => fn () => 'v'.app(InstalledPanelInfo::class)->versionNumber()]);
+
+    it('never asks the release host itself, so a page cannot wait for it', function () {
+        fakeRelease();
+
+        expect(askForNotice()->json('panel_update.update_available'))->toBeFalse();
+        $this->withHeaders(panelAdminHeader())->getJson('/api/admin/panel-update/available?refresh=1')->assertOk();
+
+        Http::assertNothingSent();
+    });
+
+    it('keeps announcing a known version while the release host does not answer', function () {
+        fakeRelease();
+        $this->artisan('panel:check-release')->assertSuccessful();
+
+        Http::swap(new Factory);
+        Http::fake(['api.github.com/*' => Http::response(null, 503)]);
+        $this->travel(2)->days();
+        $this->artisan('panel:check-release')->expectsOutputToContain('could not be asked')->assertSuccessful();
+
+        expect(askForNotice()->json('panel_update'))->toMatchArray(['available_version' => '9.9.9', 'update_available' => true]);
+    });
+
+    it('is looked after every hour, at a minute of the panel\'s own', function () {
+        $minutes = collect(['base64:one', 'base64:two', 'base64:three'])->map(function (string $key) {
+            config(['app.key' => $key]);
+            $schedule = new Schedule;
+            Facade::clearResolvedInstance(Schedule::class);
+            app()->instance(Schedule::class, $schedule);
+            require base_path('routes/console.php');
+
+            $event = collect($schedule->events())->sole(fn ($event) => str_contains((string) $event->command, 'panel:check-release'));
+            expect($event->expression)->toMatch('/^([1-5]?\d) \* \* \* \*$/')->and($event->expiresAt)->toBe(30);
+
+            return $event->expression;
+        });
+
+        expect($minutes->unique()->count())->toBeGreaterThan(1);
+    });
+
+    it('does not go through every file of the panel for changes', function () {
+        Process::fake();
+
+        askForNotice();
+
+        Process::assertDidntRun(fn ($process) => (bool) array_intersect(['status', 'ls-files'], (array) $process->command));
+    });
+
+    it('is for administrators only', function () {
+        $this->getJson('/api/admin/panel-update/available')->assertUnauthorized();
+
+        $token = User::factory()->create()->createToken('t')->plainTextToken;
+        $this->withHeader('Authorization', "Bearer {$token}")->getJson('/api/admin/panel-update/available')->assertForbidden();
+    });
+
+    it('leaves the requests of the update page alone', function () {
+        fakeRelease();
+
+        foreach (range(1, 35) as $_) {
+            askForNotice();
+        }
+
+        $this->withHeaders(panelAdminHeader())->getJson('/api/admin/panel-update')->assertOk();
+    });
 });
 
 describe('version comparison', function () {

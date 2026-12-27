@@ -25,6 +25,10 @@ Route::get('/panel-update', [PanelUpdateController::class, 'show'])
 Route::post('/panel-update', [PanelUpdateController::class, 'store'])
     ->middleware('throttle:panel-update-start');
 
+// For the notice on the dashboard: no call to the release host either, so no limit of its own.
+// Before the route below, which would take the word for a run's id.
+Route::get('/panel-update/available', [PanelUpdateController::class, 'available']);
+
 // Polled every few seconds while the progress bar moves, so it is deliberately
 // cheap — no release-host call, just the row and its state file. On
 // `throttle:progress` and outside the global limiter for the same reason as the

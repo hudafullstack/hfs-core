@@ -7004,6 +7004,11 @@
   "panelUpdate": {
     "title": "Panel-Update",
     "subtitle": "Gehostete Anwendungen bleiben online; nur dieses Panel startet neu.",
+    "notice": {
+      "title": "Panel-Version {version} ist verfügbar",
+      "installed": "Dieses Panel läuft mit Version {version}.",
+      "hide": "Bis zur nächsten Version ausblenden"
+    },
     "loadFailed": "Der Update-Status konnte nicht geladen werden. Versuchen Sie es gleich erneut.",
     "versionValue": "v{version}",
     "versionUnknown": "Unbekannte Version",

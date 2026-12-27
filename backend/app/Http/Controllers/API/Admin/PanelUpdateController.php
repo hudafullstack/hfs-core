@@ -55,6 +55,26 @@ class PanelUpdateController extends Controller
     }
 
     /**
+     * Is there a newer version, for the notice on the dashboard. Every administrator's dashboard
+     * asks, so only the versions: no preflight, no run, and never a call to the release host
+     * (`panel:check-release` makes it).
+     */
+    public function available(InstalledPanelInfo $installed, AvailableRelease $releases): JsonResponse
+    {
+        $current = $installed->release();
+        $latest = $releases->known();
+
+        return response()->json([
+            'panel_update' => [
+                'installed_version' => $current['version'],
+                'available_version' => $latest['version'],
+                'published_at' => $latest['published_at'],
+                'update_available' => $releases->isUpdate($current, $latest),
+            ],
+        ]);
+    }
+
+    /**
      * Start an update. Returns immediately — the runner is detached and the
      * panel is about to restart itself, so there is nothing to wait for.
      */

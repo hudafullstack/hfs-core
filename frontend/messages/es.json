@@ -7004,6 +7004,11 @@
   "panelUpdate": {
     "title": "Actualización del panel",
     "subtitle": "Las aplicaciones alojadas siguen en línea; solo se reinicia este panel.",
+    "notice": {
+      "title": "La versión {version} del panel está disponible",
+      "installed": "Este panel usa la versión {version}.",
+      "hide": "Ocultar hasta la próxima versión"
+    },
     "loadFailed": "No pudimos cargar el estado de la actualización. Inténtalo de nuevo en un momento.",
     "versionValue": "v{version}",
     "versionUnknown": "Versión desconocida",

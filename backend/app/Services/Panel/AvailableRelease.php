@@ -17,6 +17,17 @@ class AvailableRelease
 {
     private const CACHE_KEY = 'panel_update.latest_release';
 
+    /** The newest release anybody has seen, kept until a newer answer comes: {@see known()}. */
+    private const KNOWN_KEY = 'panel_update.known_release';
+
+    private const UNAVAILABLE = [
+        'version' => null,
+        'published_at' => null,
+        'notes' => null,
+        'url' => null,
+        'checked' => false,
+    ];
+
     /**
      * @return array{
      *     version: ?string,
@@ -36,7 +47,33 @@ class AvailableRelease
 
         // Cache the unavailable answer too, or a box with no network waits out the timeout on
         // every request.
-        return Cache::remember(self::CACHE_KEY, $ttl, fn (): array => $this->fetch());
+        return Cache::remember(self::CACHE_KEY, $ttl, function (): array {
+            $release = $this->fetch();
+
+            if ($release['checked']) {
+                Cache::forever(self::KNOWN_KEY, $release);
+            }
+
+            return $release;
+        });
+    }
+
+    /**
+     * The newest release as far as this panel knows, without asking the release host, for a page
+     * that must not wait for it. `panel:check-release` asks every hour; when the host does not
+     * answer, what was known stays.
+     *
+     * @return array{
+     *     version: ?string,
+     *     published_at: ?string,
+     *     notes: ?string,
+     *     url: ?string,
+     *     checked: bool,
+     * }
+     */
+    public function known(): array
+    {
+        return Cache::get(self::KNOWN_KEY) ?? self::UNAVAILABLE;
     }
 
     /**
@@ -50,14 +87,6 @@ class AvailableRelease
      */
     private function fetch(): array
     {
-        $unavailable = [
-            'version' => null,
-            'published_at' => null,
-            'notes' => null,
-            'url' => null,
-            'checked' => false,
-        ];
-
         try {
             $response = Http::withHeaders([
                 'Accept' => 'application/vnd.github+json',
@@ -73,7 +102,7 @@ class AvailableRelease
                 'detail' => $e->getMessage(),
             ]);
 
-            return $unavailable;
+            return self::UNAVAILABLE;
         }
 
         if (! $response->successful()) {
@@ -82,13 +111,13 @@ class AvailableRelease
                 'status' => $response->status(),
             ]);
 
-            return $unavailable;
+            return self::UNAVAILABLE;
         }
 
         $tag = $response->json('tag_name');
 
         if (! is_string($tag) || $tag === '') {
-            return $unavailable;
+            return self::UNAVAILABLE;
         }
 
         return [

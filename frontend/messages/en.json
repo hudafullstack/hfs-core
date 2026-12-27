@@ -7004,6 +7004,11 @@
   "panelUpdate": {
     "title": "Panel Update",
     "subtitle": "Hosted applications stay online; only this panel restarts.",
+    "notice": {
+      "title": "Panel version {version} is available",
+      "installed": "This panel runs {version}.",
+      "hide": "Hide until the next version"
+    },
     "loadFailed": "We couldn't load the update status. Try again in a moment.",
     "versionValue": "v{version}",
     "versionUnknown": "Unknown version",

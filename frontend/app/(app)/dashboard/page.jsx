@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { ShieldOff } from "lucide-react";
 import { EmptyState } from "@/components/data-table/empty-state";
+import { getCurrentUser } from "@/lib/auth/get-current-user";
 import { getPermissions } from "@/lib/permissions/get-permissions";
 import { can } from "@/lib/permissions/can";
 import { getServerFacts } from "@/lib/server/get-server-facts";
@@ -21,6 +22,7 @@ import { LiveMetricsSection } from "@/components/dashboard/live-metrics-section"
 import { ServerInfoCard } from "@/components/dashboard/server-info-card";
 import { AttentionPanel } from "@/components/dashboard/attention-panel";
 import { DashboardHero } from "@/components/dashboard/dashboard-hero";
+import { UpdateNoticeSection } from "@/components/dashboard/update-notice-section";
 import { DashboardOverviewSection, DashboardOverviewSkeleton } from "@/components/dashboard/dashboard-overview-section";
 import { AttentionSkeleton, DashboardHeroSkeleton } from "@/components/dashboard/dashboard-skeletons";
 import { SkCard, SkFacts } from "@/components/ui/skeleton-kit";
@@ -101,8 +103,9 @@ async function ServerInfoSection({ later, facts, canViewServices }) {
 }
 
 export default async function DashboardPage() {
-  const [permissions, t, tDenied] = await Promise.all([
+  const [permissions, user, t, tDenied] = await Promise.all([
     getPermissions(),
+    getCurrentUser(),
     getTranslations("serverDashboard"),
     getTranslations("common.permissionDenied"),
   ]);
@@ -150,6 +153,13 @@ export default async function DashboardPage() {
       ) : (
         <PageHeader title={t("title")} subtitle={t("subtitle")} />
       )}
+
+      {/* Only administrators can update the panel. */}
+      {user?.is_admin ? (
+        <Suspense fallback={null}>
+          <UpdateNoticeSection />
+        </Suspense>
+      ) : null}
 
       {allowed ? (
         <Suspense fallback={<DashboardOverviewSkeleton />}>
