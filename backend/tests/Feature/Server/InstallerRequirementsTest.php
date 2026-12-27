@@ -29,7 +29,7 @@ function installerNumber(string $name): int
 function requirementsRun(array $box): array
 {
     $box += ['ram' => 8192, 'swap' => 0, 'ours' => 0, 'var' => 80000, 'root' => 80000, 'same' => true, 'container' => 'none', 'docker' => '', 'stack' => 'lemp', 'swap_mb' => null, 'again' => false, 'panel' => true];
-    $dir = sys_get_temp_dir().'/installer-req-'.bin2hex(random_bytes(4));
+    $dir = sys_get_temp_dir().'/installer-req-'.getmypid().'-'.bin2hex(random_bytes(4));
     mkdir($dir.'/panel/backend', recursive: true);
     if ($box['panel']) {
         touch($dir.'/panel/backend/.env');
@@ -92,7 +92,7 @@ function expectRefused(array $run, array $lines): void
 }
 
 afterEach(function () {
-    foreach (glob(sys_get_temp_dir().'/installer-req-*') ?: [] as $dir) {
+    foreach (glob(sys_get_temp_dir().'/installer-req-'.getmypid().'-*') ?: [] as $dir) {
         exec('rm -rf '.escapeshellarg($dir));
     }
 });
@@ -329,7 +329,7 @@ describe('the order', function () {
 describe('a build the kernel killed', function () {
     /** build_was_killed with this exit code, log and cgroup OOM count, no kernel log. */
     $killed = function (int $rc, string $log, ?int $oomBefore = null, int $oomNow = 0): bool {
-        $dir = sys_get_temp_dir().'/installer-req-'.bin2hex(random_bytes(4));
+        $dir = sys_get_temp_dir().'/installer-req-'.getmypid().'-'.bin2hex(random_bytes(4));
         mkdir($dir);
         file_put_contents($dir.'/install.log', $log);
         $script = installerFn('build_was_killed').'
