@@ -13,6 +13,7 @@ use App\Models\ApplicationDomain;
 use App\Models\Database;
 use App\Models\Restore;
 use App\Services\Applications\SiteTypeManager;
+use App\Services\Panel\WorkerLock;
 use App\Services\Server\Backups\LocalSpaceGuard;
 use App\Services\Server\Databases\DatabaseManager;
 use App\Services\Server\Databases\DatabaseSizes;
@@ -332,8 +333,16 @@ class StagingManager
         Cache::put(self::markerKey($production->id), true, 3600);
 
         try {
-            $this->safetyDump($production);
-            $this->databases->engine($database->engine)->restore($database->name, $production->panelPath().'/staging-backups/'.$name);
+            // This runs in a request, not in the queue: the refresh after Ubuntu's updates must not restart
+            // the database halfway through.
+            $restored = WorkerLock::during(function () use ($production, $database, $name): void {
+                $this->safetyDump($production);
+                $this->databases->engine($database->engine)->restore($database->name, $production->panelPath().'/staging-backups/'.$name);
+            });
+
+            if (! $restored) {
+                throw ValidationException::withMessages(['name' => [__('errors/server.busy')]]);
+            }
         } finally {
             Cache::forget(self::markerKey($production->id));
             $lock->release();

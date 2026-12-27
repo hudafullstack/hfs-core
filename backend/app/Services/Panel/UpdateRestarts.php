@@ -91,21 +91,25 @@ class UpdateRestarts
             # servers and Redis only while the panel's queue worker has no job (a restart breaks an installer or a
             # restore), however long that takes.
             #
-            # Started after apt by /etc/apt/apt.conf.d/99{$slug}-apply-updates, which leaves the file below. The
-            # file goes when everything is done; until then {$slug}-apply-updates.timer starts this again
-            # every ten minutes; also when systemd, replaced by the same update, forgot the start. What it did: journalctl -u {$slug}-apply-updates
+            # Started after apt by /etc/apt/apt.conf.d/99{$slug}-apply-updates, which leaves the first file below.
+            # The second one stands for it while this works, so a run that is killed is not forgotten. Until both
+            # are gone {$slug}-apply-updates.timer starts this again every ten minutes; also when systemd,
+            # replaced by the same update, forgot the start. What it did: journalctl -u {$slug}-apply-updates
             set -u
 
             pending=/run/{$slug}-apply-updates.pending
+            working=\${pending%.pending}.working
             queue={$slug}-queue.service
 
             # Units whose restart failed, one per line: they may run no more, so needrestart does not list them.
-            retry=\$(cat "\$pending" 2>/dev/null)
+            retry=\$(cat "\$pending" "\$working" 2>/dev/null)
             failed=""
             finished=0
 
             remember_what_is_owed() {
-                [ "\$finished" = 1 ] || printf '%s\\n%s\\n' "\$retry" "\$failed" >>"\$pending"
+                if [ "\$finished" = 1 ] || printf '%s\\n%s\\n' "\$retry" "\$failed" >>"\$pending"; then
+                    rm -f "\$working"
+                fi
             }
             trap remember_what_is_owed EXIT
             trap 'exit 1' TERM INT
@@ -187,10 +191,13 @@ class UpdateRestarts
                 ' "\$1" "\${NEEDRESTART_CONF:-/etc/needrestart/needrestart.conf}" 2>/dev/null
             }
 
-            # The databases first, then Redis.
+            # The databases first, then Redis. With an argument those that are down, otherwise those that run.
             databases() {
-                local unit
+                local unit state
                 for unit in \$(units 'mysql|mariadb|mongod|postgresql@.+') \$(units 'redis-server'); do
+                    state=""
+                    systemctl is-failed -q "\$unit" && state=down
+                    [ "\$state" = "\${1:-}" ] || continue
                     owner_says_no "\$unit" || echo "\$unit"
                 done
             }
@@ -206,7 +213,8 @@ class UpdateRestarts
                 file="\$backend/storage/framework/queue-worker.lock"
                 [ -n "\$backend" ] && [ -n "\$pid" ] && [ "\$pid" != 0 ] && [ -f "\$file" ] && exec 9<"\$file" || return 1
                 if ! flock -w 10 -x 9; then
-                    reason="\$(sed -n 2p "\$file" | tr -cd 'A-Za-z0-9_') is running"
+                    reason=\$(sed -n 2p "\$file" | tr -cd 'A-Za-z0-9_')
+                    reason="\${reason:-a task of the panel} is running"
                 elif [ "\$(sed -n 1p "\$file")" = "\$pid" ]; then
                     return 0
                 fi
@@ -233,6 +241,7 @@ class UpdateRestarts
             }
 
             while true; do
+                printf '%s\\n%s\\n' "\$retry" "\$failed" >"\$working"
                 rm -f "\$pending"
                 retry+=\$'\\n'\$failed
                 failed=""
@@ -244,6 +253,12 @@ class UpdateRestarts
                 fi
 
                 scan || exit 1
+
+                # What is down has nothing left to interrupt. The worker may even be waiting for it: without Redis it
+                # cannot start.
+                for unit in \$(databases down); do
+                    restart "\$unit"
+                done
                 refresh_web
 
                 waiting=\$(databases | tr '\\n' ' ')
@@ -281,7 +296,8 @@ class UpdateRestarts
         return <<<UNIT
             [Unit]
             Description=Control panel: apply library updates to running services once apt is done
-            ConditionPathExists=/run/{$slug}-apply-updates.pending
+            ConditionPathExists=|/run/{$slug}-apply-updates.pending
+            ConditionPathExists=|/run/{$slug}-apply-updates.working
 
             [Service]
             Type=oneshot

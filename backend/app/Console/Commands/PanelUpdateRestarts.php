@@ -57,6 +57,28 @@ class PanelUpdateRestarts extends Command
             $changed[$exception] = [UpdateRestarts::needrestartConf($slug), 0644];
         }
 
+        // The timer may be off although its file is right: stopped by hand, or an enable that failed.
+        $timer = basename(UpdateRestarts::timerPath($slug));
+        $timerOn = $changed === []
+            && Process::run(['systemctl', 'is-enabled', '--quiet', $timer])->successful()
+            && Process::run(['systemctl', 'is-active', '--quiet', $timer])->successful();
+
+        if ($changed === [] && ! $timerOn) {
+            if ($this->option('dry-run')) {
+                $this->line("Would enable {$timer}.");
+
+                return self::SUCCESS;
+            }
+
+            if (! $this->systemctl('enable', '--now', $timer)) {
+                return self::FAILURE;
+            }
+
+            $this->info("Enabled {$timer}: a refresh that is still owed is looked for again.");
+
+            return self::SUCCESS;
+        }
+
         if ($changed === []) {
             $this->info('Running services are already refreshed once after Ubuntu updates.');
 
@@ -76,7 +98,7 @@ class PanelUpdateRestarts extends Command
 
         if (count($written) !== count($refresh)
             || ! $this->systemctl('daemon-reload')
-            || ! $this->systemctl('enable', '--now', basename(UpdateRestarts::timerPath($slug)))) {
+            || ! $this->systemctl('enable', '--now', $timer)) {
             if (! is_file($root.UpdateRestarts::scriptPath($slug))) {
                 @unlink($exception);
             }

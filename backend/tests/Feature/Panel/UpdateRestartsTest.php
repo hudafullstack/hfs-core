@@ -157,19 +157,21 @@ it('waits while apt is still busy', function () {
  *
  * @return array{int, string}
  */
-function databaseRefresh(array $fakes = [], string $needrestartConf = '', ?string $pid = '4242', string $retry = ''): array
+function databaseRefresh(array $fakes = [], string $needrestartConf = '', ?string $pid = '4242', ?string $retry = ''): array
 {
     $root = test()->root;
     $backend = $root.'/backend';
     File::ensureDirectoryExists($backend.'/storage/framework');
     File::put($root.'/needrestart.conf', $needrestartConf);
-    File::put($root.'/pending', $retry);
+    if ($retry !== null) {
+        File::put($root.'/pending', $retry);
+    }
     File::delete($backend.'/storage/framework/queue-worker.lock');
     if ($pid !== null) {
         File::put($backend.'/storage/framework/queue-worker.lock', $pid."\nRunBackup\n");
     }
 
-    return runWithFakes(str_replace('/run/panel-apply-updates.pending', $root.'/pending', UpdateRestarts::script('panel')), [
+    return runWithFakes(str_replace('pending=/run/panel-apply-updates.pending', 'export SCRIPT_PID=$$; pending='.$root.'/pending', UpdateRestarts::script('panel')), [
         'sleep' => 'exit 0',
         'pgrep' => 'exit 1',
         'needrestart' => 'printf "NEEDRESTART-SVC: %s\n" redis-server.service nginx.service postgresql@16-main.service mariadb.service cron.service',
@@ -254,6 +256,46 @@ it('tries a restart that failed again, also when the service is down and no long
     [$code, $out] = databaseRefresh(['needrestart' => 'exit 0'], retry: $retry);
     expect($code)->toBe(0, $out)->and(restartedUnits($out))->toBe(['mysql.service'])
         ->and(file_exists($this->root.'/pending'))->toBeFalse();
+});
+
+it('starts a Redis that is down although the worker cannot run without it', function () {
+    touch($this->root.'/down');
+    // No worker: it needs Redis. Nothing is listed: a service that is down runs on no library.
+    [$code, $out] = databaseRefresh(['needrestart' => 'exit 0', 'flock' => 'echo asked for the lock; exit 1', 'systemctl' => 'rm -f "$ROOT/down"'], pid: null, retry: 'redis-server.service');
+
+    expect($code)->toBe(0, $out)
+        ->and(restartedUnits($out))->toBe(['redis-server.service'])
+        ->and($out)->not->toContain('asked for the lock')
+        ->and(file_exists($this->root.'/pending'))->toBeFalse()
+        ->and(file_exists($this->root.'/pending.working'))->toBeFalse();
+});
+
+it('is not forgotten when it is killed', function () {
+    // SIGKILL runs no trap. The parent of the fake is the script.
+    [$code] = databaseRefresh(['needrestart' => 'kill -9 "$SCRIPT_PID"; sleep 1'], retry: 'mysql.service');
+
+    expect($code)->not->toBe(0)
+        ->and(file_get_contents($this->root.'/pending.working'))->toContain('mysql.service')
+        // The timer starts the unit for either file.
+        ->and(UpdateRestarts::unit('panel'))->toContain("ConditionPathExists=|/run/panel-apply-updates.pending\nConditionPathExists=|/run/panel-apply-updates.working\n");
+
+    touch($this->root.'/down');
+    File::delete($this->root.'/pending');
+    [$code, $out] = databaseRefresh(['needrestart' => 'exit 0', 'systemctl' => 'rm -f "$ROOT/down"'], retry: null);
+
+    expect($code)->toBe(0, $out)
+        ->and(restartedUnits($out))->toBe(['mysql.service'])
+        ->and(glob($this->root.'/pending*'))->toBe([]);
+});
+
+it('switches the timer on again when only that is missing', function () {
+    Process::fake();
+    $this->artisan('panel:update-restarts')->assertSuccessful();
+
+    Process::fake(fn ($process) => Process::result(exitCode: in_array('is-active', $process->command, true) ? 3 : 0));
+    $this->artisan('panel:update-restarts')->expectsOutputToContain('Enabled panel-apply-updates.timer')->assertSuccessful();
+
+    Process::assertRan(fn ($process) => $process->command === ['systemctl', 'enable', '--now', 'panel-apply-updates.timer']);
 });
 
 it('looks again when apt ran while it was restarting', function () {

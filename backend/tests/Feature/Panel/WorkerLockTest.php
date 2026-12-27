@@ -6,6 +6,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\WorkerOptions;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Sleep;
 
 /*
  * The queue worker and the script that restarts databases take turns through one file lock. Laravel's
@@ -91,4 +92,34 @@ it('uses a new file when somebody removed the old one', function () {
     $loop();
 
     expect(file_exists(WorkerLock::path()))->toBeTrue()->and(scriptCouldRestart()[0])->toBeFalse();
+});
+
+it('keeps the script out while a request works on a database, and leaves the worker\'s name alone', function () {
+    file_put_contents(WorkerLock::path(), "4242\n");
+    $during = null;
+
+    expect(WorkerLock::during(function () use (&$during) {
+        $during = scriptCouldRestart();
+    }))->toBeTrue()
+        ->and($during)->toBe([false, ['4242']])
+        ->and(scriptCouldRestart())->toBe([true, ['4242']]);
+
+    expect(fn () => WorkerLock::during(fn () => throw new RuntimeException('import failed')))->toThrow(RuntimeException::class);
+    expect(scriptCouldRestart()[0])->toBeTrue();
+});
+
+it('waits for a restart that is going on, and does nothing when it does not end', function () {
+    Sleep::fake();
+    touch(WorkerLock::path());
+    $script = proc_open(['flock', '-x', WorkerLock::path(), 'sh', '-c', 'echo has it; read done'], [['pipe', 'r'], ['pipe', 'w']], $pipes);
+    fgets($pipes[1]);
+    $ran = false;
+
+    expect(WorkerLock::during(function () use (&$ran) {
+        $ran = true;
+    }, wait: 3))->toBeFalse()->and($ran)->toBeFalse();
+    Sleep::assertSleptTimes(3);
+
+    fwrite($pipes[0], "\n");
+    proc_close($script);
 });

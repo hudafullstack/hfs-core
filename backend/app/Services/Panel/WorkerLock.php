@@ -8,6 +8,7 @@ use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobPopped;
 use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerIdle;
+use Illuminate\Support\Sleep;
 
 /**
  * Lets the root script that restarts the databases and Redis after Ubuntu's updates
@@ -49,6 +50,40 @@ class WorkerLock
                 usleep(50_000);
             }
         });
+    }
+
+    /**
+     * Keep the script out for work the panel does on a database outside the queue, in a request. Taken
+     * beside the worker's own lock, and without a word in the file: that says which worker runs.
+     *
+     * Waits for a restart that is going on. False when it did not end in time; nothing was done.
+     */
+    public static function during(callable $work, int $wait = 60): bool
+    {
+        $file = @fopen(self::path(), 'ce');
+
+        // No lock to take: the script finds none either, and then restarts nothing.
+        if ($file === false) {
+            $work();
+
+            return true;
+        }
+
+        try {
+            for ($tries = 0; ! flock($file, LOCK_SH | LOCK_NB); $tries++) {
+                if ($tries >= $wait) {
+                    return false;
+                }
+
+                Sleep::for(1)->second();
+            }
+
+            $work();
+
+            return true;
+        } finally {
+            fclose($file);
+        }
     }
 
     /** False only while the script holds the lock. A lock that cannot be used never stops the queue. */
