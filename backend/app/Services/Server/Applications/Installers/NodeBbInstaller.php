@@ -63,33 +63,37 @@ class NodeBbInstaller extends AbstractNodeInstaller
     {
         $settings = $application->installSettings();
 
-        $this->cloneInto(
-            $application,
-            (string) config('server.installers.nodebb.repository'),
-            (string) config('server.installers.nodebb.branch'),
-            $documentRoot,
-        );
+        // Installed by an earlier attempt: the forum may hold posts, and its config.json the secret its
+        // sessions are signed with. Only what follows is done again.
+        if (! $this->progress->installed()) {
+            $this->cloneInto(
+                $application,
+                (string) config('server.installers.nodebb.repository'),
+                (string) config('server.installers.nodebb.branch'),
+                $documentRoot,
+            );
 
-        $config = $this->config($application, $documentRoot, $context);
+            $config = $this->config($application, $documentRoot, $context);
 
-        $this->writeSecretFile($application, "{$documentRoot}/config.json", $config);
+            $this->writeSecretFile($application, "{$documentRoot}/config.json", $config);
 
-        // `nodebb setup` installs the dependencies itself. The answers travel in a 0600 file (they
-        // include the admin and database passwords).
-        //
-        // **The names matter:** `checkSetupFlagEnv()` in NodeBB's `src/install.js` tests a hardcoded
-        // map (`NODEBB_ADMIN_USERNAME` → `admin:username`, ...) and ignores every other name. With
-        // wrong names setup fails its required-values check but exits 0, leaving a forum with no
-        // `config` document ("Failed to lookup view!" on every request).
-        // `admin:password:confirm` is not passed: NodeBB derives it, and no env name maps to it.
-        //
-        // Upstream also accepts the answers as positional JSON, deliberately not used: a command
-        // line is readable in `/proc/<pid>/cmdline` (the exposure `runWithSecretEnv` avoids).
-        $this->runWithSecretEnv('install_app', $application, ['./nodebb', 'setup'], $documentRoot, [
-            'NODEBB_ADMIN_USERNAME' => (string) ($settings['admin_username'] ?? 'admin'),
-            'NODEBB_ADMIN_EMAIL' => (string) ($settings['admin_email'] ?? ''),
-            'NODEBB_ADMIN_PASSWORD' => (string) ($settings['admin_password'] ?? ''),
-        ]);
+            // `nodebb setup` installs the dependencies itself. The answers travel in a 0600 file (they
+            // include the admin and database passwords).
+            //
+            // **The names matter:** `checkSetupFlagEnv()` in NodeBB's `src/install.js` tests a hardcoded
+            // map (`NODEBB_ADMIN_USERNAME` → `admin:username`, ...) and ignores every other name. With
+            // wrong names setup fails its required-values check but exits 0, leaving a forum with no
+            // `config` document ("Failed to lookup view!" on every request).
+            // `admin:password:confirm` is not passed: NodeBB derives it, and no env name maps to it.
+            //
+            // Upstream also accepts the answers as positional JSON, deliberately not used: a command
+            // line is readable in `/proc/<pid>/cmdline` (the exposure `runWithSecretEnv` avoids).
+            $this->runWithSecretEnv('install_app', $application, ['./nodebb', 'setup'], $documentRoot, [
+                'NODEBB_ADMIN_USERNAME' => (string) ($settings['admin_username'] ?? 'admin'),
+                'NODEBB_ADMIN_EMAIL' => (string) ($settings['admin_email'] ?? ''),
+                'NODEBB_ADMIN_PASSWORD' => (string) ($settings['admin_password'] ?? ''),
+            ]);
+        }
 
         // Setup rewrote config.json; the panel's URL and port must survive it or the site answers on
         // 4567. **Patched, not replaced:** overwriting it discards whatever `setup` added, and the

@@ -38,12 +38,14 @@ class UptimeKumaInstaller extends AbstractNodeInstaller implements ApplicationUp
      */
     public function install(Application $application, string $documentRoot, array $context): void
     {
-        $repository = (string) config('server.installers.uptimekuma.repository');
+        if (! $this->progress->installed()) {
+            $repository = (string) config('server.installers.uptimekuma.repository');
 
-        $this->cloneInto($application, $repository, $this->ref($application, $repository), $documentRoot);
+            $this->cloneInto($application, $repository, $this->ref($application, $repository), $documentRoot);
 
-        // `npm run setup` also builds the frontend; `npm ci` alone would leave a blank page.
-        $this->runWithNode('install_app', $application, ['npm', 'run', 'setup'], $documentRoot);
+            // `npm run setup` also builds the frontend; `npm ci` alone would leave a blank page.
+            $this->runWithNode('install_app', $application, ['npm', 'run', 'setup'], $documentRoot);
+        }
 
         $this->writeSecretFile($application, "{$documentRoot}/.env", $this->environment());
     }

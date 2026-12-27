@@ -247,6 +247,9 @@ abstract class AbstractNodeInstaller extends AbstractSiteInstaller
             'git', 'clone', '--depth', '1', '--branch', $branch, $repository, $work,
         ], $application);
 
+        // git's own files are read-only, so `cp` cannot write over those of an earlier attempt.
+        $this->run('extract', ['rm', '-rf', $documentRoot.'/.git'], $application);
+
         // Drop the placeholder: this app never serves files from the web root.
         $this->run('extract', ['rm', '-f', $documentRoot.'/index.html', $documentRoot.'/index.php'], $application);
         $this->copyIntoSite($application, $work, $documentRoot, $work);

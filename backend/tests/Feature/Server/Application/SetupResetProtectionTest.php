@@ -37,7 +37,7 @@ beforeEach(function () {
     $this->database->users()->create(['username' => 'forum', 'password' => 'x', 'connection_preference' => 'localhost', 'host' => 'localhost']);
     $this->site->forceFill(['unfinished_setup' => ['database_id' => $this->database->id]])->save();
 
-    // `$starts`: when the database server last started, per question. The download of the retry fails.
+    // `$starts`: when the database server last started, per question. A download fails.
     $this->server = function (array $starts): ArrayObject {
         $ran = new ArrayObject;
         Process::fake(function ($process) use ($ran, &$starts) {
@@ -47,6 +47,7 @@ beforeEach(function () {
             return match (true) {
                 str_contains($line, 'ActiveEnterTimestampMonotonic') => Process::result(output: 'Id=postgresql@16-main.service ActiveEnterTimestampMonotonic='.(count($starts) > 1 ? array_shift($starts) : $starts[0])),
                 str_contains($line, 'git clone') => Process::result(exitCode: 128, errorOutput: 'Could not resolve host: github.com'),
+                str_contains($line, 'cat ') && str_contains($line, 'config.json') => Process::result(output: '{"secret": "kept"}'),
                 default => fakePostgresOnlyAnswer($process) ?? Process::result(),
             };
         });
@@ -64,14 +65,27 @@ it('says that a retry of an installed site deletes nothing', function () {
     expect(($this->deletes)())->toBeNull();
 });
 
-it('still deletes nothing after one retry that failed early', function () {
+it('still deletes nothing after one retry that failed', function () {
     $ran = ($this->server)(['1']);
     ($this->retry)();
 
-    expect($this->site->fresh()->failed_step)->toBe('download')
+    expect($this->site->fresh()->failed_step)->toBe('build')
         ->and(($this->emptied)($ran))->toBe(0)
         ->and(Database::query()->count())->toBe(1)
         ->and(($this->deletes)())->toBeNull();
+});
+
+it('goes on after the installation on every retry, without downloading or setting up again', function () {
+    $ran = ($this->server)(['1']);
+
+    foreach ([1, 2] as $attempt) {
+        ($this->retry)();
+        $lines = implode("\n", $ran->getArrayCopy());
+
+        expect($lines)->not->toContain('git clone')->not->toContain('nodebb setup')->not->toContain('NODEBB_ADMIN')
+            ->and(substr_count($lines, './nodebb build'))->toBe($attempt)
+            ->and($this->site->fresh()->steps)->toContain('install_app');
+    }
 });
 
 it('does not set it up again from nothing, unasked, when the database server restarts during the retry', function () {

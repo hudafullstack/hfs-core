@@ -1281,3 +1281,42 @@ it('copies a cloned app into the site as the site user, from a staging name nobo
         ->and($userCopies)->not->toBeEmpty()
         ->and((string) end($clone))->toMatch('/\/node-[0-9a-f-]{36}$/');
 });
+
+describe('Retry setup of an installed application', function () {
+    $ran = fn (string $text) => str_contains(ranCommands(), $text);
+
+    it('only finishes Uptime Kuma, and keeps what it holds', function () use ($ran) {
+        $app = claimableApp('uptimekuma', ['admin_username' => 'boss']);
+        $app->forceFill(['steps' => ['download', 'extract', 'install_app', 'start_app'], 'status' => 'failed'])->save();
+
+        app(ApplicationProvisioner::class)->provision($app);
+
+        expect($ran('git clone'))->toBeFalse()
+            ->and($ran('npm run setup'))->toBeFalse()
+            ->and($ran('socket.io-client'))->toBeTrue()
+            ->and(writtenTo('/home/apps/uptimekuma/public_html/.env'))->toContain('UPTIME_KUMA_HOST')
+            // No placeholder page into an application's folder.
+            ->and(writtenTo('/home/apps/uptimekuma/public_html/index.html'))->toBeNull();
+    });
+
+    it('installs an npm application again: its step is recorded before npm has finished', function (string $type) use ($ran) {
+        $app = oneClickApp($type);
+        $app->forceFill(['steps' => ['install_app'], 'status' => 'failed'])->save();
+
+        app(ApplicationProvisioner::class)->provision($app);
+
+        expect($ran('npm install'))->toBeTrue();
+    })->with(['n8n', 'nodered']);
+
+    it('clears the read-only git files of a setup that stopped halfway before it copies again', function () {
+        $app = oneClickApp('uptimekuma');
+        $app->forceFill(['steps' => ['download', 'extract'], 'status' => 'failed'])->save();
+
+        app(ApplicationProvisioner::class)->provision($app);
+
+        $removed = commandIndex(fn (array $c) => $c === ['rm', '-rf', '/home/apps/uptimekuma/public_html/.git']);
+        $copied = commandIndex(fn (array $c) => in_array('cp', $c, true));
+
+        expect($removed)->not->toBeNull()->and($removed)->toBeLessThan($copied);
+    });
+});
