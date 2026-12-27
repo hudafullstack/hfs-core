@@ -20,15 +20,15 @@
     "docs_url": "https://www.librechat.ai/docs/local/docker",
     "images": {
         "app": {
-            "ref": "ghcr.io/librechat-ai/librechat:v0.8.8",
+            "ref": "ghcr.io/librechat-ai/librechat:v0.8.9",
             "tested": [
-                "ghcr.io/librechat-ai/librechat:v0.8.8"
+                "ghcr.io/librechat-ai/librechat:v0.8.9"
             ]
         },
         "db": {
-            "ref": "mongo:8.0.20",
+            "ref": "mongo:8.0.40",
             "tested": [
-                "mongo:8.0.20"
+                "mongo:8.0.40"
             ]
         },
         "search": {
@@ -104,12 +104,12 @@
     "hook": null,
     "notes": [
         "First run: open the site and register right after the install; the first account to register becomes the administrator. Registration stays open after that, so anyone who can reach the site can sign up. To close it, set ALLOW_REGISTRATION to \"false\" in the compose file (Container settings) and redeploy; existing accounts keep working.",
-        "The image moved: from v0.8.8 LibreChat publishes ghcr.io/librechat-ai/librechat (ghcr.io/danny-avila/librechat has no v0.8.8 tag). The official compose files now point at moving dev tags on registry.librechat.ai, so the recipe pins the release tag instead.",
+        "The application uses the release image from ghcr.io/librechat-ai/librechat, not the development image in the sample Compose file.",
         "OpenAI, Anthropic and Google are enabled as user_provided endpoints: each user adds their own API key in the model picker, and it is stored encrypted with CREDS_KEY. Other providers need a librechat.yaml, which this recipe does not ship.",
         "CREDS_KEY must be 64 hex characters and CREDS_IV 32. They are derived in the start command from the 32-character CREDS_KEY_SEED and CREDS_IV_SEED secrets with sha256sum (cut -c1-64 and cut -c1-32), so a recreated container gets the same keys; the seed variables are unset before LibreChat starts. Never change the seeds: saved API keys are encrypted under them.",
         "Left out on purpose: the rag_api and vectordb services (file search and RAG need an embeddings API key) and the separate admin-panel container. The built-in Settings and admin role still work.",
-        "SCHEDULES_SINGLE_PROCESS=true: the recipe runs exactly one LibreChat process and no Redis, which is the case .env.example says to set it for. Without it v0.8.8 does not start its scheduler and every scheduled-chat write answers 503 (found in the live smoke on both Ubuntu versions).",
-        "MongoDB 8.0.20 and Meilisearch 1.35.1 are the versions the official compose pins. MongoDB runs with authentication (the official file uses --noauth); Meilisearch runs in production mode with its own master key and powers conversation search (SEARCH=true). Neither publishes a port.",
+        "SCHEDULES_SINGLE_PROCESS=true: the recipe runs exactly one LibreChat process and no Redis, which is the case .env.example says to set it for. Without it LibreChat does not start its scheduler and every scheduled-chat write answers 503 (found in the live smoke on both Ubuntu versions).",
+        "MongoDB 8.0.40 and Meilisearch 1.35.1 follow the database and search release lines in the official Compose file. MongoDB runs with authentication (the official file uses --noauth); Meilisearch runs in production mode with its own master key and powers conversation search (SEARCH=true). Neither publishes a port.",
         "MongoDB 5 and later need a CPU with AVX. Every current cloud CPU has it; very old or emulated CPUs do not, and MongoDB then exits at start.",
         "TRUST_PROXY=1 trusts the panel's reverse proxy for the client address. Password reset is off because no email service is configured.",
         "The healthcheck probes /health on 127.0.0.1:3080 with the image's wget.",
