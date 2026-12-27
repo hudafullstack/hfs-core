@@ -127,7 +127,9 @@ it('drops what no pattern would recognise', function (string $printed, string ..
     'an IPv6 address before a colon' => ['ssh: connect to 2a01:4f8:c0c:1234::5: Connection refused', '2a01', '4f8'],
     'an IPv6 address in full with a port' => ['connect to 2a01:4f8:c0c:1234:0:0:0:5:443 failed', '2a01', '4f8'],
     'an IPv6 address behind a word' => ['connect to inet6:2a01:4f8:c0c:1234::5 failed', '2a01', '4f8'],
-    'an address in the name of a host' => ['host ip-203-0-113-7 unreachable, 203.0.113.7.443 and 203.0.113.* too', '203'],
+    'an address in the name of a host' => ['host ip-203-0-113-7 unreachable, 203.0.113.7.443, .203.0.113.7 and 203.0.113.* too', '203'],
+    'an IPv6 address with a port behind a dot' => ['listen 2a01::5.443 failed', '2a01'],
+    'a link to somebody\'s package' => ['GET https://registry.npmjs.org/株式会社山田 404', '山田'],
     'a short password without a word for it' => ['the login with x7k2p9q4 failed', 'x7k2p9q4'],
     'a wildcard domain' => ['Challenge failed for domain *.kundenladen.de', 'kundenladen'],
     'a cookie domain' => ['cookie domain .kundenladen.de rejected', 'kundenladen'],
@@ -150,7 +152,7 @@ it('drops what no pattern would recognise', function (string $printed, string ..
     'a quote that is never closed' => ["Undefined array key \"Schmidt GmbH\nHauptstrasse 5\"", 'schmidt', 'hauptstrasse'],
     'a telephone number' => ["Duplicate entry '4915112345678' for key 'phone'", '4915112345678', '49151'],
     'a telephone number without quotes' => ['entry 4915112345678 exists', '49151'],
-    'a telephone number in groups' => ['mailbox full, call +49 151 1234 5678 or 0151/123/45678 now', '151', '1234', '5678', '45678'],
+    'a telephone number in groups' => ['mailbox full, call +49 151 1234 5678, 0151/123/45678, 0151  234  5678, 0151.234.5678 or 0151 23456 now', '151', '1234', '234', '5678', '23456'],
     'an account number in groups' => ['transfer to DE89 3704 0044 0532 0130 00 refused', '3704', '0532', '0130'],
     'a German birthday' => ['row 3 has 15.03.1984 in it', '1984', '15.03'],
     'names that start with a number' => ['Cannot restart container 2024schmidt: address already in use by 24fitness and 4711mueller', 'schmidt', 'fitness', 'mueller'],
@@ -252,14 +254,14 @@ it('says nothing either when the database itself fails to read them', function (
 });
 
 it('knows the names of a compose file of the customer\'s own, and leaves those of our recipe', function () {
-    $compose = "name: black-cherry\nservices:\n  rails:\n    container_name: cherry-solutions\n  data-store:\n    hostname: red-river\n  web: {}\nvolumes:\n  letters-of-may: {}\n";
+    $compose = "name: \${NAME:-black-cherry}\nservices:\n  rails:\n    container_name: CherrySolutions\n  data-store:\n    hostname: red-river\n  web: {}\n  redis-server: {}\n---\nvolumes:\n  letters-of-may: {}\n";
     Application::factory()->create(['name' => 'Chat', 'slug' => 'chat', 'domain' => 'chat.example', 'site_type' => 'chatwoot', 'compose' => $compose]);
     Application::factory()->create(['name' => 'Broken', 'slug' => 'broken', 'domain' => 'broken.example', 'site_type' => 'docker', 'compose' => "services: [\n  :"]);
 
-    expect(anonymous('container cherry-solutions of black-cherry on red-river is unhealthy, volume letters-of-may, service data-store'))
+    expect(anonymous('container CherrySolutions of black-cherry on red-river is unhealthy, volume letters-of-may, service data-store'))
         ->toBe('container <container> of <container> on <container> is unhealthy, volume <container>, service <container>')
-        // Ours, and an everyday word.
-        ->and(anonymous('service rails failed, service web too'))->toBe('service rails failed, service web too');
+        // Ours, an everyday word, and a part of the system.
+        ->and(anonymous('service rails failed, service web too, E: Package redis-server has no candidate'))->toBe('service rails failed, service web too, E: Package redis-server has no candidate');
 });
 
 it('looks the names up again: a worker lives for hours, and sites come and go', function () {

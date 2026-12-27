@@ -142,7 +142,7 @@ class KnownNames
 
     /**
      * What customers call their containers, networks and volumes in a compose file of their own. The names our
-     * own recipe gives them say nothing about a customer, and neither does a single everyday word.
+     * own recipe gives them say nothing about a customer, and neither does a single everyday word or `redis-server`.
      *
      * @return list<string>
      */
@@ -155,7 +155,8 @@ class KnownNames
             $ours = is_file($recipe) ? (string) file_get_contents($recipe) : '';
 
             foreach (self::namesInCompose((string) $site->compose) as $name) {
-                if (preg_match('/(?<![\w-])'.preg_quote($name, '/').'(?![\w-])/', $ours) !== 1 && ! (preg_match('/\A[a-z]+\z/i', $name) === 1 && $this->harmless->knows($name))) {
+                if (preg_match('/(?<![\w-])'.preg_quote($name, '/').'(?![\w-])/', $ours) !== 1 && ! AnonymousText::isSystemName($name)
+                    && ! (preg_match('/\A[A-Z]?[a-z]+\z/', $name) === 1 && $this->harmless->knows($name))) {
                     $names[] = $name;
                 }
             }
@@ -167,27 +168,31 @@ class KnownNames
     /** @return list<string> */
     private static function namesInCompose(string $compose): array
     {
-        try {
-            $file = Yaml::parse($compose, Yaml::PARSE_CUSTOM_TAGS);
-        } catch (ParseException) {
-            return [];
-        }
-
         $names = [];
 
-        foreach (is_array($file) ? $file : [] as $section => $entries) {
-            if (! in_array($section, ['services', 'networks', 'volumes', 'configs', 'secrets'], true)) {
-                $names[] = $section === 'name' ? $entries : null;
-
+        // One file can hold several documents.
+        foreach (preg_split('/^---.*$/m', $compose) ?: [] as $document) {
+            try {
+                $file = Yaml::parse($document, Yaml::PARSE_CUSTOM_TAGS);
+            } catch (ParseException) {
                 continue;
             }
 
-            foreach (is_array($entries) ? $entries : [] as $name => $entry) {
-                $names = [...$names, $name, ...(is_array($entry) ? array_values(array_intersect_key($entry, ['container_name' => 0, 'hostname' => 0, 'name' => 0])) : [])];
+            foreach (is_array($file) ? $file : [] as $section => $entries) {
+                if (! in_array($section, ['services', 'networks', 'volumes', 'configs', 'secrets'], true)) {
+                    $names[] = $section === 'name' ? $entries : null;
+
+                    continue;
+                }
+
+                foreach (is_array($entries) ? $entries : [] as $name => $entry) {
+                    $names = [...$names, $name, ...(is_array($entry) ? array_values(array_intersect_key($entry, ['container_name' => 0, 'hostname' => 0, 'name' => 0])) : [])];
+                }
             }
         }
 
-        return array_values(array_filter($names, is_string(...)));
+        // `${NAME:-shop}` is called shop unless something else is set.
+        return array_values(array_map(fn (string $name): string => preg_replace('/\$\{\w+:?-([^}]*)\}/', '$1', $name) ?? '', array_filter($names, is_string(...))));
     }
 
     /** @return array<int, mixed> */

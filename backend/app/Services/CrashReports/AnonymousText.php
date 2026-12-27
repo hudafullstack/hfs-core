@@ -172,14 +172,20 @@ class AnonymousText
             || (preg_match('/\A[\d.,:;%\s()+-]*\z/', $word) === 1 && strlen((string) preg_replace('/\D+/', '', $word)) <= 4)
             || in_array(mb_strtolower($word), self::PLAIN, true)
             || $this->isClass($word)
-            || preg_match(self::SYSTEM, $word) === 1
+            || self::isSystemName($word)
             || $this->standsInCode($word);
     }
 
     /** Whether the word is part of the system (a package, a folder every server has), whoever used it. */
     public function isKnownWord(string $word): bool
     {
-        return $this->isFolder($word) || preg_match(self::SYSTEM, $word) === 1;
+        return $this->isFolder($word) || self::isSystemName($word);
+    }
+
+    /** `php8.4-fpm`, `redis-server` */
+    public static function isSystemName(string $word): bool
+    {
+        return preg_match(self::SYSTEM, $word) === 1;
     }
 
     private function begin(string $text, int $limit): string
@@ -268,7 +274,7 @@ class AnonymousText
     private function pathOfPackage(string $path): string
     {
         return implode('/', array_map(function (string $segment): string {
-            foreach (preg_split('/[^\w%]+/', $segment, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $part) {
+            foreach (preg_split('/[^\p{L}\p{M}\p{N}_%]+/u', $segment, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $part) {
                 if (! $this->harmless->knows($part)) {
                     return $this->isKnownWord($segment) ? $segment : '<name>';
                 }
@@ -359,16 +365,18 @@ class AnonymousText
         // A day with its time is when something happened, as in every log.
         $text = $this->replace('~(?<![\w/-])20\d\d[-/]\d\d[-/]\d\d[ T]\d\d:\d\d(?::\d\d)?(?:[.,]\d+)?(?:Z|[+-]\d\d:?\d\d)?(?![\w/-])~', $text, fn (array $m): string => $this->hold($m[0]));
         // Telephones, accounts and days: in groups, each of them would be short enough to pass.
-        $text = $this->replace('~(?<![\w.\x02-])[+(]{0,2}\d+\)?(?:[ /-]\(?\d+\)?){2,}(?![\w\x01])~', $text, fn (array $m): string => strlen((string) preg_replace('/\D+/', '', $m[0])) < 8 ? $m[0] : $this->hold('<number>'));
+        $text = $this->replace('~(?<![\w.\x02-])[+(]{0,2}\d+\)?(?:(?: {1,3}|[/-])\(?\d+\)?)+(?![\w\x01])~', $text, fn (array $m): string => strlen((string) preg_replace('/\D+/', '', $m[0])) < 8 ? $m[0] : $this->hold('<number>'));
 
         // Also with a port behind a dot, and as a part of a host name: ip-203-0-113-7.
-        $text = $this->replace('/(?<![\d.])(?:\d{1,3}\.){3}(?:\d{1,3}(?:\.\d+)*(?!\w)|\*)|(?<!\d)(?:\d{1,3}-){3}\d{1,3}(?!\d)/', $text, fn (array $m): string => $this->hold(
+        $text = $this->replace('/(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}(?:\d{1,3}(?:\.\d+)*(?!\w)|\*)|(?<!\d)(?:\d{1,3}-){3}\d{1,3}(?!\d)/', $text, fn (array $m): string => $this->hold(
             preg_match('/\A(?:127\.|0\.0\.0\.0|255\.)/', $m[0]) === 1 ? $m[0] : '<address>',
         ));
+        // 0151.234.5678; versions have fewer digits.
+        $text = $this->replace('/(?<![\w.])\d{2,5}(?:\.\d{2,5}){2,}(?![\w.]*\w)/', $text, fn (array $m): string => strlen(str_replace('.', '', $m[0])) < 10 ? $m[0] : $this->hold('<number>'));
         $text = $this->replace('/(?<![\w:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![\w:])/i', $text, fn (): string => $this->hold('<address>'));
 
         $text = $this->replace('/(?<![\w:.])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*(?![\w:])/i', $text, function (array $m): string {
-            preg_match('/(?:(?<!:):|\.)?\z/', $m[0], $after);
+            preg_match('/(?:(?<!:):|\.\d*)?\z/', $m[0], $after);
             $address = substr($m[0], 0, strlen($m[0]) - strlen($after[0]));
 
             return match (true) {

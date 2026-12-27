@@ -174,8 +174,11 @@ class PanelUpdateRunner
     /** @param  array<string, mixed>  $state  as the script writes it */
     private function record(PanelUpdate $update, array $state): PanelUpdate
     {
-        // All or nothing: an end that is only half written down would never be looked at again.
-        $ended = DB::transaction(fn (): bool => $this->write($update, $state));
+        // The end all or nothing: only half written down, it would never be looked at again. While the update
+        // still runs, somebody who asks must not wait for the write lock.
+        $ended = in_array($state['status'], ['succeeded', 'failed'], true)
+            ? DB::transaction(fn (): bool => $this->write($update, $state))
+            : $this->write($update, $state);
 
         if ($ended && $state['status'] === 'failed' && ! $update->dry_run) {
             app(CrashReporter::class)->updateFailed($update);

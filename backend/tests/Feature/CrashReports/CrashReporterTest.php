@@ -18,6 +18,7 @@ use App\Services\Runtime\InstallTracker;
 use App\Services\Server\ServerOps;
 use Database\Seeders\PermissionSeeder;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Http\Request;
@@ -371,6 +372,21 @@ describe('a setup', function () {
 
         expect(onlyCrashReport()->title)->toBe('SetupFailed: php 8.5, reason package_not_found');
     });
+});
+
+it('needs no write lock to look at an update that still runs', function () {
+    $dir = storage_path('framework/testing/crash-update-'.getmypid());
+    File::ensureDirectoryExists($dir);
+    $update = PanelUpdate::create(['user_id' => User::factory()->admin()->create()->id, 'status' => 'running', 'current_step' => 'migrate', 'dry_run' => false, 'from_version' => '8.0.5', 'to_version' => '8.0.6', 'started_at' => now()]);
+    File::put("{$dir}/update-{$update->id}.json", json_encode(['step' => 'migrate', 'status' => 'running']));
+    app()->instance(UpdateScript::class, Mockery::mock(UpdateScript::class)->shouldReceive('statePath')->andReturn("{$dir}/update-{$update->id}.json")->getMock());
+
+    // Another process may hold it for long just then: a migration, a backup.
+    Event::fake([TransactionBeginning::class]);
+    app(PanelUpdateRunner::class)->reconcile($update);
+    File::deleteDirectory($dir);
+
+    Event::assertNotDispatched(TransactionBeginning::class);
 });
 
 it('looks again at an update whose end could not be written down whole', function () {
