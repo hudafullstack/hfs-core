@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ApplicationStatus;
 use App\Enums\CertificateStatus;
 use App\Models\Application;
 use App\Services\Applications\SiteTypeManager;
@@ -12,6 +13,8 @@ use App\Services\Recipes\ApplicationOrigin;
 use App\Services\Server\Applications\ContainerLiveness;
 use App\Services\Server\Applications\ContainerSupervisor;
 use App\Services\Server\Applications\ProcessSupervisor;
+use App\Services\Server\Applications\SetupReset;
+use App\Services\Server\Applications\SetupWindow;
 use App\Services\Server\Runtimes\PhpRuntime;
 use App\Services\Server\WebServers\WebServerManager;
 use Illuminate\Http\Request;
@@ -262,6 +265,14 @@ class ApplicationResource extends JsonResource
                 $this->settings ?? [],
                 array_flip(Application::INSTALL_SECRET_KEYS),
             ),
+
+            // Why a running setup is not moving, in a sentence; null when nothing holds it up.
+            'setup_notice' => $this->resource->status === ApplicationStatus::Provisioning && SetupWindow::isWaiting($this->resource->id)
+                ? __('application.setup_notice.system_updates')
+                : null,
+
+            // What "Retry setup" deletes (`files`, `database`), to be confirmed first; null: nothing.
+            'retry_deletes' => app(SetupReset::class)->deletes($this->resource),
 
             // Provisioning progress, so the UI can show which stage it reached.
             'steps' => $this->steps ?? [],

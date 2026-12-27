@@ -4194,6 +4194,13 @@
       "stalledBody": "A configuração não reportou progresso há um tempo. Pode ainda estar rodando — verifique de novo ou contate o suporte se continuar assim.",
       "checkAgain": "Verificar novamente",
       "startedAgo": "Iniciada há {ago}. A maioria das aplicações fica pronta em alguns minutos; um instalador de um clique leva mais tempo.",
+      "retryAsk": {
+        "title": "Recomeçar a instalação do zero?",
+        "files": "! Tudo o que está na pasta deste site é eliminado",
+        "database": "! A base de dados criada por esta instalação é eliminada",
+        "save": "- Guarde primeiro os ficheiros que lá colocou",
+        "confirm": "Eliminar e tentar de novo"
+      },
       "retryFailed": "Não foi possível iniciar a configuração novamente.",
       "keepsGoing": "Continua mesmo que você saia desta página."
     },

@@ -832,3 +832,60 @@ describe("Pages that don't wait for their slowest read", () => {
   });
 });
 
+
+describe("Retry setup", () => {
+  const failed = { ...site, status: "failed", failed_step: "install_app", steps: ["create_database", "download"] };
+  const buttons = {
+    "the card": async (application) => {
+      renderApp(ui.ProvisioningCard, { application, canManage: true });
+      await act(async () => fireEvent.click(screen.getByRole("button", { name: "Retry setup" })));
+    },
+    "the table's menu": async (application) => {
+      renderApp(ui.ApplicationRowActions, { application, canManage: true });
+      await act(async () => fireEvent.keyDown(screen.getByRole("button"), { key: "Enter" }));
+      await act(async () => fireEvent.click(await screen.findByRole("menuitem", { name: "Retry setup" })));
+    },
+  };
+  let posts;
+  let post;
+  beforeEach(() => {
+    posts = [];
+    post = ui.api.post;
+    ui.api.post = async (url) => {
+      posts.push(url);
+      return { data: {} };
+    };
+  });
+  afterEach(() => {
+    ui.api.post = post;
+  });
+
+  for (const [name, press] of Object.entries(buttons)) {
+    test(`${name} says what is deleted and starts only after the answer`, async () => {
+      await press({ ...failed, retry_deletes: ["files", "database"] });
+      const dialog = await screen.findByRole("alertdialog");
+      assert.match(dialog.textContent, /Everything in this site's folder is deleted/);
+      assert.match(dialog.textContent, /The database this setup created is deleted/);
+      assert.match(dialog.textContent, /Save files you put there yourself first/);
+      assert.deepEqual(posts, []);
+      await confirm(dialog, "Delete and retry");
+      assert.deepEqual(posts, ["/applications/7/provision"]);
+    });
+
+    test(`${name} doesn't mention a database that isn't there`, async () => {
+      await press({ ...failed, retry_deletes: ["files"] });
+      assert.doesNotMatch((await screen.findByRole("alertdialog")).textContent, /database/i);
+    });
+
+    test(`${name} asks nothing when nothing is deleted`, async () => {
+      await press({ ...failed, retry_deletes: null });
+      assert.equal(screen.queryByRole("alertdialog"), null);
+      assert.deepEqual(posts, ["/applications/7/provision"]);
+    });
+  }
+
+  test("the card says why a setup waits", () => {
+    renderApp(ui.ProvisioningCard, { application: { ...failed, status: "provisioning", failed_step: null, setup_notice: "Ubuntu is updating." } });
+    assert.ok(screen.getByText("Ubuntu is updating."));
+  });
+});

@@ -185,6 +185,11 @@ class InstallerManager
             throw $this->databaseFailure($application, $engine, $e);
         }
 
+        // This setup's own, so a broken setup may delete it again ({@see SetupReset}).
+        if ($application->unfinished_setup !== null) {
+            $application->forceFill(['unfinished_setup' => ['database_id' => $database->id]])->save();
+        }
+
         // An application an earlier attempt installed went with its database, which is gone.
         $this->progress->notInstalled();
         $this->progress->record('create_database');

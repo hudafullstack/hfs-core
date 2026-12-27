@@ -46,6 +46,16 @@ class Application extends Model
 {
     use HasFactory;
 
+    protected static function booted(): void
+    {
+        // Active once: from now on nothing may set the site up from scratch again ({@see SetupReset}).
+        static::saving(function (Application $application): void {
+            if ($application->status === ApplicationStatus::Active) {
+                $application->unfinished_setup = null;
+            }
+        });
+    }
+
     /**
      * Fields a site type asks for as a `password`. Stored in the encrypted `install_secrets`, never
      * in `settings`, and never returned by the API.
@@ -82,6 +92,7 @@ class Application extends Model
         return [
             'isolated_at' => 'datetime',
             'provisioning_started_at' => 'datetime',
+            'unfinished_setup' => 'array',
             'disabled_at' => 'datetime',
             'basic_auth_enabled' => 'boolean',
             'ai_bot_policy' => AiBotPolicy::class,

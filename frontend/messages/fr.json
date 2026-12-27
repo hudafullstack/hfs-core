@@ -4194,6 +4194,13 @@
       "stalledBody": "La configuration n'a pas signalé de progrès depuis un moment. Elle tourne peut-être encore — réessayez, ou contactez le support si cela persiste.",
       "checkAgain": "Vérifier à nouveau",
       "startedAgo": "Démarré il y a {ago}. La plupart des applications sont prêtes en quelques minutes ; un installateur en un clic prend plus de temps.",
+      "retryAsk": {
+        "title": "Recommencer l’installation à zéro ?",
+        "files": "! Tout le contenu du dossier de ce site est supprimé",
+        "database": "! La base de données créée par cette installation est supprimée",
+        "save": "- Enregistrez d’abord les fichiers que vous y avez placés vous-même",
+        "confirm": "Supprimer et réessayer"
+      },
       "retryFailed": "Impossible de relancer la configuration.",
       "keepsGoing": "L'opération continue si vous quittez cette page."
     },

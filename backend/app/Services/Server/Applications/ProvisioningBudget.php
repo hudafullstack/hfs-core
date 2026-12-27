@@ -26,7 +26,10 @@ class ProvisioningBudget
      */
     public function forSiteType(?string $siteType): int
     {
-        return $this->overhead() + $this->installerTimeout($siteType);
+        // A setup that needs a database first waits for Ubuntu's own updates ({@see SetupWindow}).
+        $wait = $siteType !== null && ! $this->isDocker($siteType) && $this->installers->installerForType($siteType)?->needsDatabase() ? SetupWindow::limit() : 0;
+
+        return $this->overhead() + $wait + $this->installerTimeout($siteType);
     }
 
     /**

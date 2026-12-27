@@ -34,6 +34,7 @@ import { MenuItemHint } from "@/components/data-table/menu-item-hint";
 import { DeleteApplicationDialog } from "@/components/applications/delete-application-dialog";
 import { PauseApplicationDialog } from "@/components/applications/pause-application-dialog";
 import { RestartContainersDialog } from "@/components/applications/restart-containers-dialog";
+import { RetrySetupDialog } from "@/components/applications/retry-setup-dialog";
 import { MagicLoginDialog } from "@/components/applications/magic-login-dialog";
 import { useMagicLogin } from "@/components/applications/use-magic-login";
 
@@ -71,6 +72,7 @@ export function ApplicationRowActions({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pauseOpen, setPauseOpen] = useState(false);
   const [restartOpen, setRestartOpen] = useState(false);
+  const [askOpen, setAskOpen] = useState(false);
   const [resuming, setResuming] = useState(false);
 
   const href = `/applications/${application.id}`;
@@ -109,7 +111,10 @@ export function ApplicationRowActions({
     setRetrying(true);
     try {
       await retryProvisioning(application.id);
-      refreshThen(() => setRetrying(false));
+      refreshThen(() => {
+        setRetrying(false);
+        setAskOpen(false);
+      });
     } catch (error) {
       toast.error(apiMessage(error, t("details.failedAt", { step: provisionStepLabel(application.failed_step, t, "details.") })));
       setRetrying(false);
@@ -196,6 +201,12 @@ export function ApplicationRowActions({
               onSelect={(event) => {
                 // Keep Radix from closing the menu while the retry is in progress.
                 event.preventDefault();
+                if (application.retry_deletes) {
+                  openingDialog.current = true;
+                  setMenuOpen(false);
+                  setAskOpen(true);
+                  return;
+                }
                 retry();
               }}
             >
@@ -257,6 +268,8 @@ export function ApplicationRowActions({
           ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
+
+      <RetrySetupDialog application={application} open={askOpen} onOpenChange={setAskOpen} pending={retrying} onConfirm={retry} />
 
       {magicLogin.choice ? (
         <MagicLoginDialog
