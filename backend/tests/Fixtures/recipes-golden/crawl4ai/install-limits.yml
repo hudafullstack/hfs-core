@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   crawl4ai:
-    image: unclecode/crawl4ai:0.9.5
+    image: unclecode/crawl4ai:0.9.7
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5
