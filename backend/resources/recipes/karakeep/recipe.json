@@ -20,21 +20,21 @@
     "docs_url": "https://docs.karakeep.app/installation/docker",
     "images": {
         "app": {
-            "ref": "ghcr.io/karakeep-app/karakeep:0.33.2",
+            "ref": "ghcr.io/karakeep-app/karakeep:0.36.0",
             "tested": [
-                "ghcr.io/karakeep-app/karakeep:0.33.2"
+                "ghcr.io/karakeep-app/karakeep:0.36.0"
             ]
         },
         "chrome": {
-            "ref": "ghcr.io/karakeep-app/karakeep-chrome:154.0.8037.57-r1",
+            "ref": "ghcr.io/karakeep-app/karakeep-chrome:158.0.8127.88-r2",
             "tested": [
-                "ghcr.io/karakeep-app/karakeep-chrome:154.0.8037.57-r1"
+                "ghcr.io/karakeep-app/karakeep-chrome:158.0.8127.88-r2"
             ]
         },
         "search": {
-            "ref": "getmeili/meilisearch:v1.41.0",
+            "ref": "getmeili/meilisearch:v1.55.1",
             "tested": [
-                "getmeili/meilisearch:v1.41.0"
+                "getmeili/meilisearch:v1.55.1"
             ]
         }
     },
@@ -83,10 +83,9 @@
         "The first account that signs up becomes the administrator. Open the site and sign up immediately after install.",
         "Sign-ups stay open (DISABLE_SIGNUPS=false), so anyone who can reach the site can create an account. Once your own accounts exist, set DISABLE_SIGNUPS to true in the panel's environment, or invite users from the admin settings instead.",
         "AI tagging and summaries are optional and off until you add a provider: set OPENAI_API_KEY (or an Ollama/other provider as described in Karakeep's configuration docs). Bookmarking, crawling and search work without it.",
-        "The crawler uses Karakeep's own Chrome image (the official compose's chrome service, pinned to the build the release tag pointed to). Its entrypoint supplies --no-sandbox itself, so the service needs no extra capability or security option. It has a fixed 1g limit.",
-        "Search uses Meilisearch v1.41.0, the version the official compose file pins for this release; it has its own volume and no published port. The SQLite database, crawled assets and screenshots live in the data volume (/data), with WAL mode on.",
+        "The crawler uses Karakeep's own Chrome image (the official compose's chrome service, pinned to the Chrome 158 build used by this release). Its entrypoint supplies --no-sandbox itself, so the service needs no extra capability or security option. It has a fixed 1g limit.",
+        "Search uses the latest patch of the Meilisearch 1.55 line from the official Compose file, with its own private data volume. Back up existing installations before changing the search engine version.",
         "NEXTAUTH_URL is the site's HTTPS address. NEXTAUTH_SECRET signs sessions and MEILI_MASTER_KEY protects the search engine; both are generated.",
-        "The 1536m floor covers the Next.js web app and its background workers (crawler, asset processing, search indexing), which run in the same container. With 1g the web container idled at 42-49 % but peaked at 80-83 % while crawling a single page (both Ubuntu versions).",
-        "Verified live on Ubuntu 24.04 and 26.04: created from the 1-Click Recipes tab, Running, HTTPS, first login and a real-use check passed; every image ref below is in its tested list."
+        "The 1536m floor covers the Next.js web app and its background workers (crawler, asset processing, search indexing), which run in the same container. With 1g the web container idled at 42-49 % but peaked at 80-83 % while crawling a single page (both Ubuntu versions)."
     ]
 }

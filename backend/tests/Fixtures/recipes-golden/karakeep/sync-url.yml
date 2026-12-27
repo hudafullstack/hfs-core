@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   web:
-    image: ghcr.io/karakeep-app/karakeep:0.33.2
+    image: ghcr.io/karakeep-app/karakeep:0.36.0
     restart: unless-stopped
     mem_limit: 1536m
     logging:
@@ -34,7 +34,7 @@ services:
         condition: service_started
 
   chrome:
-    image: ghcr.io/karakeep-app/karakeep-chrome:154.0.8037.57-r1
+    image: ghcr.io/karakeep-app/karakeep-chrome:158.0.8127.88-r2
     init: true
     restart: unless-stopped
     mem_limit: 1g
@@ -52,7 +52,7 @@ services:
       - --window-size=1440,900
 
   meilisearch:
-    image: getmeili/meilisearch:v1.41.0
+    image: getmeili/meilisearch:v1.55.1
     restart: unless-stopped
     mem_limit: 512m
     logging:
