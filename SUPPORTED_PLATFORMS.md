@@ -34,7 +34,7 @@ PostgreSQL instead, or choose Ubuntu 24.04.
 
 - **Mautic** needs MySQL 8.4 or MariaDB 10.11. It can't be installed on Ubuntu 22.04. On Ubuntu 24.04, choose
   MariaDB.
-- **Moodle** needs MySQL 8.4, MariaDB 10.11 or PostgreSQL 14. On Ubuntu 22.04, choose PostgreSQL. On Ubuntu
+- **Moodle** needs MySQL 8.4, MariaDB 10.11 or PostgreSQL 16. It can't be installed on Ubuntu 22.04. On Ubuntu
   24.04, choose MariaDB or PostgreSQL.
 
 The panel checks this when you create the app, and tells you what is missing.

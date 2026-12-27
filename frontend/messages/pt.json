@@ -6693,7 +6693,7 @@
       "viewLogs": "Ver todos os logs",
       "redeploy": "Reimplantar",
       "redeploying": "Reimplantando…",
-      "waitNote": "Aguardando a resposta da aplicação. Isso pode levar até um minuto e meio.",
+      "waitNote": "Aguardando a resposta da aplicação. Isso pode levar até dois minutos e meio.",
       "fixed": "O contêiner está respondendo agora.",
       "queued": "Fazendo deploy de novo. Esta página é atualizada quando terminar.",
       "queuedPort": "Porta definida como {port}. Fazendo deploy de novo; esta página é atualizada quando terminar.",

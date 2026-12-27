@@ -6693,7 +6693,7 @@
       "viewLogs": "Voir tous les journaux",
       "redeploy": "Redéployer",
       "redeploying": "Redéploiement…",
-      "waitNote": "En attente d'une réponse de l'application. Cela peut prendre jusqu'à une minute et demie.",
+      "waitNote": "En attente d'une réponse de l'application. Cela peut prendre jusqu'à deux minutes et demie.",
       "fixed": "Le conteneur répond maintenant.",
       "queued": "Nouveau déploiement en cours. Cette page se met à jour une fois terminé.",
       "queuedPort": "Port défini sur {port}. Nouveau déploiement en cours ; cette page se met à jour une fois terminé.",

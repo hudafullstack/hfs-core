@@ -6693,7 +6693,7 @@
       "viewLogs": "View full logs",
       "redeploy": "Redeploy",
       "redeploying": "Redeploying…",
-      "waitNote": "Waiting for the app to answer. This can take up to a minute and a half.",
+      "waitNote": "Waiting for the app to answer. This can take up to two and a half minutes.",
       "fixed": "The container is answering now.",
       "queued": "Deploying again. This page updates when it's done.",
       "queuedPort": "Port set to {port}. Deploying again; this page updates when it's done.",
