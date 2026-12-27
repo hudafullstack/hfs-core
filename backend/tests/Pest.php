@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\CrashReport;
 use App\Models\DatabaseConnection;
 use App\Models\Permission;
 use App\Models\Role;
@@ -439,4 +440,25 @@ function startReportServer(string $router): array
     }
 
     throw new RuntimeException('Could not start the local report server.');
+}
+
+/**
+ * A noted crash report, waiting to be sent unless `sent_at` says otherwise.
+ *
+ * @param  array<string, mixed>  $with
+ */
+function crashReportRow(array $with = []): CrashReport
+{
+    return CrashReport::create([
+        'event_id' => str_replace('-', '', (string) Str::uuid()),
+        'fingerprint' => sha1((string) Str::uuid()),
+        'kind' => 'api',
+        'title' => 'TypeError: invented',
+        'place' => 'GET api/example',
+        'event' => ['level' => 'error'],
+        'first_at' => now(),
+        'last_at' => now(),
+        'send_after' => now(),
+        ...$with,
+    ]);
 }

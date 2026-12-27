@@ -19,6 +19,8 @@ return [
     'setting.activity_entries_deleted' => 'Удалено :count записей журнала активности и :runs завершённых запусков задач старше :months мес.',
     'setting.activity_retention_updated' => 'Журнал активности теперь удаляет записи старше :months мес.',
     'setting.activity_retention_cleared' => 'Журнал активности теперь хранит все записи',
+    'setting.crash_reports_enabled' => 'Включил отчёты о сбоях',
+    'setting.crash_reports_disabled' => 'Отключил отчёты о сбоях',
     'setting.updated' => 'Обновил настройки :group',
     'setting.reboot_schedule_updated' => 'Изменил расписание автоматической перезагрузки',
     'setting.security_updates_started' => 'Начата установка обновлений безопасности',

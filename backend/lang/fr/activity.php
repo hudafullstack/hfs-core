@@ -19,6 +19,8 @@ return [
     'setting.activity_entries_deleted' => 'A supprimé :count entrées du journal d’activité et :runs exécutions de tâches terminées de plus de :months mois',
     'setting.activity_retention_updated' => 'A réglé le journal d’activité pour supprimer les entrées de plus de :months mois',
     'setting.activity_retention_cleared' => 'A réglé le journal d’activité pour conserver toutes les entrées',
+    'setting.crash_reports_enabled' => 'A activé les rapports de plantage',
+    'setting.crash_reports_disabled' => 'A désactivé les rapports de plantage',
     'setting.updated' => 'A mis à jour les paramètres :group',
     'setting.reboot_schedule_updated' => 'A modifié la planification du redémarrage automatique',
     'setting.security_updates_started' => 'A lancé l’installation des mises à jour de sécurité',

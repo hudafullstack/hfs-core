@@ -7172,6 +7172,56 @@
     "referenceHint": "Collez la référence d'un message d'erreur pour ouvrir cet échec précis, même s'il est plus ancien que cette liste.",
     "linesOption": "{count} derniers"
   },
+  "crashReports": {
+    "title": "Rapports de plantage",
+    "subtitle": "Le panneau peut signaler ses propres erreurs à {brand}, afin qu'elles soient corrigées dans une version ultérieure.",
+    "switch": "Envoyer les rapports de plantage à {brand}",
+    "open": "Détails",
+    "turnedOn": "Les rapports de plantage sont activés. Merci !",
+    "turnedOff": "Les rapports de plantage sont désactivés. Rien n'est envoyé.",
+    "saveFailed": "Votre réponse n'a pas pu être enregistrée.",
+    "question": {
+      "title": "Envoyer les rapports de plantage à {brand} ?",
+      "text": "Quand quelque chose ne fonctionne plus dans ce panneau, il peut signaler l'erreur de lui-même, afin qu'elle soit corrigée dans une version ultérieure. Les domaines, adresses IP, noms, fichiers et mots de passe ne sont jamais envoyés. Vous pouvez changer votre réponse à tout moment.",
+      "more": "Qu'est-ce qui est envoyé ?",
+      "yes": "Oui, envoyer les rapports",
+      "no": "Non, ne pas envoyer"
+    },
+    "state": {
+      "open": "Personne n'a encore répondu. Rien n'est envoyé tant que vous n'avez pas dit oui.",
+      "off": "Désactivé. Les erreurs restent sur ce serveur.",
+      "on": "Activé.",
+      "onSince": "Activé depuis le {date}. {sent, plural, =0 {Rien n'a été envoyé pour l'instant.} one {# rapport envoyé pour l'instant.} other {# rapports envoyés pour l'instant.}}"
+    },
+    "contains": {
+      "title": "Ce que contient un rapport",
+      "points": "- Le message d'erreur et l'endroit dans le code du panneau\n- Ce que faisait le panneau, par exemple installer PHP\n- Les versions du panneau, d'Ubuntu et de PHP\n- Le type et la taille du serveur, par exemple LEMP avec 2 processeurs et 4 Go de mémoire\n- Un numéro aléatoire pour ce panneau, afin de compter sur combien de panneaux la même erreur se produit"
+    },
+    "never": {
+      "title": "Ce qui n'est jamais envoyé",
+      "points": "+ Domaines et adresses IP\n+ Noms des sites, des utilisateurs et des bases de données\n+ Mots de passe, clés et jetons\n+ Vos fichiers et le contenu de vos bases de données"
+    },
+    "list": {
+      "title": "Envoyé depuis ce panneau",
+      "empty": "Rien n'a encore été envoyé",
+      "emptyHint": "Quand un rapport est envoyé, vous pouvez le lire ici mot pour mot.",
+      "waiting": "En attente d'envoi",
+      "exactly": "Exactement ce qui a été envoyé",
+      "exactlyWaiting": "Exactement ce qui sera envoyé",
+      "copy": "Copier le rapport",
+      "rules": "Une même erreur est envoyée une fois par jour au maximum. Les rapports sont supprimés après {days} jours.",
+      "panelId": "Numéro de ce panneau :",
+      "copyPanelId": "Copier le numéro"
+    },
+    "kind": {
+      "api": "Erreur du panneau",
+      "job": "Tâche en arrière-plan",
+      "command": "Tâche planifiée",
+      "setup": "Installation",
+      "update": "Mise à jour du panneau",
+      "page": "Page plantée"
+    }
+  },
   "setup": {
     "title": "Configurer votre serveur",
     "subtitle": "Installez ce dont vos applications auront besoin. Rien n'est obligatoire — vous pourrez terminer plus tard.",

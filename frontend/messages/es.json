@@ -7172,6 +7172,56 @@
     "referenceHint": "Pega la referencia de un mensaje de error para abrir ese fallo exacto, aunque sea más antiguo que esta lista.",
     "linesOption": "Últimos {count}"
   },
+  "crashReports": {
+    "title": "Informes de fallos",
+    "subtitle": "El panel puede comunicar sus propios errores a {brand} para que se corrijan en una versión posterior.",
+    "switch": "Enviar informes de fallos a {brand}",
+    "open": "Detalles",
+    "turnedOn": "Los informes de fallos están activados. ¡Gracias!",
+    "turnedOff": "Los informes de fallos están desactivados. No se envía nada.",
+    "saveFailed": "No se pudo guardar tu respuesta.",
+    "question": {
+      "title": "¿Enviar informes de fallos a {brand}?",
+      "text": "Cuando algo falla en este panel, puede comunicar el error por sí mismo para que se corrija en una versión posterior. Los dominios, las direcciones IP, los nombres, los archivos y las contraseñas nunca se envían. Puedes cambiar tu respuesta en cualquier momento.",
+      "more": "¿Qué se envía?",
+      "yes": "Sí, enviar informes",
+      "no": "No, no enviar"
+    },
+    "state": {
+      "open": "Nadie ha respondido todavía. No se envía nada hasta que digas que sí.",
+      "off": "Desactivado. Los errores se quedan en este servidor.",
+      "on": "Activado.",
+      "onSince": "Activado desde el {date}. {sent, plural, =0 {Aún no se ha enviado nada.} one {Se ha enviado # informe.} other {Se han enviado # informes.}}"
+    },
+    "contains": {
+      "title": "Qué contiene un informe",
+      "points": "- El mensaje de error y el lugar en el código del panel\n- Qué estaba haciendo el panel, por ejemplo instalar PHP\n- Las versiones del panel, de Ubuntu y de PHP\n- El tipo y el tamaño del servidor, por ejemplo LEMP con 2 CPU y 4 GB de memoria\n- Un número aleatorio para este panel, para poder contar en cuántos paneles aparece el mismo error"
+    },
+    "never": {
+      "title": "Qué no se envía nunca",
+      "points": "+ Dominios y direcciones IP\n+ Nombres de sitios, usuarios y bases de datos\n+ Contraseñas, claves y tokens\n+ Tus archivos y el contenido de tus bases de datos"
+    },
+    "list": {
+      "title": "Enviado desde este panel",
+      "empty": "Aún no se ha enviado nada",
+      "emptyHint": "Cuando se envíe un informe, podrás leerlo aquí palabra por palabra.",
+      "waiting": "Pendiente de envío",
+      "exactly": "Exactamente lo que se envió",
+      "exactlyWaiting": "Exactamente lo que se enviará",
+      "copy": "Copiar el informe",
+      "rules": "El mismo error se envía como máximo una vez al día. Los informes se eliminan después de {days} días.",
+      "panelId": "Número de este panel:",
+      "copyPanelId": "Copiar el número"
+    },
+    "kind": {
+      "api": "Error del panel",
+      "job": "Tarea en segundo plano",
+      "command": "Tarea programada",
+      "setup": "Instalación",
+      "update": "Actualización del panel",
+      "page": "Página con fallo"
+    }
+  },
   "setup": {
     "title": "Configura tu servidor",
     "subtitle": "Instala lo que tus aplicaciones vayan a necesitar. Nada es obligatorio: puedes terminar más tarde.",

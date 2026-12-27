@@ -19,6 +19,8 @@ return [
     'setting.activity_entries_deleted' => 'Eliminó :count entradas del registro de actividad y :runs ejecuciones de tareas terminadas con más de :months meses',
     'setting.activity_retention_updated' => 'Configuró el registro de actividad para eliminar entradas con más de :months meses',
     'setting.activity_retention_cleared' => 'Configuró el registro de actividad para conservar todas las entradas',
+    'setting.crash_reports_enabled' => 'Activó los informes de fallos',
+    'setting.crash_reports_disabled' => 'Desactivó los informes de fallos',
     'setting.updated' => 'Actualizó la configuración de :group',
     'setting.reboot_schedule_updated' => 'Cambió la programación de reinicio automático',
     'setting.security_updates_started' => 'Empezó a instalar las actualizaciones de seguridad',

@@ -19,6 +19,8 @@ return [
     'setting.activity_entries_deleted' => ':months か月より古いアクティビティログ :count 件と完了したタスク実行 :runs 件を削除しました',
     'setting.activity_retention_updated' => 'アクティビティログを :months か月より古いエントリを削除する設定にしました',
     'setting.activity_retention_cleared' => 'アクティビティログをすべてのエントリを保持する設定にしました',
+    'setting.crash_reports_enabled' => 'クラッシュレポートを有効にしました',
+    'setting.crash_reports_disabled' => 'クラッシュレポートを無効にしました',
     'setting.updated' => ':group の設定を更新しました',
     'setting.reboot_schedule_updated' => '自動再起動のスケジュールを変更しました',
     'setting.security_updates_started' => 'セキュリティ更新のインストールを開始しました',

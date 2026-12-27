@@ -7172,6 +7172,56 @@
     "referenceHint": "Cole a referência de uma mensagem de erro para abrir exatamente essa falha, mesmo que seja mais antiga que esta lista.",
     "linesOption": "Últimos {count}"
   },
+  "crashReports": {
+    "title": "Relatórios de falhas",
+    "subtitle": "O painel pode informar os próprios erros à {brand}, para que sejam corrigidos em uma versão futura.",
+    "switch": "Enviar relatórios de falhas à {brand}",
+    "open": "Detalhes",
+    "turnedOn": "Os relatórios de falhas estão ativados. Obrigado!",
+    "turnedOff": "Os relatórios de falhas estão desativados. Nada é enviado.",
+    "saveFailed": "Não foi possível salvar sua resposta.",
+    "question": {
+      "title": "Enviar relatórios de falhas à {brand}?",
+      "text": "Quando algo falha neste painel, ele pode informar o erro sozinho, para que seja corrigido em uma versão futura. Domínios, endereços IP, nomes, arquivos e senhas nunca são enviados. Você pode mudar sua resposta a qualquer momento.",
+      "more": "O que é enviado?",
+      "yes": "Sim, enviar relatórios",
+      "no": "Não, não enviar"
+    },
+    "state": {
+      "open": "Ninguém respondeu ainda. Nada é enviado até você dizer sim.",
+      "off": "Desativado. Os erros ficam neste servidor.",
+      "on": "Ativado.",
+      "onSince": "Ativado desde {date}. {sent, plural, =0 {Nada foi enviado até agora.} one {# relatório enviado até agora.} other {# relatórios enviados até agora.}}"
+    },
+    "contains": {
+      "title": "O que um relatório contém",
+      "points": "- A mensagem de erro e o ponto no código do painel\n- O que o painel estava fazendo, por exemplo instalando o PHP\n- As versões do painel, do Ubuntu e do PHP\n- O tipo e o tamanho do servidor, por exemplo LEMP com 2 CPUs e 4 GB de memória\n- Um número aleatório para este painel, para contar em quantos painéis o mesmo erro acontece"
+    },
+    "never": {
+      "title": "O que nunca é enviado",
+      "points": "+ Domínios e endereços IP\n+ Nomes de sites, usuários e bancos de dados\n+ Senhas, chaves e tokens\n+ Seus arquivos e o conteúdo dos seus bancos de dados"
+    },
+    "list": {
+      "title": "Enviado deste painel",
+      "empty": "Nada enviado até agora",
+      "emptyHint": "Quando um relatório for enviado, você poderá lê-lo aqui palavra por palavra.",
+      "waiting": "Aguardando envio",
+      "exactly": "Exatamente o que foi enviado",
+      "exactlyWaiting": "Exatamente o que será enviado",
+      "copy": "Copiar o relatório",
+      "rules": "O mesmo erro é enviado no máximo uma vez por dia. Os relatórios são excluídos após {days} dias.",
+      "panelId": "Número deste painel:",
+      "copyPanelId": "Copiar o número"
+    },
+    "kind": {
+      "api": "Erro do painel",
+      "job": "Tarefa em segundo plano",
+      "command": "Tarefa agendada",
+      "setup": "Instalação",
+      "update": "Atualização do painel",
+      "page": "Página com falha"
+    }
+  },
   "setup": {
     "title": "Configure seu servidor",
     "subtitle": "Instale o que suas aplicações vão precisar. Nada aqui é obrigatório — você pode terminar depois.",

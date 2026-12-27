@@ -7172,6 +7172,56 @@
     "referenceHint": "Paste the reference from an error message to open that exact failure, even if it is older than this list.",
     "linesOption": "Last {count}"
   },
+  "crashReports": {
+    "title": "Crash reports",
+    "subtitle": "The panel can report its own errors to {brand}, so that they get fixed in a later version.",
+    "switch": "Send crash reports to {brand}",
+    "open": "Details",
+    "turnedOn": "Crash reports are on. Thank you!",
+    "turnedOff": "Crash reports are off. Nothing is sent.",
+    "saveFailed": "Your answer could not be saved.",
+    "question": {
+      "title": "Send crash reports to {brand}?",
+      "text": "When something in this panel breaks, it can report the error by itself, so that it gets fixed in a later version. Domains, IP addresses, names, files and passwords are never sent. You can change your answer at any time.",
+      "more": "What is sent?",
+      "yes": "Yes, send reports",
+      "no": "No, don't send"
+    },
+    "state": {
+      "open": "Nobody has answered yet. Nothing is sent until you say yes.",
+      "off": "Off. Errors stay on this server.",
+      "on": "On.",
+      "onSince": "On since {date}. {sent, plural, =0 {Nothing sent so far.} one {# report sent so far.} other {# reports sent so far.}}"
+    },
+    "contains": {
+      "title": "What a report contains",
+      "points": "- The error message and the place in the panel's code\n- What the panel was doing, for example installing PHP\n- The versions of the panel, Ubuntu and PHP\n- The kind and size of the server, for example LEMP with 2 CPUs and 4 GB of memory\n- A random number for this panel, so that the same error on many panels can be counted"
+    },
+    "never": {
+      "title": "What is never sent",
+      "points": "+ Domains and IP addresses\n+ Names of sites, users and databases\n+ Passwords, keys and tokens\n+ Your files and what is in your databases"
+    },
+    "list": {
+      "title": "Sent from this panel",
+      "empty": "Nothing sent so far",
+      "emptyHint": "When a report is sent, you can read it here word for word.",
+      "waiting": "Waiting to be sent",
+      "exactly": "Exactly what was sent",
+      "exactlyWaiting": "Exactly what will be sent",
+      "copy": "Copy the report",
+      "rules": "The same error is sent once a day at most. Reports are deleted after {days} days.",
+      "panelId": "Number of this panel:",
+      "copyPanelId": "Copy the number"
+    },
+    "kind": {
+      "api": "Panel error",
+      "job": "Background job",
+      "command": "Scheduled task",
+      "setup": "Installation",
+      "update": "Panel update",
+      "page": "Crashed page"
+    }
+  },
   "setup": {
     "title": "Set up your server",
     "subtitle": "Install what your applications will need. Nothing here is required — you can finish later.",

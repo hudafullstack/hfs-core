@@ -19,6 +19,8 @@ return [
     'setting.activity_entries_deleted' => 'Deleted :count activity log entries and :runs finished task runs older than :months months',
     'setting.activity_retention_updated' => 'Set the activity log to delete entries older than :months months',
     'setting.activity_retention_cleared' => 'Set the activity log to keep every entry',
+    'setting.crash_reports_enabled' => 'Turned on crash reports',
+    'setting.crash_reports_disabled' => 'Turned off crash reports',
     'setting.updated' => 'Updated :group settings',
     'setting.reboot_schedule_updated' => 'Changed the automatic reboot schedule',
     'setting.security_updates_started' => 'Started installing security updates',

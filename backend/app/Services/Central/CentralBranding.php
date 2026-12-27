@@ -78,6 +78,12 @@ class CentralBranding
         return $branding;
     }
 
+    /** Whether there is a Central whose branding this panel shows. */
+    public function applies(): bool
+    {
+        return $this->address->url() !== '';
+    }
+
     /**
      * What Central answered last, without asking it.
      *

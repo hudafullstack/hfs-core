@@ -6,7 +6,9 @@ import {
   linesFromSearchParams,
   referenceFromSearchParams,
 } from "@/lib/admin/get-error-logs";
+import { getCrashReportSetting } from "@/lib/admin/get-crash-reports";
 import { groupErrorLogs } from "@/lib/admin/group-error-logs";
+import { CrashReportLine } from "@/components/admin/error-logs/crash-report-line";
 import { ErrorLogPanel } from "@/components/admin/error-logs/error-log-panel";
 import { LoadFailed } from "@/components/data-table/load-failed";
 import { NavTransitionProvider } from "@/components/data-table/nav-transition";
@@ -24,10 +26,11 @@ export default async function AdminErrorLogsPage({ searchParams }) {
   const lines = linesFromSearchParams(sp);
   const reference = referenceFromSearchParams(sp);
 
-  const [t, format, { data, failed, status, failure, message }] = await Promise.all([
+  const [t, format, { data, failed, status, failure, message }, crashReports] = await Promise.all([
     getTranslations("errorLogs"),
     getFormatter(),
     getErrorLogs(lines, reference),
+    getCrashReportSetting(),
   ]);
 
   const entries = data?.error_logs ?? [];
@@ -81,6 +84,8 @@ export default async function AdminErrorLogsPage({ searchParams }) {
             </div>
           </div>
           ) : null}
+
+          {crashReports ? <CrashReportLine setting={crashReports} /> : null}
 
           <NavTransitionProvider>
             <ErrorLogPanel

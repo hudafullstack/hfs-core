@@ -19,6 +19,8 @@ return [
     'setting.activity_entries_deleted' => ':months महीने से पुरानी :count गतिविधि लॉग प्रविष्टियाँ और :runs पूरे हुए टास्क रन हटाए',
     'setting.activity_retention_updated' => 'गतिविधि लॉग को :months महीने से पुरानी प्रविष्टियाँ हटाने पर सेट किया',
     'setting.activity_retention_cleared' => 'गतिविधि लॉग को सभी प्रविष्टियाँ रखने पर सेट किया',
+    'setting.crash_reports_enabled' => 'क्रैश रिपोर्ट चालू कीं',
+    'setting.crash_reports_disabled' => 'क्रैश रिपोर्ट बंद कीं',
     'setting.updated' => ':group सेटिंग्स अपडेट कीं',
     'setting.reboot_schedule_updated' => 'स्वचालित रीबूट शेड्यूल बदला',
     'setting.security_updates_started' => 'सिक्योरिटी अपडेट इंस्टॉल करना शुरू किया',

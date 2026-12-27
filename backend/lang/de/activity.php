@@ -19,6 +19,8 @@ return [
     'setting.activity_entries_deleted' => 'Hat :count Aktivitätsprotokoll-Einträge und :runs abgeschlossene Aufgabenläufe gelöscht, die älter als :months Monate waren',
     'setting.activity_retention_updated' => 'Aktivitätsprotokoll löscht jetzt Einträge, die älter als :months Monate sind',
     'setting.activity_retention_cleared' => 'Aktivitätsprotokoll behält jetzt alle Einträge',
+    'setting.crash_reports_enabled' => 'Absturzberichte eingeschaltet',
+    'setting.crash_reports_disabled' => 'Absturzberichte ausgeschaltet',
     'setting.updated' => 'Einstellungen :group aktualisiert',
     'setting.reboot_schedule_updated' => 'Zeitplan für automatischen Neustart geändert',
     'setting.security_updates_started' => 'Installation der Sicherheitsupdates gestartet',

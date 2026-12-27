@@ -7172,6 +7172,56 @@
     "referenceHint": "Fügen Sie die Referenz aus einer Fehlermeldung ein, um genau diesen Fehler zu öffnen, auch wenn er älter ist als diese Liste.",
     "linesOption": "Letzte {count}"
   },
+  "crashReports": {
+    "title": "Absturzberichte",
+    "subtitle": "Das Panel kann seine eigenen Fehler an {brand} melden, damit sie in einer späteren Version behoben werden.",
+    "switch": "Absturzberichte an {brand} senden",
+    "open": "Details",
+    "turnedOn": "Absturzberichte sind eingeschaltet. Vielen Dank!",
+    "turnedOff": "Absturzberichte sind ausgeschaltet. Es wird nichts gesendet.",
+    "saveFailed": "Ihre Antwort konnte nicht gespeichert werden.",
+    "question": {
+      "title": "Absturzberichte an {brand} senden?",
+      "text": "Wenn in diesem Panel etwas kaputtgeht, kann es den Fehler von selbst melden, damit er in einer späteren Version behoben wird. Domains, IP-Adressen, Namen, Dateien und Passwörter werden nie gesendet. Sie können Ihre Antwort jederzeit ändern.",
+      "more": "Was wird gesendet?",
+      "yes": "Ja, Berichte senden",
+      "no": "Nein, nicht senden"
+    },
+    "state": {
+      "open": "Noch hat niemand geantwortet. Es wird nichts gesendet, bis Sie Ja sagen.",
+      "off": "Aus. Fehler bleiben auf diesem Server.",
+      "on": "Ein.",
+      "onSince": "Ein seit {date}. {sent, plural, =0 {Bisher wurde nichts gesendet.} one {Bisher wurde # Bericht gesendet.} other {Bisher wurden # Berichte gesendet.}}"
+    },
+    "contains": {
+      "title": "Was ein Bericht enthält",
+      "points": "- Die Fehlermeldung und die Stelle im Code des Panels\n- Was das Panel gerade tat, zum Beispiel PHP installieren\n- Die Versionen von Panel, Ubuntu und PHP\n- Art und Größe des Servers, zum Beispiel LEMP mit 2 CPUs und 4 GB Arbeitsspeicher\n- Eine zufällige Nummer für dieses Panel, damit gezählt werden kann, auf wie vielen Panels derselbe Fehler auftritt"
+    },
+    "never": {
+      "title": "Was nie gesendet wird",
+      "points": "+ Domains und IP-Adressen\n+ Namen von Websites, Benutzern und Datenbanken\n+ Passwörter, Schlüssel und Tokens\n+ Ihre Dateien und der Inhalt Ihrer Datenbanken"
+    },
+    "list": {
+      "title": "Von diesem Panel gesendet",
+      "empty": "Bisher nichts gesendet",
+      "emptyHint": "Wenn ein Bericht gesendet wird, können Sie ihn hier Wort für Wort lesen.",
+      "waiting": "Wird noch gesendet",
+      "exactly": "Genau das wurde gesendet",
+      "exactlyWaiting": "Genau das wird gesendet",
+      "copy": "Bericht kopieren",
+      "rules": "Derselbe Fehler wird höchstens einmal am Tag gesendet. Berichte werden nach {days} Tagen gelöscht.",
+      "panelId": "Nummer dieses Panels:",
+      "copyPanelId": "Nummer kopieren"
+    },
+    "kind": {
+      "api": "Panel-Fehler",
+      "job": "Hintergrundaufgabe",
+      "command": "Geplante Aufgabe",
+      "setup": "Installation",
+      "update": "Panel-Update",
+      "page": "Abgestürzte Seite"
+    }
+  },
   "setup": {
     "title": "Richten Sie Ihren Server ein",
     "subtitle": "Installieren Sie, was Ihre Anwendungen brauchen werden. Nichts davon ist Pflicht — Sie können später weitermachen.",

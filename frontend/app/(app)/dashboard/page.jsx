@@ -23,6 +23,7 @@ import { ServerInfoCard } from "@/components/dashboard/server-info-card";
 import { AttentionPanel } from "@/components/dashboard/attention-panel";
 import { DashboardHero } from "@/components/dashboard/dashboard-hero";
 import { UpdateNoticeSection } from "@/components/dashboard/update-notice-section";
+import { CrashReportQuestionSection } from "@/components/dashboard/crash-report-question-section";
 import { DashboardOverviewSection, DashboardOverviewSkeleton } from "@/components/dashboard/dashboard-overview-section";
 import { AttentionSkeleton, DashboardHeroSkeleton } from "@/components/dashboard/dashboard-skeletons";
 import { SkCard, SkFacts } from "@/components/ui/skeleton-kit";
@@ -154,11 +155,16 @@ export default async function DashboardPage() {
         <PageHeader title={t("title")} subtitle={t("subtitle")} />
       )}
 
-      {/* Only administrators can update the panel. */}
+      {/* Only administrators can update the panel and answer for it. */}
       {user?.is_admin ? (
-        <Suspense fallback={null}>
-          <UpdateNoticeSection />
-        </Suspense>
+        <>
+          <Suspense fallback={null}>
+            <UpdateNoticeSection />
+          </Suspense>
+          <Suspense fallback={null}>
+            <CrashReportQuestionSection />
+          </Suspense>
+        </>
       ) : null}
 
       {allowed ? (

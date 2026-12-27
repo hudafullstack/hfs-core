@@ -48,6 +48,8 @@
         <env name="SERVER_OPS_SUDO" value="false"/>
         <!-- Central's address itself is replaced in tests/TestCase.php: no test may call the real one. -->
         <env name="CENTRAL_URL" value=""/>
+        <!-- No test may send a real crash report; the tests about them set an address of their own. -->
+        <env name="CRASH_REPORTS_DSN" value=""/>
         <!-- The host's own clock must never decide a test: ServerTimezone reads
              /etc/localtime first, so a test that sets only timezone_file
              would otherwise read this machine's zone. Tests that need a link set
