@@ -35,6 +35,8 @@ final readonly class Recipe
         public string $directory,
         /** @var list<array{label: string, command: string}> */
         public array $cliExamples = [],
+        /** A page of the app loads more files than nginx allows over one connection. */
+        public bool $manyFiles = false,
     ) {}
 
     public function tagline(string $locale): string

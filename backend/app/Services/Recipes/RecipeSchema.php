@@ -4,6 +4,7 @@ namespace App\Services\Recipes;
 
 use App\Rules\ContainerMountPath;
 use App\Services\Recipes\Exceptions\InvalidRecipeException;
+use App\Services\Server\WebServers\NginxDriver;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
@@ -69,6 +70,9 @@ final class RecipeSchema
             'hook' => ['nullable', 'string'],
             'notes' => ['sometimes', 'array'],
             'notes.*' => ['string'],
+            // Only when a page of the app loads 500 files or more: the site then gets a higher limit than
+            // nginx's 1,000 requests over one connection ({@see NginxDriver::requestLimit()}).
+            'many_files' => ['sometimes', 'boolean:strict'],
             // Commands for the Command-line access card, each run in the
             // app's main container. Shown as a full `ssh` one-liner someone will
             // paste into a terminal, so one line each and short.

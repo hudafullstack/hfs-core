@@ -17,6 +17,7 @@
     "icon": "twenty",
     "popular": false,
     "catalog_order": 280,
+    "many_files": true,
     "docs_url": "https://docs.twenty.com/developers/self-host/capabilities/docker-compose",
     "images": {
         "app": {
@@ -92,7 +93,7 @@
         "The first signup creates the workspace and becomes its administrator. Single-workspace mode is explicitly enabled: after the first workspace exists, new public signups are refused (verified live: the server answers FORBIDDEN and the form shows no error) and additional users need an invitation. Claim the instance immediately.",
         "The upstream image entrypoint initializes the database, runs upgrades and registers cron jobs on the server. The worker runs yarn worker:prod with DISABLE_DB_MIGRATIONS=true and DISABLE_CRON_JOBS_REGISTRATION=true, and waits for the healthy server. The server healthcheck has a 300s start_period (not upstream): the first boot runs about two minutes of migrations, and without it the check turned unhealthy mid-migration on Ubuntu 24.04, so compose refused to start the worker and the install failed.",
         "The server waits up to 60 seconds for PostgreSQL before it hands over to the image's own entrypoint. After a reboot of the machine Docker starts all containers at once, and without the wait the entrypoint stopped at the refused connection and the container restarted once.",
-        "The web interface loads more than 1,200 script files at once. nginx's default of 1,000 requests per connection loses some of them and the page stays blank; the panel raises that limit for the whole server.",
+        "The web interface loads more than 1,200 script files at once. nginx's default of 1,000 requests per connection loses some of them and the page stays blank, so many_files raises that limit for this app's sites.",
         "Only the server publishes a loopback port. Server and worker share the local-storage named volume; PostgreSQL has its own named volume. Redis uses the upstream noeviction policy and stores transient queue/cache data without a persistent volume, so pending jobs may be lost if its container is recreated.",
         "Twenty v2.75.2 recommends a dedicated ENCRYPTION_KEY for new installs, in addition to APP_SECRET. Both are generated and shared by server and worker. Preserve the encryption key with backups: losing or changing it can make stored OAuth tokens and other encrypted secrets unreadable.",
         "No SMTP, external object storage or OAuth provider is configured. Password authentication and the upstream default of no required email verification support initial setup; email invitations and password-reset delivery require configuring email later.",

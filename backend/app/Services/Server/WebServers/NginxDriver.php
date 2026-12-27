@@ -3,6 +3,8 @@
 namespace App\Services\Server\WebServers;
 
 use App\Models\Application;
+use App\Services\Applications\SiteTypeManager;
+use App\Services\Applications\Types\RecipeSiteType;
 use App\Services\Server\ServerOpsResult;
 
 class NginxDriver extends AbstractWebServerDriver
@@ -29,7 +31,34 @@ class NginxDriver extends AbstractWebServerDriver
             'http2On' => $this->supportsHttp2Directive(),
             'rejectHandshake' => $this->rejectsHandshake(),
             'ipv6' => $this->hasIpv6(),
+            'requestLimit' => $this->requestLimit($application),
         ];
+    }
+
+    /**
+     * The line that lets one connection carry more than nginx's 1,000 requests, for an app whose pages
+     * load that many files (`many_files` in its recipe). nginx ends the connection there, and over HTTP/2
+     * the browser loses the files under way: Twenty's page loads 1,300 and mostly stayed blank.
+     *
+     * Not for every site: the limit also slows down a known attack on HTTP/2 (rapid reset,
+     * CVE-2023-44487), and Ubuntu 22.04's nginx has no other protection against it.
+     *
+     * `keepalive_requests` counts HTTP/2 since 1.19.7; before (Ubuntu 22.04) `http2_max_requests` does.
+     * Null when the version cannot be read.
+     */
+    private function requestLimit(Application $application): ?string
+    {
+        $type = app(SiteTypeManager::class)->find((string) $application->site_type);
+
+        if (! $type instanceof RecipeSiteType || ! $type->recipe()->manyFiles) {
+            return null;
+        }
+
+        return match (true) {
+            $this->versionAtLeast('1.19.7') => 'keepalive_requests 100000;',
+            $this->version !== '' => 'http2_max_requests 100000;',
+            default => null,
+        };
     }
 
     /**

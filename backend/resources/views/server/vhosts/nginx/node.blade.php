@@ -137,6 +137,12 @@ server {
     {{-- The site's own `post_max_size`, so the web server and PHP agree. nginx defaults to 1 MB, so
          without this a site whose pool allows 512M still answers 413 at one megabyte. --}}
     client_max_body_size {{ $maxBodySize }};
+@if ($requestLimit)
+
+    {{-- A page of this app loads more files than the 1,000 nginx allows over one connection, and stays
+         blank without the rest. {@see NginxDriver::requestLimit()} --}}
+    {{ $requestLimit }}
+@endif
 
 @if (filled($application->nginx_location))
     {{-- The site's own block, as v7 kept it per Node app (`nginx_conf`); its owner may have edited it.

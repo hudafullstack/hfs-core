@@ -83,6 +83,7 @@ final class RecipeLoader
             template: $template,
             directory: $directory,
             cliExamples: array_values($data['cli_examples'] ?? []),
+            manyFiles: $data['many_files'] ?? false,
         );
     }
 }
