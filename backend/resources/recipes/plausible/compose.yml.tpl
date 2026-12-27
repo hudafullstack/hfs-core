@@ -16,7 +16,7 @@ services:
         max-size: "10m"
         max-file: "3"
 
-    command: sh -c "/entrypoint.sh db createdb && /entrypoint.sh db migrate && /entrypoint.sh run"
+    command: sh -c "timeout 60 sh -c 'until nc -z -w 2 db 5432 && wget -q -T 2 -O /dev/null http://events_db:8123/ping; do sleep 1; done' && /entrypoint.sh db createdb && /entrypoint.sh db migrate && /entrypoint.sh run"
 
     ports:
       - "127.0.0.1:{{ app_port }}:{{ container_port }}"
