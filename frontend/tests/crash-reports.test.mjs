@@ -12,18 +12,21 @@ const asked = { offered: true, enabled: null, decided_at: null, sent: 0 };
 
 let ui;
 let server;
+const stubs = "tests/support/crash-reports-stubs.js";
+const load = () => loadComponent("tests/support/crash-reports-harness.jsx", {
+  "@/lib/api/crash-reports": stubs,
+  "@/lib/api/read": stubs,
+  "@/lib/branding/get-branding": stubs,
+  "@/hooks/use-refresh": "tests/support/use-refresh-stub.js",
+  "@/components/ui/app-link": "tests/support/app-link-stub.jsx",
+  "next/navigation": stubs,
+  "next/font/google": stubs,
+  "./globals.css": stubs,
+  sonner: "tests/support/sonner-stub.js",
+});
 before(async () => {
-  const stubs = "tests/support/crash-reports-stubs.js";
   document.documentElement.dataset.apiUrl = "https://api.panel.example";
-  ui = await loadComponent("tests/support/crash-reports-harness.jsx", {
-    "@/lib/api/crash-reports": stubs,
-    "@/lib/api/read": stubs,
-    "@/lib/branding/get-branding": stubs,
-    "@/hooks/use-refresh": "tests/support/use-refresh-stub.js",
-    "@/components/ui/app-link": "tests/support/app-link-stub.jsx",
-    "next/navigation": stubs,
-    sonner: "tests/support/sonner-stub.js",
-  });
+  ui = await load();
   server = await loadComponent("lib/crash-reports/server-crash.js");
 });
 
@@ -32,7 +35,7 @@ const realFetch = globalThis.fetch;
 beforeEach(() => {
   sent = [];
   globalThis.__toasts = [];
-  globalThis.__crashReports = { answer: async () => ({}), reads: [], responses: {}, pathname: "/applications/12/php", params: { application: "12" } };
+  globalThis.__crashReports = { answer: async () => ({}), reads: [], visits: [], responses: {}, pathname: "/applications/12/php", params: { application: "12" } };
   globalThis.fetch = async (url, options) => {
     sent.push({ url, ...options, body: JSON.parse(options.body) });
     return new Response(null, { status: 204 });
@@ -133,6 +136,25 @@ describe("the page about crash reports", () => {
   test("says that nothing was sent", () => {
     show("CrashReportList", { reports: [] });
     assert.ok(screen.getByText("Nothing sent so far"));
+  });
+
+  test("asks for the page in the address, and turns to the others", async () => {
+    const meta = { current_page: 2, per_page: 50, total: 120, last_page: 3 };
+    globalThis.__crashReports.responses["/admin/crash-reports"] = { crash_reports: { ...asked, reports: [] }, meta };
+    assert.deepEqual((await ui.getCrashReports({ page: "2" })).meta, meta);
+    await ui.getCrashReports({ page: "nonsense" });
+    assert.deepEqual(globalThis.__crashReports.reads, [{ path: "/admin/crash-reports", page: 2 }, { path: "/admin/crash-reports", page: 1 }]);
+
+    globalThis.__crashReports.query = "page=2";
+    show("CrashReportPager", { meta });
+    fireEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
+    fireEvent.click(screen.getByRole("button", { name: "Go to page 1" }));
+    assert.deepEqual(globalThis.__crashReports.visits, ["/applications/12/php?page=3", "/applications/12/php"]);
+  });
+
+  test("has nothing to turn with a single page", () => {
+    show("CrashReportPager", { meta: { current_page: 1, per_page: 50, total: 50, last_page: 1 } });
+    assert.equal(screen.queryAllByRole("button").length, 0);
   });
 
   test("is one line on the Error Log", () => {
@@ -236,6 +258,25 @@ describe("a page that crashes in the browser", () => {
   });
 });
 
+describe("every error page tells", () => {
+  for (const name of ["RootError", "AppError", "AdminError", "GlobalError"]) {
+    test(name, async () => {
+      // A fresh copy each time: one page load tells three times at most.
+      const fresh = await load();
+      const complain = console.error;
+      // The last error page brings its own <html>, which React doesn't like inside a test's <div>.
+      console.error = () => {};
+      try {
+        const { getByRole } = render(createElement(fresh.Providers, null, createElement(fresh[name], { error: new TypeError(`crash of ${name}`), reset() {} })));
+        await waitFor(() => assert.ok(getByRole("button", { name: "Try again" })));
+      } finally {
+        console.error = complain;
+      }
+      assert.deepEqual(sent.map(({ body }) => body.message), [`crash of ${name}`]);
+    });
+  }
+});
+
 describe("a page that crashes while the server makes it", () => {
   const request = { path: "/applications/12/php", method: "GET", headers: { cookie: "session=s; XSRF-TOKEN=abc%3D%3D" } };
   const context = { routerKind: "App Router", routePath: "/(app)/applications/[application]/php/page", routeType: "render" };
@@ -255,6 +296,23 @@ describe("a page that crashes while the server makes it", () => {
     await server.reportServerCrash(new TypeError("x"), undefined, undefined);
     await server.reportServerCrash(Object.assign(new Error("x"), { name: "RequestFailedError" }), request, context);
     assert.equal(sent.length, 0);
+  });
+
+  test("is told by Next itself, which waits five seconds at most", async () => {
+    const { onRequestError } = await loadComponent("instrumentation.js");
+    const runtime = process.env.NEXT_RUNTIME;
+    try {
+      process.env.NEXT_RUNTIME = "edge";
+      await onRequestError(new TypeError("x"), request, context);
+      assert.equal(sent.length, 0);
+      process.env.NEXT_RUNTIME = "nodejs";
+      await onRequestError(new TypeError("x"), request, context);
+    } finally {
+      if (runtime === undefined) delete process.env.NEXT_RUNTIME;
+      else process.env.NEXT_RUNTIME = runtime;
+    }
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].signal instanceof AbortSignal && !sent[0].signal.aborted, true);
   });
 
   test("never becomes a second error", async () => {

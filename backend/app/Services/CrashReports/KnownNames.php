@@ -125,7 +125,8 @@ class KnownNames
 
             $quoted = preg_quote($name, '~');
             $pattern = strlen($name) >= 8 ? "~{$quoted}~iu" : "~(?<!\\p{L}){$quoted}(?!\\p{L})~iu";
-            $text = preg_replace_callback($pattern, fn (): string => $placeholder($what), $text) ?? $text;
+            // Nothing rather than a text in which the name may still stand.
+            $text = preg_replace_callback($pattern, fn (): string => $placeholder($what), $text) ?? '';
         }
 
         return $text;
@@ -154,7 +155,8 @@ class KnownNames
     /** @param  array<string, string>  $names */
     private static function add(array &$names, mixed $value, string $what): void
     {
-        $value = is_string($value) ? trim($value) : '';
+        // The texts are free of broken letters as well, and an expression can't be made of such a name.
+        $value = is_string($value) ? trim(mb_scrub($value)) : '';
 
         if (self::isCommon($value)) {
             return;

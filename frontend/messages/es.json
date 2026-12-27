@@ -7195,7 +7195,7 @@
     },
     "contains": {
       "title": "Qué contiene un informe",
-      "points": "- El mensaje de error y el lugar en el código del panel\n- Qué estaba haciendo el panel, por ejemplo instalar PHP\n- Las versiones del panel, de Ubuntu y de PHP\n- El tipo y el tamaño del servidor, por ejemplo LEMP con 2 CPU y 4 GB de memoria\n- Un número aleatorio para este panel, para poder contar en cuántos paneles aparece el mismo error"
+      "points": "- El mensaje de error y el lugar en el código del panel\n- Lo que mostró un comando al fallar y el final del registro cuando falla una actualización del panel\n- Qué estaba haciendo el panel, por ejemplo instalar PHP\n- Las versiones del panel, de Ubuntu y de PHP\n- El tipo y el tamaño del servidor, por ejemplo LEMP con 2 CPU y 4 GB de memoria\n- Un número aleatorio para este panel, para poder contar en cuántos paneles aparece el mismo error"
     },
     "never": {
       "title": "Qué no se envía nunca",

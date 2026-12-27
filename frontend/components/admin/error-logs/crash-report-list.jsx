@@ -6,6 +6,9 @@ import { Badge } from "@/components/ui/badge";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { EmptyState } from "@/components/data-table/empty-state";
+import { useNavPending } from "@/components/data-table/nav-transition";
+import { Pager } from "@/components/data-table/pager";
+import { useSetQuery } from "@/hooks/use-set-query";
 import { parseApiDate } from "@/lib/format/api-date";
 
 function CrashReportRow({ report }) {
@@ -61,6 +64,25 @@ export function CrashReportList({ reports }) {
       {reports.map((report) => (
         <CrashReportRow key={report.id} report={report} />
       ))}
+    </div>
+  );
+}
+
+/** The size of a page is the panel's choice here, so there is nothing to choose. */
+export function CrashReportPager({ meta }) {
+  const setQuery = useSetQuery();
+  const pending = useNavPending();
+  if (meta.last_page <= 1) return null;
+
+  return (
+    <div className="flex justify-center border-t px-4 py-3 sm:justify-end">
+      <Pager
+        page={meta.current_page}
+        lastPage={meta.last_page}
+        total={meta.total}
+        pending={pending}
+        onPageChange={(page) => setQuery({ page: page <= 1 ? undefined : page })}
+      />
     </div>
   );
 }

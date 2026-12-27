@@ -223,12 +223,19 @@ it('says nothing either when the database itself fails to read them', function (
 
 it('looks the names up again: a worker lives for hours, and sites come and go', function () {
     $text = app(AnonymousText::class);
-    expect($text->clean('the queue of Service Desk is full'))->toBe('the queue of Service Desk is full');
+    expect($text->clean('the queue of Remote Copy is full'))->toBe('the queue of Remote Copy is full');
 
-    Application::factory()->create(['name' => 'Service Desk', 'slug' => 'service-desk', 'domain' => 'desk.example']);
+    Application::factory()->create(['name' => 'Remote Copy', 'slug' => 'remote-copy', 'domain' => 'copy.example']);
     $this->travel(6)->seconds();
 
-    expect($text->clean('the queue of Service Desk is full'))->toBe('the queue of <site> is full');
+    expect($text->clean('the queue of Remote Copy is full'))->toBe('the queue of <site> is full');
+});
+
+it('copes with a name of broken letters', function () {
+    Application::factory()->create(['name' => "Caf\xE9 Blum", 'slug' => 'cafe-blum', 'domain' => 'blum.example']);
+
+    expect(anonymous("could not open Caf\xE9 Blum"))->toBe('could not open <site>')
+        ->and(anonymous('Connection refused'))->toBe('Connection refused');
 });
 
 it('still reports that a table is missing: it holds no names', function () {

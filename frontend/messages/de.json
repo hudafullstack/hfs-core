@@ -7195,7 +7195,7 @@
     },
     "contains": {
       "title": "Was ein Bericht enthält",
-      "points": "- Die Fehlermeldung und die Stelle im Code des Panels\n- Was das Panel gerade tat, zum Beispiel PHP installieren\n- Die Versionen von Panel, Ubuntu und PHP\n- Art und Größe des Servers, zum Beispiel LEMP mit 2 CPUs und 4 GB Arbeitsspeicher\n- Eine zufällige Nummer für dieses Panel, damit gezählt werden kann, auf wie vielen Panels derselbe Fehler auftritt"
+      "points": "- Die Fehlermeldung und die Stelle im Code des Panels\n- Was ein Befehl ausgab, als er fehlschlug, und das Ende des Protokolls, wenn ein Panel-Update fehlschlägt\n- Was das Panel gerade tat, zum Beispiel PHP installieren\n- Die Versionen von Panel, Ubuntu und PHP\n- Art und Größe des Servers, zum Beispiel LEMP mit 2 CPUs und 4 GB Arbeitsspeicher\n- Eine zufällige Nummer für dieses Panel, damit gezählt werden kann, auf wie vielen Panels derselbe Fehler auftritt"
     },
     "never": {
       "title": "Was nie gesendet wird",

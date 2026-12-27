@@ -7195,7 +7195,7 @@
     },
     "contains": {
       "title": "Ce que contient un rapport",
-      "points": "- Le message d'erreur et l'endroit dans le code du panneau\n- Ce que faisait le panneau, par exemple installer PHP\n- Les versions du panneau, d'Ubuntu et de PHP\n- Le type et la taille du serveur, par exemple LEMP avec 2 processeurs et 4 Go de mémoire\n- Un numéro aléatoire pour ce panneau, afin de compter sur combien de panneaux la même erreur se produit"
+      "points": "- Le message d'erreur et l'endroit dans le code du panneau\n- Ce qu'une commande a affiché en échouant, et la fin du journal quand une mise à jour du panneau échoue\n- Ce que faisait le panneau, par exemple installer PHP\n- Les versions du panneau, d'Ubuntu et de PHP\n- Le type et la taille du serveur, par exemple LEMP avec 2 processeurs et 4 Go de mémoire\n- Un numéro aléatoire pour ce panneau, afin de compter sur combien de panneaux la même erreur se produit"
     },
     "never": {
       "title": "Ce qui n'est jamais envoyé",

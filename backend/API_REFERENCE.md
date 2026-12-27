@@ -8350,7 +8350,7 @@ Server-operation records use `feature`, `operation`, `exit_code`, `command`, `du
 
 The panel can report its own errors to its makers (`config/crash_reports.php`, a GlitchTip or Sentry project). **Nothing is noted or sent before an administrator has said yes.** A panel that carries a white label from Central has no crash reports: `offered` is `false`, the other two endpoints answer `404`, and the interface shows nothing about them. The same is true while Central has not said whose name the panel carries, and with an empty `CRASH_REPORTS_DSN`.
 
-Private data is taken out on the server, before a report is even stored: names from the panel's own database, addresses, links, paths and every quoted value (`app/Services/CrashReports/AnonymousText.php`). The same error is one report a day with a counter, at most 20 different ones a day.
+Private data is taken out on the server, before a report is even stored (`app/Services/CrashReports/AnonymousText.php`): names from the panel's own database, what the request carried, addresses, links, paths and quoted values. Of what is left, only words stay that are in a list of harmless ones (`resources/crash-reports/words.txt`); any other becomes `<word>`. The same error is one report a day with a counter. A panel sends at most 20 reports a day, of which at most 5 are crashed pages.
 
 ### GET `/admin/crash-reports/setting`
 **Permission:** `access-admin` (view)
@@ -8371,7 +8371,7 @@ Private data is taken out on the server, before a report is even stored: names f
 ---
 
 ### GET `/admin/crash-reports`
-**Permission:** `access-admin` (view)
+**Permission:** `access-admin` (view) | `?page=2`
 
 ```json
 {"crash_reports": {
@@ -8382,17 +8382,17 @@ Private data is taken out on the server, before a report is even stored: names f
     "times": 3, "first_at": "28-12-2026 10:20:00", "last_at": "28-12-2026 11:02:00", "sent_at": null,
     "event": {"platform": "php", "exception": {"values": []}, "tags": {}, "extra": {}}
   }]
-}}
+}, "meta": {"current_page": 1, "per_page": 50, "total": 1, "last_page": 1}}
 ```
 
-The 50 latest. `event` is word for word what is sent; `sent_at: null` means it waits. `kind` is one of `api | job | command | setup | update | page`. `panel_id` is the random number in every report of this panel, for somebody who wants them deleted.
+The latest first, 50 a page. `event` is word for word what is sent; `sent_at: null` means it waits. `kind` is one of `api | job | command | setup | update | page`. `panel_id` is the random number in every report of this panel, for somebody who wants them deleted.
 
 ---
 
 ### POST `/crash-reports/page`
 **Auth:** any signed-in user | **Throttle:** 5/min
 
-For the interface itself, when one of its pages has crashed: `name` (required), `message`, `stack`, `page`, `side` (`browser | server`). Always `204`, whether crash reports are on or not. Only the places in the interface's own files, the cleaned message and the pattern of the page are kept.
+For the interface itself, when one of its pages has crashed: `name` (required), `message`, `stack`, `page`, `side` (`browser | server`). Always `204`, whether crash reports are on or not. Only the places in the interface's own files, the cleaned message and the pattern of the page are kept, at most two of one user within a day.
 
 ---
 

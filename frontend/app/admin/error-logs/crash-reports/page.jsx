@@ -4,10 +4,12 @@ import { FileX, ListChecks, Send } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { getCrashReports } from "@/lib/admin/get-crash-reports";
 import { getBranding } from "@/lib/branding/get-branding";
+import { redirectOutOfRange } from "@/lib/tables/redirect-out-of-range";
 import { PANEL_CARD } from "@/lib/theme/card-chrome";
-import { CrashReportList } from "@/components/admin/error-logs/crash-report-list";
+import { CrashReportList, CrashReportPager } from "@/components/admin/error-logs/crash-report-list";
 import { CrashReportCard } from "@/components/admin/error-logs/crash-report-card";
 import { LoadFailed } from "@/components/data-table/load-failed";
+import { NavTransitionProvider } from "@/components/data-table/nav-transition";
 import { BackLink } from "@/components/ui/back-link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -32,16 +34,18 @@ function SectionCard({ icon, title, children, className }) {
   );
 }
 
-export default async function CrashReportsPage() {
-  const [t, tLog, { name: brand }, { crashReports, failed, status, failure, message }] = await Promise.all([
+export default async function CrashReportsPage({ searchParams }) {
+  const sp = await searchParams;
+  const [t, tLog, { name: brand }, { crashReports, meta, failed, status, failure, message }] = await Promise.all([
     getTranslations("crashReports"),
     getTranslations("errorLogs"),
     getBranding(),
-    getCrashReports(),
+    getCrashReports(sp),
   ]);
 
   // A panel without crash reports doesn't have this page either.
   if (status === 404) notFound();
+  redirectOutOfRange("/admin/error-logs/crash-reports", sp, meta, failed);
 
   return (
     <div className="space-y-6">
@@ -66,7 +70,10 @@ export default async function CrashReportsPage() {
           </div>
 
           <SectionCard icon={Send} title={t("list.title")} className="p-0">
-            <CrashReportList reports={crashReports.reports} />
+            <NavTransitionProvider>
+              <CrashReportList reports={crashReports.reports} />
+              <CrashReportPager meta={meta} />
+            </NavTransitionProvider>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t bg-muted/30 px-5 py-3 text-xs text-muted-foreground">
               <p>{t("list.rules", { days: crashReports.keep_days })}</p>
               {crashReports.panel_id ? (

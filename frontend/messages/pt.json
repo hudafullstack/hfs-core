@@ -7195,7 +7195,7 @@
     },
     "contains": {
       "title": "O que um relatório contém",
-      "points": "- A mensagem de erro e o ponto no código do painel\n- O que o painel estava fazendo, por exemplo instalando o PHP\n- As versões do painel, do Ubuntu e do PHP\n- O tipo e o tamanho do servidor, por exemplo LEMP com 2 CPUs e 4 GB de memória\n- Um número aleatório para este painel, para contar em quantos painéis o mesmo erro acontece"
+      "points": "- A mensagem de erro e o ponto no código do painel\n- O que um comando exibiu ao falhar e o final do log quando uma atualização do painel falha\n- O que o painel estava fazendo, por exemplo instalando o PHP\n- As versões do painel, do Ubuntu e do PHP\n- O tipo e o tamanho do servidor, por exemplo LEMP com 2 CPUs e 4 GB de memória\n- Um número aleatório para este painel, para contar em quantos painéis o mesmo erro acontece"
     },
     "never": {
       "title": "O que nunca é enviado",

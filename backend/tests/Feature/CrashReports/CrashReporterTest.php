@@ -267,7 +267,7 @@ describe('what is private although it looks harmless', function () {
         File::delete($file);
 
         expect(array_unique(array_column(array_slice($event[0]['stacktrace']['frames'], -2), 'filename')))->toBe(['[outside the panel]'])
-            ->and(array_column(array_slice($event[0]['stacktrace']['frames'], -2), 'function'))->each->toEndWith('{closure}')
+            ->and(implode(' ', array_column(array_slice($event[0]['stacktrace']['frames'], -2), 'function')))->toContain('{closure')->not->toContain(sys_get_temp_dir())
             ->and(json_encode($event))->not->toContain('jane');
     });
 });

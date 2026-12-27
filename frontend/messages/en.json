@@ -7195,7 +7195,7 @@
     },
     "contains": {
       "title": "What a report contains",
-      "points": "- The error message and the place in the panel's code\n- What the panel was doing, for example installing PHP\n- The versions of the panel, Ubuntu and PHP\n- The kind and size of the server, for example LEMP with 2 CPUs and 4 GB of memory\n- A random number for this panel, so that the same error on many panels can be counted"
+      "points": "- The error message and the place in the panel's code\n- What a command printed when it failed, and the end of the log when a panel update fails\n- What the panel was doing, for example installing PHP\n- The versions of the panel, Ubuntu and PHP\n- The kind and size of the server, for example LEMP with 2 CPUs and 4 GB of memory\n- A random number for this panel, so that the same error on many panels can be counted"
     },
     "never": {
       "title": "What is never sent",
