@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   openobserve:
-    image: public.ecr.aws/zinclabs/openobserve:v1.0.4
+    image: public.ecr.aws/zinclabs/openobserve:v1.3.0
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5
