@@ -69,6 +69,8 @@ it('takes everything private out, and leaves what we need', function (string $pr
     'a table of a customer' => ["ERROR 1146 (42S02) at line 1: Table 'bluedb.wp_orders' doesn't exist", "ERROR 1146 (42S02) at line 1: Table '<value>' doesn't exist"],
     'an unknown domain' => ['cURL error 6: Could not resolve host: customer-site.com.br (see https://curl.haxx.se/libcurl/c/libcurl-errors.html)', 'cURL error 6: Could not resolve host: <domain> (see https://curl.haxx.se/libcurl/c/libcurl-errors.html)'],
     'a link with a query' => ['GET https://shop.acme.example/checkout?email=jane@acme.example returned 500', 'GET https://<domain> returned 500'],
+    'a domain with an address in it' => ['no answer from cherry.203-0-113-7.nip.io:587 or mail.203.0.113.7.nip.io', 'no answer from <domain>:587 or <domain>'],
+    'a package with its version' => ['unpacking php8.4-cli_8.4.23-1_amd64.deb failed', 'unpacking <name>.deb failed'],
     'addresses' => ['connect to 93.184.216.34 and 2606:2800:220:1:248:1893:25c8:1946 failed, 127.0.0.1:6379 too', 'connect to <address> and <address> failed, 127.0.0.1:6379 too'],
     'the address of a network card' => ['no route to 00:1a:2b:3c:4d:5e', 'no route to <address>'],
     'an e-mail address' => ['550 mailbox of info@kunde.de is full', '550 mailbox of <email> is full'],

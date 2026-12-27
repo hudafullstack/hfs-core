@@ -367,6 +367,9 @@ class AnonymousText
         // Telephones, accounts and days: in groups, each of them would be short enough to pass.
         $text = $this->replace('~(?<![\w.\x02-])[+(]{0,2}\d+\)?(?:(?: {1,3}|[/-])\(?\d+\)?)+(?![\w\x01])~', $text, fn (array $m): string => strlen((string) preg_replace('/\D+/', '', $m[0])) < 8 ? $m[0] : $this->hold('<number>'));
 
+        // shop.203-0-113-7.nip.io is one domain, not an address between two words.
+        $text = $this->replace('~(?<![\w.-])[\p{L}\p{M}\d_-]+(?:\.[\p{L}\p{M}\d_-]+)+(?![\w-])~u', $text, fn (array $m): string => preg_match('/(?:\d{1,3}[.-]){3}\d{1,3}/', $m[0]) === 1
+            && preg_match('/\.\p{L}{2,}\z/u', $m[0]) === 1 && preg_match('/\.(?:'.self::FILE_ENDINGS.')\z/i', $m[0]) !== 1 ? $this->hold('<domain>') : $m[0]);
         // Also with a port behind a dot, and as a part of a host name: ip-203-0-113-7.
         $text = $this->replace('/(?<!\d)(?<!\d\.)(?:\d{1,3}\.){3}(?:\d{1,3}(?:\.\d+)*(?!\w)|\*)|(?<!\d)(?:\d{1,3}-){3}\d{1,3}(?!\d)/', $text, fn (array $m): string => $this->hold(
             preg_match('/\A(?:127\.|0\.0\.0\.0|255\.)/', $m[0]) === 1 ? $m[0] : '<address>',
