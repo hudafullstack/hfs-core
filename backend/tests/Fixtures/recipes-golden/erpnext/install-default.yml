@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   frontend:
-    image: frappe/erpnext:v16.50.0
+    image: frappe/erpnext:v16.64.1
     restart: unless-stopped
     mem_limit: 256m
     logging:
@@ -43,7 +43,7 @@ services:
       start_period: 1200s
 
   backend:
-    image: frappe/erpnext:v16.50.0
+    image: frappe/erpnext:v16.64.1
     restart: unless-stopped
     mem_limit: 2g
     logging:
@@ -78,7 +78,7 @@ services:
       start_period: 1200s
 
   websocket:
-    image: frappe/erpnext:v16.50.0
+    image: frappe/erpnext:v16.64.1
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -98,7 +98,7 @@ services:
       - sv-app-4242_logs:/home/frappe/frappe-bench/logs
 
   queue-long:
-    image: frappe/erpnext:v16.50.0
+    image: frappe/erpnext:v16.64.1
     restart: unless-stopped
     mem_limit: 1g
     logging:
@@ -118,7 +118,7 @@ services:
       - sv-app-4242_logs:/home/frappe/frappe-bench/logs
 
   queue-short:
-    image: frappe/erpnext:v16.50.0
+    image: frappe/erpnext:v16.64.1
     restart: unless-stopped
     mem_limit: 1g
     logging:
@@ -138,7 +138,7 @@ services:
       - sv-app-4242_logs:/home/frappe/frappe-bench/logs
 
   scheduler:
-    image: frappe/erpnext:v16.50.0
+    image: frappe/erpnext:v16.64.1
     restart: unless-stopped
     mem_limit: 512m
     logging:
@@ -154,7 +154,7 @@ services:
       - sv-app-4242_logs:/home/frappe/frappe-bench/logs
 
   db:
-    image: mariadb:11.8.9
+    image: mariadb:11.8.10
     restart: unless-stopped
     mem_limit: 512m
     logging:
