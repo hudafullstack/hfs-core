@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   trilium:
-    image: triliumnext/trilium:v0.106.0
+    image: triliumnext/trilium:v0.109.0
     restart: unless-stopped
     mem_limit: 512m
     logging:

@@ -19,21 +19,23 @@ services:
     ports:
       - "127.0.0.1:{{ app_port }}:{{ container_port }}"
 
-    command: ["server", "--quick-init", "0.0.0.0:8000"]
+    command: ["server", "--init", "0.0.0.0:8000"]
     environment:
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: "{{ secret.ADMIN_PASSWORD }}"
       SECRET_KEY: "{{ secret.SECRET_KEY }}"
+      BASE_URL: "https://{{ domain }}"
+      SERVER_SECURITY_MODE: safe-onedomain-nojsreplay
+      PERMISSIONS: private
       ALLOWED_HOSTS: "{{ domain }}"
       PUBLIC_INDEX: "False"
-      PUBLIC_SNAPSHOTS: "False"
       PUBLIC_ADD_VIEW: "False"
 
     volumes:
       - {{ volume.data }}:/data
 
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H 'Host: {{ domain }}' http://127.0.0.1:8000/admin/login/"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H 'Host: {{ domain }}' http://127.0.0.1:8000/health/"]
       interval: 15s
       timeout: 10s
       retries: 5

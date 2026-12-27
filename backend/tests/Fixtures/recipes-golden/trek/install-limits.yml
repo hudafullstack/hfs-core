@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   trek:
-    image: mauriceboe/trek:4.3.3
+    image: mauriceboe/trek:5.3.0
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5

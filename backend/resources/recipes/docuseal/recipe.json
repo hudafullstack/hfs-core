@@ -20,15 +20,15 @@
     "docs_url": "https://www.docuseal.com/on-premises",
     "images": {
         "app": {
-            "ref": "docuseal/docuseal:3.3.2",
+            "ref": "docuseal/docuseal:3.4.4",
             "tested": [
-                "docuseal/docuseal:3.3.2"
+                "docuseal/docuseal:3.4.4"
             ]
         },
         "db": {
-            "ref": "postgres:17.11-alpine",
+            "ref": "postgres:17.12-alpine",
             "tested": [
-                "postgres:17.11-alpine"
+                "postgres:17.12-alpine"
             ]
         }
     },
@@ -72,11 +72,10 @@
     "notes": [
         "The first visitor creates the administrator account and the organisation on the setup page. Open the site and claim it immediately after install.",
         "SECRET_KEY_BASE is generated and passed explicitly, so DocuSeal does not write its own docuseal.env into the data volume. DocuSeal derives its database encryption key from it: keep it with your backups, because a changed value makes stored encrypted settings unreadable.",
-        "Uploaded templates and signed documents live in the data volume (/data/docuseal, the image's working directory). PostgreSQL 17.11 has its own volume and no published port. DocuSeal runs its own Redis and background jobs inside the app container.",
-        "HOST is the site's domain and is used for links in emails. FORCE_SSL is not set: the panel terminates TLS and forwards the scheme, and leaving it off keeps sign-in working before a certificate is issued.",
+        "Uploaded templates and signed documents live in the data volume (/data/docuseal, the image's working directory). PostgreSQL 17.12 has its own volume and no published port. DocuSeal runs its own Redis and background jobs inside the app container.",
+        "The panel updates HOST when you change the primary domain. DocuSeal also saves an App URL during setup. Update it under Settings → Account to keep signing and email links on the new domain. FORCE_SSL is not set: the panel terminates TLS and forwards the scheme, and leaving it off keeps sign-in working before a certificate is issued.",
         "Sending signing requests by email needs SMTP, configured in DocuSeal's settings; signing links can also be copied and shared directly.",
         "The healthcheck probes Rails' /up on 127.0.0.1, not localhost: BusyBox wget resolves localhost to ::1 first and Puma listens on IPv4 only, so a localhost probe was refused and the container stayed unhealthy (found live).",
-        "The 1g floor covers the Rails app, its embedded Redis and background jobs; the database uses the panel database-memory default.",
-        "Verified live on Ubuntu 24.04 and 26.04: created from the 1-Click Recipes tab, Running, HTTPS, first login and a real-use check passed; every image ref below is in its tested list."
+        "The 1g floor covers the Rails app, its embedded Redis and background jobs; the database uses the panel database-memory default."
     ]
 }
