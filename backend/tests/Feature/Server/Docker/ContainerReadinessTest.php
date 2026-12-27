@@ -15,8 +15,10 @@ use Database\Seeders\PermissionSeeder;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
+use Psr\Log\LoggerInterface;
 
 /**
  * After `compose up`, wait for the site to answer, and say why when it does not.
@@ -68,7 +70,10 @@ function fakeReadinessBox(array $box = []): ArrayObject
         $ran[] = $args;
 
         if (($args[0] ?? '') === 'curl') {
-            return Process::result(output: count($curls) > 1 ? array_shift($curls) : $curls[0]);
+            $status = count($curls) > 1 ? array_shift($curls) : $curls[0];
+
+            // As curl does when nobody listens: `000` and exit code 7.
+            return Process::result(output: $status, exitCode: $status === '000' ? 7 : 0);
         }
 
         if (($args[0] ?? '') === 'docker' && ($args[1] ?? '') === 'image') {
@@ -950,6 +955,17 @@ describe('a site that answers too late for its check', function () {
         'unhealthy' => [['curl' => '200', 'health' => 'unhealthy']],
         'between two restarts' => [['curl' => '200', 'state' => 'restarting']],
     ]);
+
+    it('puts nothing in the error log while a site stays down', function () {
+        fakeReadinessBox(['curl' => '000']);
+        $logger = Mockery::spy(LoggerInterface::class);
+        Log::shouldReceive('channel')->with('server-ops')->andReturn($logger);
+
+        ($this->look)();
+
+        $logger->shouldNotHaveReceived('error');
+        $logger->shouldHaveReceived('info')->with('server operation', Mockery::on(fn (array $context): bool => $context['op'] === 'container_readiness' && $context['exit_code'] === 7));
+    });
 
     it('does not ask a site that is no candidate', function (array $site) {
         $this->application->forceFill($site)->save();

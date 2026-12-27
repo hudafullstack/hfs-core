@@ -41,6 +41,9 @@ class ContainerReadinessCheck
     /** The least it looks when it is told to end by a time that is nearly here ({@see verify()}). */
     public const LEAST = 15;
 
+    /** curl's exit codes for a site that does not answer: refused, timed out, empty or broken reply. */
+    private const NO_ANSWER = [7, 28, 52, 56];
+
     public function __construct(private ServerOps $serverOps) {}
 
     /**
@@ -227,7 +230,7 @@ class ContainerReadinessCheck
         // Here only an answer counts: with nothing written, nothing was measured.
         $answers = $nonHttp
             ? $containers->running($application, $documentRoot)
-            : (int) $this->probe($application, $port, 3) > 0;
+            : (int) $this->probe($application, $port, 3, self::NO_ANSWER) > 0;
 
         // One that restarts again and again answers in between.
         if (! $answers || $containers->crashLooping($application, $documentRoot)) {
@@ -403,8 +406,10 @@ class ContainerReadinessCheck
     /**
      * The HTTP status on the loopback port, 0 for no answer, null when curl
      * printed nothing at all.
+     *
+     * @param  array<int, int>  $expectedExitCodes  curl's codes that are no error to report
      */
-    private function probe(Application $application, int $port, int $maxTime): ?int
+    private function probe(Application $application, int $port, int $maxTime, array $expectedExitCodes = []): ?int
     {
         $result = $this->serverOps->run(
             [
@@ -420,6 +425,7 @@ class ContainerReadinessCheck
                 'log_output' => true,
             ],
             timeout: 15,
+            expectedExitCodes: $expectedExitCodes,
         );
 
         $written = trim($result->output());
