@@ -33,6 +33,12 @@ class UptimeKumaInstaller extends AbstractNodeInstaller implements ApplicationUp
         return 'node server/server.js';
     }
 
+    /** Kuma creates its database on its first start, which comes after its setup. */
+    public function alreadyInstalled(Application $application): bool
+    {
+        return $this->hasFile($application, $application->documentRoot().'/data/kuma.db');
+    }
+
     /**
      * @param  array<string, mixed>  $context
      */

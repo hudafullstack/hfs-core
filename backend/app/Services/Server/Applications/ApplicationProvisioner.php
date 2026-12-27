@@ -159,7 +159,13 @@ class ApplicationProvisioner
         $user = $application->systemUser;
         $documentRoot = $this->documentRoot($application);
 
+        $retry = (array) $application->steps !== [];
         $this->progress->open($application);
+
+        // Before anything is written into the site.
+        if ($retry && ! $skipInstaller && ! $this->progress->installed()) {
+            $this->installers->recognise($application);
+        }
 
         // Before anything is created, because everything that follows assumes this account exists:
         // the directory is chowned to it, the vhost names it, the installer runs as it.

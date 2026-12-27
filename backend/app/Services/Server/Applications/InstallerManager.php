@@ -10,6 +10,7 @@ use App\Exceptions\Server\ServerOperationException;
 use App\Models\Application;
 use App\Models\Database;
 use App\Services\Recipes\RecipeRegistry;
+use App\Services\Server\Applications\Installers\AbstractNodeInstaller;
 use App\Services\Server\Applications\Installers\DockerAppInstaller;
 use App\Services\Server\Databases\DatabaseIdentifier;
 use App\Services\Server\Databases\DatabaseManager;
@@ -94,6 +95,22 @@ class InstallerManager
         }
 
         $installer->install($application, $documentRoot, $context);
+    }
+
+    /**
+     * Note an application that an earlier attempt installed, although its steps no longer say so: a
+     * retry in 8.0.3 or 8.0.4 forgot it, and the next one then set up the running application again,
+     * with new secrets, on top of its data.
+     *
+     * @throws ProvisioningFailedException when it cannot be told; nothing was touched
+     */
+    public function recognise(Application $application): void
+    {
+        $installer = $this->installerFor($application);
+
+        if ($installer instanceof AbstractNodeInstaller && $installer->alreadyInstalled($application)) {
+            $this->progress->record('install_app');
+        }
     }
 
     /**

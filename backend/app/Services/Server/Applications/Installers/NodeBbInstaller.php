@@ -4,8 +4,12 @@ namespace App\Services\Server\Applications\Installers;
 
 use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\Application;
+use App\Models\Database;
 use App\Services\Server\Applications\BuildMemoryBudget;
+use App\Services\Server\Applications\SetupReset;
+use App\Services\Server\Databases\DatabaseManager;
 use App\Services\Server\ServerOpsResult;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -54,6 +58,52 @@ class NodeBbInstaller extends AbstractNodeInstaller
     public function startCommand(Application $application, string $documentRoot): ?string
     {
         return "node {$documentRoot}/loader.js --no-daemon --no-silent";
+    }
+
+    /**
+     * A config.json with a secret, and something in the forum's database. A setup that stopped halfway in
+     * this release never gets here: {@see SetupReset} has emptied both by then.
+     */
+    public function alreadyInstalled(Application $application): bool
+    {
+        $path = $application->documentRoot().'/config.json';
+
+        if (! $this->hasFile($application, $path)) {
+            return false;
+        }
+
+        $read = $this->serverOps->run(['cat', '--', $path], [
+            'feature' => 'application', 'op' => 'installer.read_config', 'application' => $application->id,
+        ]);
+
+        if ($read->failed()) {
+            throw new ProvisioningFailedException('configure', $read->reference);
+        }
+
+        /** @var Database|null $database */
+        $database = $application->databases()->first();
+
+        if ($database === null || blank(json_decode($read->output(), true)['secret'] ?? null)) {
+            return false;
+        }
+
+        $engine = app(DatabaseManager::class)->engine((string) $database->engine);
+
+        if ($engine->tables((string) $database->name) !== []) {
+            return true;
+        }
+
+        // No tables, or no answer: the list is empty for both.
+        if (! $engine->available()) {
+            $reference = (string) Str::uuid();
+            Log::channel('server-ops')->error('retry stopped: the database server did not say whether the forum is installed', [
+                'feature' => 'application', 'op' => 'installer.already_installed', 'application' => $application->id, 'reference' => $reference,
+            ]);
+
+            throw new ProvisioningFailedException('create_database', $reference);
+        }
+
+        return false;
     }
 
     /**

@@ -88,6 +88,42 @@ it('goes on after the installation on every retry, without downloading or settin
     }
 });
 
+it('recognises an installed forum that a retry of an older release forgot', function (array $server, ?string $failed, bool $setUpAgain) {
+    // As 8.0.4 leaves it: no `install_app`, and no permission to start from nothing.
+    $this->site->forceFill(['steps' => ['create_database', 'download', 'extract'], 'failed_step' => 'extract', 'unfinished_setup' => null])->save();
+    $ran = new ArrayObject;
+    Process::fake(function ($process) use ($ran, $server) {
+        $line = implode(' ', (array) $process->command);
+        $ran[] = $line.' '.$process->input;
+
+        return match (true) {
+            str_contains($line, 'test -s') => Process::result(exitCode: $server['config'] === null ? 1 : 0),
+            str_contains($line, 'cat ') && str_contains($line, 'config.json') => Process::result(output: (string) $server['config']),
+            str_contains($line, 'pg_stat_user_tables') || str_contains((string) $process->input, 'pg_stat_user_tables') => $server['tables'] === null ? Process::result(exitCode: 2) : Process::result(output: $server['tables']),
+            $server['tables'] === null && str_contains($line, 'psql') => Process::result(exitCode: 2, errorOutput: 'connection refused'),
+            str_contains($line, 'git clone') => Process::result(exitCode: 128),
+            default => fakePostgresOnlyAnswer($process) ?? Process::result(),
+        };
+    });
+    ($this->retry)();
+    $lines = implode("\n", $ran->getArrayCopy());
+
+    expect(str_contains($lines, 'git clone'))->toBe($setUpAgain)
+        ->and(str_contains($lines, 'NODEBB_ADMIN'))->toBeFalse()
+        ->and(($this->emptied)($ran))->toBe(0);
+    if ($failed !== null) {
+        expect($this->site->fresh()->failed_step)->toBe($failed);
+    } else {
+        // And remembered from now on.
+        expect($this->site->fresh()->steps)->toContain('install_app')->and($lines)->toContain('./nodebb build');
+    }
+})->with([
+    'installed' => [['config' => '{"secret": "kept"}', 'tables' => "legacy_object\t5\t8192"], null, false],
+    'no config yet' => [['config' => null, 'tables' => "legacy_object\t5\t8192"], 'download', true],
+    'an empty database' => [['config' => '{"secret": "kept"}', 'tables' => ''], 'download', true],
+    'a database server that does not answer' => [['config' => '{"secret": "kept"}', 'tables' => null], 'create_database', false],
+]);
+
 it('does not set it up again from nothing, unasked, when the database server restarts during the retry', function () {
     $ran = ($this->server)(['100', '200']);
     expect(($this->deletes)())->toBeNull();

@@ -1312,6 +1312,13 @@ describe('Retry setup of an installed application', function () {
         $app = oneClickApp('uptimekuma');
         $app->forceFill(['steps' => ['download', 'extract'], 'status' => 'failed'])->save();
 
+        // Never started, so it has no database of its own yet.
+        Process::fake(function ($process) {
+            test()->ran->push($process);
+
+            return (array) $process->command === ['test', '-s', '/home/apps/uptimekuma/public_html/data/kuma.db'] ? Process::result(exitCode: 1) : Process::result();
+        });
+
         app(ApplicationProvisioner::class)->provision($app);
 
         $removed = commandIndex(fn (array $c) => $c === ['rm', '-rf', '/home/apps/uptimekuma/public_html/.git']);
