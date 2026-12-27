@@ -1,0 +1,19 @@
+{
+    "name": "google/apiclient-services",
+    "type": "library",
+    "description": "Only the Google Drive part of google/apiclient-services, for the panel's backups. See README.md.",
+    "homepage": "https://github.com/googleapis/google-api-php-client-services",
+    "license": "Apache-2.0",
+    "version": "0.459.0",
+    "require": {
+        "php": "^8.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Google\\Service\\": "src"
+        },
+        "files": [
+            "autoload.php"
+        ]
+    }
+}

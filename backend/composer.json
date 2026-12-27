@@ -5,6 +5,16 @@
     "description": "ServerAvatar Core: the API of the self-hosted server control panel.",
     "keywords": ["serveravatar", "server", "control panel"],
     "license": "AGPL-3.0-only",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "packages/google-apiclient-services",
+            "options": {
+                "symlink": false,
+                "reference": "config"
+            }
+        }
+    ],
     "require": {
         "php": "^8.3",
         "composer/semver": "^3.4",

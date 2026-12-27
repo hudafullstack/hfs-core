@@ -5,11 +5,10 @@ namespace App\Services\Panel;
 /**
  * The `composer install` lines of the self-updaters, with a longer download limit and retries.
  *
- * Composer gives each file max(default_socket_timeout, 300) seconds. google/apiclient-services is a
- * ~50 MB zip from codeload.github.com, and at the 77-100 KB/s GitHub sometimes gives it needs about
- * ten minutes: installs stopped with "curl error 28". It ships
- * a new version almost weekly, so an update that moves composer.lock downloads it again. install.sh
- * gets the same limit (COMPOSER_DOWNLOAD_TIMEOUT) and retries with its own run_retry.
+ * Composer gives each file max(default_socket_timeout, 300) seconds, and codeload.github.com sometimes
+ * gives 40-100 KB/s: a package of 50 MB, all of Google's APIs, stopped installs with "curl error 28".
+ * Since then only its Google Drive part is used, from packages/; the next largest package is 7 MB.
+ * install.sh gets the same limit (COMPOSER_DOWNLOAD_TIMEOUT) and retries with its own run_retry.
  *
  * Run through the panel's PHP, not composer's `#!/usr/bin/env php` shebang: `-d` needs the
  * interpreter, and the shebang may pick another PHP.

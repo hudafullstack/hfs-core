@@ -23,6 +23,7 @@ backend/resources/recipes/crawl4ai/starter/config.yml: Crawl4AI's Docker configu
 backend/resources/recipes/erpnext/starter/frappe.conf.template: nginx template adapted from frappe_docker; Frappe Technologies; MIT.
 backend/resources/recipes/plausible/starter/: ClickHouse configuration from Plausible Community Edition's Docker setup; Plausible Insights; MIT.
 backend/resources/recipes/searxng/starter/settings.yml: settings based on SearXNG's settings template; SearXNG contributors; AGPL-3.0.
+backend/packages/google-apiclient-services/: the Google Drive classes of google/apiclient-services v0.459.0, unchanged; Google LLC; Apache-2.0.
 Product names and logos of other projects belong to their owners and are used only to name those products.
 
 Packages installed by Composer and npm keep their own licences. Their names and versions are in

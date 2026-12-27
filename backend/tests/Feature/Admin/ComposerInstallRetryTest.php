@@ -3,9 +3,9 @@
 use App\Services\Panel\ComposerInstall;
 
 /*
- * A fresh install stopped at "curl error 28": composer
- * gives a download 300 s, and google/apiclient-services (~50 MB) needs ~10 minutes when GitHub
- * serves 77-100 KB/s. The installer and both self-updaters now give it 30 minutes and three tries.
+ * A fresh install stopped at "curl error 28": composer gives a download 300 s, and a package of 50 MB
+ * needs ten minutes and more when GitHub serves 40-100 KB/s. The installer and both self-updaters give
+ * it 30 minutes and three tries.
  *
  * The updater half is run for real in bash, under the same `set -e` + `trap rollback ERR` the update
  * scripts use, with a fake "PHP" that fails a set number of times.

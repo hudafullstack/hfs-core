@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f2ab5817858cc87acee440e0dd62ecf2",
+    "content-hash": "4d068556c51ad6208a0b3c6fd4eed4c9",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -949,47 +949,33 @@
         },
         {
             "name": "google/apiclient-services",
-            "version": "v0.459.0",
-            "source": {
-                "type": "git",
-                "url": "https://github.com/googleapis/google-api-php-client-services.git",
-                "reference": "3b45be50c8420dea56b6f2326ff745175c3cafb8"
-            },
+            "version": "0.459.0",
             "dist": {
-                "type": "zip",
-                "url": "https://api.github.com/repos/googleapis/google-api-php-client-services/zipball/3b45be50c8420dea56b6f2326ff745175c3cafb8",
-                "reference": "3b45be50c8420dea56b6f2326ff745175c3cafb8",
-                "shasum": ""
+                "type": "path",
+                "url": "packages/google-apiclient-services",
+                "reference": "de80d2f6d31faa4207defe35fdac398bd842a01d"
             },
             "require": {
                 "php": "^8.1"
             },
-            "require-dev": {
-                "phpunit/phpunit": "^9.6"
-            },
             "type": "library",
             "autoload": {
-                "files": [
-                    "autoload.php"
-                ],
                 "psr-4": {
                     "Google\\Service\\": "src"
-                }
+                },
+                "files": [
+                    "autoload.php"
+                ]
             },
-            "notification-url": "https://packagist.org/downloads/",
             "license": [
                 "Apache-2.0"
             ],
-            "description": "Client library for Google APIs",
-            "homepage": "http://developers.google.com/api-client-library/php",
-            "keywords": [
-                "google"
-            ],
-            "support": {
-                "issues": "https://github.com/googleapis/google-api-php-client-services/issues",
-                "source": "https://github.com/googleapis/google-api-php-client-services/tree/v0.459.0"
-            },
-            "time": "2026-09-14T01:22:23+00:00"
+            "description": "Only the Google Drive part of google/apiclient-services, for the panel's backups. See README.md.",
+            "homepage": "https://github.com/googleapis/google-api-php-client-services",
+            "transport-options": {
+                "symlink": false,
+                "relative": true
+            }
         },
         {
             "name": "google/auth",

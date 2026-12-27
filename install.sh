@@ -3532,10 +3532,10 @@ setup_backend() {
 
     # Through the interpreter, not composer's shebang, so this step does not depend on PATH.
     # A longer download limit and three tries: composer gives each file
-    # max(default_socket_timeout, 300) seconds, and google/apiclient-services is a ~50 MB zip from
-    # codeload.github.com. At the 77-100 KB/s GitHub sometimes gives, it needs ~10 minutes, so the
-    # install stopped with "curl error 28". A retry
-    # keeps the packages already downloaded (composer's cache) and only fetches what is missing.
+    # max(default_socket_timeout, 300) seconds, and codeload.github.com sometimes gives 40-100 KB/s: a
+    # package of 50 MB stopped the install with "curl error 28" (since then only its Google Drive part
+    # is used, from backend/packages). A retry keeps the packages already downloaded (composer's cache)
+    # and only fetches what is missing.
     progress_start "installing the API's PHP dependencies" composer
     run_retry composer_stall_guard sudo -u "$APP_USER" -H "$PANEL_PHP_BIN" -d "default_socket_timeout=${COMPOSER_DOWNLOAD_TIMEOUT}" "${COMPOSER_BIN:-/usr/local/bin/composer}" install --no-dev --no-interaction --prefer-dist --optimize-autoloader -d "$dir"
     progress_stop
