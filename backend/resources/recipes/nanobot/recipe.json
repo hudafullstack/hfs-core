@@ -17,7 +17,7 @@
     "icon": "nanobot",
     "popular": false,
     "catalog_order": 570,
-    "docs_url": "https://github.com/HKUDS/nanobot/blob/v0.3.5/docs/webui.md",
+    "docs_url": "https://github.com/HKUDS/nanobot/blob/v0.5.1/docs/webui.md",
     "images": {
         "app": {
             "ref": "python:3.12.16-slim-bookworm",

@@ -17,7 +17,7 @@
     "icon": "opennotebook",
     "popular": false,
     "catalog_order": 580,
-    "docs_url": "https://github.com/lfnovo/open-notebook/blob/v1.15.0/docs/1-INSTALLATION/docker-compose.md",
+    "docs_url": "https://github.com/lfnovo/open-notebook/blob/v1.16.0/docs/1-INSTALLATION/docker-compose.md",
     "images": {
         "app": {
             "ref": "lfnovo/open_notebook:1.16.0",
