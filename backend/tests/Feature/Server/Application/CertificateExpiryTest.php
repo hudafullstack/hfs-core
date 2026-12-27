@@ -69,6 +69,8 @@ it('reports a certificate whose file has gone rather than leaving it active', fu
 });
 
 it('leaves an unchanged certificate alone', function () {
+    // A second passing by itself would change `updated_at` as well.
+    $this->travelTo($this->certificate->updated_at);
     $unchanged = $this->certificate->expires_at;
 
     Process::fake(fn () => Process::result(
