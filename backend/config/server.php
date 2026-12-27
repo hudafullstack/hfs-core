@@ -1659,11 +1659,12 @@ return [
         /*
         | After `compose up`, how long the panel waits for the site to answer. The container has to be
         | running (not restarting) and something has to answer HTTP on its loopback port, any status.
-        | A first boot that runs migrations can take a minute, hence 90 s.
+        | A start after a change can run migrations or rebuild a cache: Mautic took 96 s on a server
+        | with two processors, and at 90 s its change was refused and taken back.
         */
         'readiness' => [
             // Wall-clock deadline; capped at ContainerReadinessCheck::MAX_TIMEOUT whatever is set here.
-            'timeout' => (int) env('DOCKER_READINESS_TIMEOUT', 90),
+            'timeout' => (int) env('DOCKER_READINESS_TIMEOUT', 150),
             'interval' => (int) env('DOCKER_READINESS_INTERVAL', 3),
             // How long a single-image site may keep restarting, with nothing
             // answering, before the deploy stops early. A pasted compose file

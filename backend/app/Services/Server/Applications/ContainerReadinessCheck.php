@@ -59,7 +59,7 @@ class ContainerReadinessCheck
             return;
         }
 
-        $timeout = min(self::MAX_TIMEOUT, max(1, (int) config('server.docker.readiness.timeout', 90)));
+        $timeout = min(self::MAX_TIMEOUT, max(1, (int) config('server.docker.readiness.timeout', self::MAX_TIMEOUT)));
         $interval = max(0, (int) config('server.docker.readiness.interval', 3));
         $grace = max(0, (int) config('server.docker.readiness.restart_grace', 30));
         // With no interval (the test suite) the clock may not move, so tries are counted instead.

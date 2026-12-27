@@ -223,6 +223,14 @@ it('waits against the clock, not a count of tries', function () {
         ->and($this->application->fresh()->last_failure['params']['seconds'])->toBe((int) round($waited));
 });
 
+it('waits as long as the request allows unless told otherwise', function () {
+    // Mautic rebuilds its cache whenever its container is recreated: 96 s on a small server.
+    // phpunit.xml shortens the wait for this suite, so the file's own default is read here.
+    preg_match("/env\\('DOCKER_READINESS_TIMEOUT', (\\d+)\\)/", (string) file_get_contents(config_path('server.php')), $default);
+
+    expect((int) ($default[1] ?? 0))->toBe(ContainerReadinessCheck::MAX_TIMEOUT);
+});
+
 it('caps a configured wait well under the request timeout', function () {
     config(['server.docker.readiness.timeout' => 600, 'server.docker.readiness.interval' => 3]);
     $this->freezeTime();
