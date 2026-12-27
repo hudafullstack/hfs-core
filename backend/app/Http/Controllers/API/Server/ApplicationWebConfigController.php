@@ -53,6 +53,8 @@ class ApplicationWebConfigController extends Controller
             'files' => $this->fileList($current),
             // What "Reset to default" would write, so the screen can show the difference first.
             'default_files' => $this->fileList($generated),
+            // The user's own rules, loaded by the vhost and never rewritten by the panel. Root's folder.
+            'rules_folder' => $application->siteConfPath(),
         ]]);
     }
 
