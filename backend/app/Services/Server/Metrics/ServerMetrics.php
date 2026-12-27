@@ -498,7 +498,8 @@ class ServerMetrics
      */
     private function ratesFromPreviousRead(): array
     {
-        $now = microtime(true);
+        // now(), not microtime(): a test can hold it still.
+        $now = now()->getPreciseTimestamp() / 1_000_000;
         $current = $this->counters();
         $previous = Cache::get(self::COUNTER_CACHE_KEY);
 
