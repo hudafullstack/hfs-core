@@ -39,6 +39,9 @@ beforeEach(function () {
         'shell' => '/bin/bash', 'sudo' => false,
     ]);
 
+    // Never the real GitHub: it allows 60 questions an hour, and a red test then says nothing about the code.
+    config(['server.installers.uptimekuma.releases_api' => '']);
+
     // Laravel's Process fake has no recorder in this version, so collect the
     // commands as they run — several of these assertions are about *order*.
     $this->ran = collect();
@@ -1331,6 +1334,7 @@ describe('Retry setup of an installed application', function () {
     })->with(['n8n', 'nodered']);
 
     it('clears the read-only git files of a setup that stopped halfway before it copies again', function () {
+        config(['server.installers.uptimekuma.branch' => '2.5.3']);
         $app = oneClickApp('uptimekuma');
         $app->forceFill(['steps' => ['download', 'extract'], 'status' => 'failed', 'unfinished_setup' => null])->save();
 

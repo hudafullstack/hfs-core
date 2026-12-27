@@ -1544,9 +1544,9 @@ return [
         // The first install of a Docker app (every recipe and the Container tab) pulls its images
         // inside the provisioning job, and these have no `installers.<type>.timeout`, so they would
         // get the 300 s default. This is both the job's installer allowance (`ProvisioningBudget`)
-        // and the timeout of that first `compose up`; later `up`/`pull` calls keep
-        // `command_timeout`. Stays under the queue worker's 1800 s TimeoutStopSec, so a restart
-        // still drains a running install.
+        // and the timeout of that first `compose up`, and of the one after a saved Compose file, which
+        // may bring new images too; other `up`/`pull` calls keep `command_timeout`. Stays under the
+        // queue worker's 1800 s TimeoutStopSec, so a restart still drains a running install.
         'install_timeout' => (int) env('DOCKER_INSTALL_TIMEOUT', 1200),
 
         // How long a container that restarted recently is watched before it is called a crash loop.

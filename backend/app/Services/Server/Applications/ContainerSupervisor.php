@@ -25,7 +25,7 @@ use Illuminate\Support\Str;
  */
 class ContainerSupervisor
 {
-    /** Ceiling for `ps`/`logs` queries; `up`/`pull` use `server.docker.command_timeout`. */
+    /** Ceiling for `ps`/`logs` queries; `up`/`pull` have their own ({@see apply()}, {@see compose()}). */
     public const QUERY_TIMEOUT = 30;
 
     /** Seconds for a change and, when it is refused, the way back; the request ends at 300 ({@see putBack()}). */
@@ -67,7 +67,7 @@ class ContainerSupervisor
      */
     private array $pastedServices = [];
 
-    /** `$install` marks the first install: its `up` gets `server.docker.install_timeout`. */
+    /** `$install` marks the first install, `$newImages` a changed file: `up` then gets `server.docker.install_timeout`. */
     /**
      * Write compose.yml from the validated, stored compose, and return it. Every path that is about to
      * (re)create the container with `docker compose up` calls this first.
