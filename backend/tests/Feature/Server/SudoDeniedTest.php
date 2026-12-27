@@ -29,7 +29,7 @@ function denial(string $line = 'sudo: a password is required'): FakeProcessResul
     return Process::result(errorOutput: $line."\n", exitCode: 1);
 }
 
-it('recognises the three ways sudo refuses a command', function (string $stderr) {
+it('recognises the ways sudo refuses a command', function (string $stderr) {
     Process::fake(fn () => denial($stderr));
 
     expect($this->ops->run(['useradd', '-m', 'deploy'])->denied)->toBeTrue();
@@ -38,6 +38,7 @@ it('recognises the three ways sudo refuses a command', function (string $stderr)
     'no askpass' => 'sudo: no tty present and no askpass program specified',
     'not permitted' => 'Sorry, user panel is not allowed to execute \'/usr/bin/supervisorctl update\' as root on box.',
     'not a sudoer' => 'panel is not in the sudoers file. This incident will be reported.',
+    'Ubuntu 26.04' => "sudo: I'm sorry panel. I'm afraid I can't do that",
 ]);
 
 it('is not busy, and is not retried', function () {

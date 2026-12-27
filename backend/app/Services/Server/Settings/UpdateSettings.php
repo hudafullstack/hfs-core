@@ -228,6 +228,10 @@ class UpdateSettings implements SettingGroup
         foreach ($lines as $index => $line) {
             if (str_contains($line, 'Starting unattended upgrades script')) {
                 $start = $index;
+            } elseif (preg_match('/ INFO .*\bo=Ubuntu,a=/', $line) === 1) {
+                // Ubuntu's own run writes in the server's language. The line after the marker lists the
+                // allowed origins, and those are the same in every language.
+                $start = max(0, $index - 1);
             }
         }
 

@@ -198,6 +198,22 @@ it('reports a successful unattended-upgrades run', function () {
         ->assertJsonPath('settings.updates.unattended_last_run_at', '01-08-2026 06:00:09');
 });
 
+it('judges only the last run on a server that is set to another language too', function () {
+    File::put($this->aptCheck, '');
+    fakeFacts(['unattended' => Process::result(output: implode("\n", [
+        '2026-07-30 06:00:01,001 INFO Skript für automatische Systemaktualisierung wird gestartet',
+        '2026-07-30 06:00:01,002 INFO Erlaubte Ursprünge sind: o=Ubuntu,a=noble, o=Ubuntu,a=noble-security',
+        '2026-07-30 06:00:02,002 ERROR something went wrong in a previous run',
+        '2026-08-01 06:00:01,001 INFO Skript für automatische Systemaktualisierung wird gestartet',
+        '2026-08-01 06:00:01,002 INFO Erlaubte Ursprünge sind: o=Ubuntu,a=noble, o=Ubuntu,a=noble-security',
+        '2026-08-01 06:00:09,123 INFO Alle Aktualisierungen installiert',
+    ]))]);
+
+    readSettings()
+        ->assertJsonPath('settings.updates.unattended_last_result', 'success')
+        ->assertJsonPath('settings.updates.unattended_last_run_at', '01-08-2026 06:00:09');
+});
+
 it('reads the unattended-upgrades log time on the server\'s own clock', function () {
     // The log line carries no zone. On an India server 11:30 local is 06:00 UTC; read as UTC it
     // came out 5½ hours late, so a run 3 hours old showed as "2 hours from now".

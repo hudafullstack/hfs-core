@@ -527,6 +527,8 @@ class ServerOps
                 str_contains($line, 'password is required')
                 || str_contains($line, 'no askpass program')
                 || str_contains($line, 'a terminal is required')
+                // sudo-rs, Ubuntu 26.04's sudo.
+                || str_contains($line, "i'm afraid i can't do that")
             )) {
                 return true;
             }
