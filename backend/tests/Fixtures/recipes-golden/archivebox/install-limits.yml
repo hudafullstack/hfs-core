@@ -2,7 +2,7 @@ name: sv-app-4242
 
 services:
   archivebox:
-    image: archivebox/archivebox:0.7.4
+    image: archivebox/archivebox:0.9.77
     restart: unless-stopped
     mem_limit: 640m
     cpus: 1.5
@@ -15,21 +15,23 @@ services:
     ports:
       - "127.0.0.1:20101:8000"
 
-    command: ["server", "--quick-init", "0.0.0.0:8000"]
+    command: ["server", "--init", "0.0.0.0:8000"]
     environment:
       ADMIN_USERNAME: admin
       ADMIN_PASSWORD: "655dfb69734d20c02a034c0f326b3feb"
       SECRET_KEY: "692877b8eb8e62d3594e47e6ea0e72d8"
+      BASE_URL: "https://archivebox.golden.test"
+      SERVER_SECURITY_MODE: safe-onedomain-nojsreplay
+      PERMISSIONS: private
       ALLOWED_HOSTS: "archivebox.golden.test"
       PUBLIC_INDEX: "False"
-      PUBLIC_SNAPSHOTS: "False"
       PUBLIC_ADD_VIEW: "False"
 
     volumes:
       - sv-app-4242_data:/data
 
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H 'Host: archivebox.golden.test' http://127.0.0.1:8000/admin/login/"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null -H 'Host: archivebox.golden.test' http://127.0.0.1:8000/health/"]
       interval: 15s
       timeout: 10s
       retries: 5
