@@ -81,7 +81,7 @@ PHP;
  */
 function runConfigureRedis(string $conf, ?string $panelEnv = null): array
 {
-    $dir = sys_get_temp_dir().'/installer-redis-'.bin2hex(random_bytes(4));
+    $dir = sys_get_temp_dir().'/installer-redis-'.getmypid().'-'.bin2hex(random_bytes(4));
     mkdir($dir.'/app/backend', 0777, true);
     file_put_contents($dir.'/redis.conf', $conf);
     if ($panelEnv !== null) {
@@ -122,7 +122,7 @@ function fakePing(string $dir, ?string $password): string
 }
 
 afterEach(function () {
-    foreach (glob(sys_get_temp_dir().'/installer-redis-*') ?: [] as $dir) {
+    foreach (glob(sys_get_temp_dir().'/installer-redis-'.getmypid().'-*') ?: [] as $dir) {
         exec('rm -rf '.escapeshellarg($dir));
     }
 });
@@ -135,7 +135,7 @@ function nopassRedisConf(): string
 
 describe('the default user\'s ACL line', function () {
     it('is read the way Redis applies it, left to right', function (string $conf, string $expected) {
-        $dir = sys_get_temp_dir().'/installer-redis-'.bin2hex(random_bytes(4));
+        $dir = sys_get_temp_dir().'/installer-redis-'.getmypid().'-'.bin2hex(random_bytes(4));
         mkdir($dir);
         file_put_contents($dir.'/redis.conf', $conf);
 
@@ -252,7 +252,7 @@ describe('configure_redis', function () {
 
 describe('the proof a password works', function () {
     it('counts only an authenticated PONG with no AUTH failure, and a refused PING without one', function (string $withPassword, string $without, bool $works) {
-        $dir = sys_get_temp_dir().'/installer-redis-'.bin2hex(random_bytes(4));
+        $dir = sys_get_temp_dir().'/installer-redis-'.getmypid().'-'.bin2hex(random_bytes(4));
         mkdir($dir.'/bin', 0777, true);
         file_put_contents($dir.'/bin/redis-cli', "#!/bin/sh\nif [ -n \"\${REDISCLI_AUTH:-}\" ]; then printf '%b' ".escapeshellarg($withPassword)."; else printf '%b' ".escapeshellarg($without)."; fi\n");
         chmod($dir.'/bin/redis-cli', 0755);

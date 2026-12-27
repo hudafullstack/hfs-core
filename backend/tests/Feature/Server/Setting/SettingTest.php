@@ -927,6 +927,7 @@ describe('a scheduled restart', function () {
     it('answers when it will happen, from the server\'s own clock', function () {
         // `when` is "+60". A client turning that into a time with its own clock is wrong by however
         // far the two have drifted, and `shutdown` obeys the server's clock, so the server answers.
+        $this->freezeTime();
         fakeSettings();
 
         $response = $this->withHeader('Authorization', "Bearer {$this->token}")

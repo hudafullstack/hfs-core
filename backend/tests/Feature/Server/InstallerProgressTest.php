@@ -251,7 +251,8 @@ describe('wait_for_apt_lock', function () {
     it('says Ubuntu is installing its updates, once every 15 s, and when it is done', function () {
         $run = lockWait(8, '/usr/bin/python3 /usr/bin/unattended-upgrade, PID 2207');
 
-        expect($run['out'])->toBe(implode("\n", [
+        // bash counts the real seconds on top, so a slow moment adds one or two.
+        expect(preg_replace('/\((3[5-9]) s\)/', '(35 s)', $run['out']))->toBe(implode("\n", [
             '     → Ubuntu is installing its own security updates (normal on a new server).',
             '       Waiting up to 15 minutes for it to finish...',
             '       Ubuntu is installing its own security updates (normal on a new server). Waiting… 15 s so far',

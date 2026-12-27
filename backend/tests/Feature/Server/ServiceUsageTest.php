@@ -109,20 +109,17 @@ it('reports no cpu percentage on the first read, rather than a wrong one', funct
 });
 
 it('computes the cpu percentage from the change since the previous read', function () {
+    $this->freezeTime();
     servicesFor();
     Process::fake(['*' => Process::result(output: unitState(['CPUUsageNSec' => '10000000000']))]);
     fetchServices();
 
-    // Rewind the stored sample by exactly 10 seconds, then report 2 more
-    // seconds of CPU: 2s of CPU over 10s of wall clock = 20% of one core.
-    $key = 'service-usage:nginx';
-    $sample = Cache::get($key);
-    Cache::put($key, ['nsec' => $sample['nsec'], 'at' => $sample['at'] - 10], 300);
+    // Ten seconds later, 2 more seconds of CPU: 20% of one core.
+    $this->travel(10)->seconds();
 
     Process::fake(['*' => Process::result(output: unitState(['CPUUsageNSec' => '12000000000']))]);
 
-    // The wall clock keeps running between the two reads, so a slow machine reads a hair under 20.
-    expect(fetchServices()['usage']['cpu_percent'])->toEqualWithDelta(20.0, 0.5);
+    expect(fetchServices()['usage']['cpu_percent'])->toEqual(20.0);
 });
 
 it('ignores a counter that went backwards, which means the service restarted', function () {

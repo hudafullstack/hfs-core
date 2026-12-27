@@ -99,7 +99,8 @@ class ServiceUsage
     private function cpuPercent(string $unit, int $cpuNsec): ?float
     {
         $key = "service-usage:{$unit}";
-        $now = microtime(true);
+        // now(), not microtime(): a test can hold it still.
+        $now = now()->getPreciseTimestamp() / 1_000_000;
         $previous = Cache::get($key);
 
         Cache::put($key, ['nsec' => $cpuNsec, 'at' => $now], (int) config('server.usage_sample_ttl', 300));
