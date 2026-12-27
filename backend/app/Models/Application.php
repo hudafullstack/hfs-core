@@ -50,7 +50,10 @@ class Application extends Model
     {
         // Active once: from now on nothing may set the site up from scratch again ({@see SetupReset}).
         static::saving(function (Application $application): void {
-            if ($application->status === ApplicationStatus::Active) {
+            /** @var ApplicationStatus|null $status The model casts this column to the enum. */
+            $status = $application->status;
+
+            if ($status === ApplicationStatus::Active) {
                 $application->unfinished_setup = null;
             }
         });

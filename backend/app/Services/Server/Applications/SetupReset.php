@@ -8,6 +8,7 @@ use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Exceptions\Server\ServerOperationException;
 use App\Models\Application;
 use App\Models\Database;
+use App\Models\SystemUser;
 use App\Services\Server\ServerOps;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -42,7 +43,7 @@ class SetupReset
     public function allowed(Application $application): bool
     {
         return $application->unfinished_setup !== null
-            && $application->status !== ApplicationStatus::Active
+            && $this->status($application) !== ApplicationStatus::Active
             && $application->serving_profile !== 'docker'
             && $this->installers->hasInstaller((string) $application->site_type)
             && (array) $application->steps !== []
@@ -56,11 +57,28 @@ class SetupReset
      */
     public function deletes(Application $application): ?array
     {
-        if ($application->status !== ApplicationStatus::Failed || ! $this->allowed($application)) {
+        if ($this->status($application) !== ApplicationStatus::Failed || ! $this->allowed($application)) {
             return null;
         }
 
-        return isset($application->unfinished_setup['database_id']) ? ['files', 'database'] : ['files'];
+        return $this->databaseId($application) === null ? ['files'] : ['files', 'database'];
+    }
+
+    private function status(Application $application): ?ApplicationStatus
+    {
+        /** @var ApplicationStatus|null $status The model casts this column to the enum. */
+        $status = $application->status;
+
+        return $status;
+    }
+
+    /** The database this setup created, if it got that far. */
+    private function databaseId(Application $application): ?int
+    {
+        /** @var array{database_id?: int}|null $setup The model casts this column to an array. */
+        $setup = $application->unfinished_setup;
+
+        return $setup['database_id'] ?? null;
     }
 
     /**
@@ -82,7 +100,7 @@ class SetupReset
     private function deleteDatabase(Application $application): void
     {
         $database = Database::query()
-            ->whereKey($application->unfinished_setup['database_id'] ?? 0)
+            ->whereKey($this->databaseId($application) ?? 0)
             ->where('application_id', $application->id)
             ->first();
 
@@ -116,7 +134,9 @@ class SetupReset
      */
     private function emptyFolder(Application $application, string $path): void
     {
-        $user = $application->systemUser?->username;
+        /** @var SystemUser|null $owner */
+        $owner = $application->systemUser;
+        $user = $owner?->username;
 
         if ($user === null) {
             return;

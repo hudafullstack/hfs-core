@@ -5,6 +5,7 @@ namespace App\Services\Server\Applications;
 use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\Application;
 use App\Services\Server\ServerOps;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
@@ -37,6 +38,9 @@ class ContainerReadinessCheck
      */
     public const MAX_TIMEOUT = 150;
 
+    /** The least it looks when it is told to end by a time that is nearly here ({@see verify()}). */
+    public const LEAST = 15;
+
     public function __construct(private ServerOps $serverOps) {}
 
     /**
@@ -49,9 +53,12 @@ class ContainerReadinessCheck
      * answering, and in a pasted file never before the deadline (a service may exit once while its
      * database starts). The restart is still what the failure names.
      *
+     * `$until` ends the wait earlier, for the way back after a refused change
+     * ({@see ContainerSupervisor::putBack()}).
+     *
      * @throws ProvisioningFailedException
      */
-    public function verify(Application $application, string $documentRoot, ContainerSupervisor $containers): void
+    public function verify(Application $application, string $documentRoot, ContainerSupervisor $containers, ?CarbonInterface $until = null): void
     {
         $port = (int) $application->app_port;
 
@@ -70,6 +77,11 @@ class ContainerReadinessCheck
 
         $started = now();
         $deadline = $started->copy()->addSeconds($timeout);
+
+        if ($until !== null) {
+            $deadline = $deadline->min($started->copy()->addSeconds(self::LEAST)->max($until));
+        }
+
         $loopingSince = null;
         $looping = false;
 

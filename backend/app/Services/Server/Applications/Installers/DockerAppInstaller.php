@@ -149,6 +149,8 @@ class DockerAppInstaller implements SiteInstaller
             return;
         }
 
+        $began = now();
+        $before = $application->only(['container_status', 'last_failure']);
         $application->forceFill(['compose' => $rendered])->save();
 
         try {
@@ -158,7 +160,7 @@ class DockerAppInstaller implements SiteInstaller
                 // Restore the bytes that were actually serving, not a database
                 // render that may already have drifted from them.
                 $application->forceFill(['compose' => $published])->save();
-                $this->containers->apply($application, $root);
+                $this->containers->putBack($application, $root, $began, $before);
             } catch (Throwable) {
                 // Preserve the original publish failure and its reference.
             } finally {

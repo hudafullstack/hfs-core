@@ -797,3 +797,46 @@ describe('a container whose port is not HTTP', function () {
             ->and(collect($ran)->contains(fn ($args) => $args[0] === 'curl'))->toBeTrue();
     });
 });
+
+describe('the way back after a refused change', function () {
+    beforeEach(function () {
+        config(['server.docker.readiness.timeout' => 150, 'server.docker.readiness.interval' => 3]);
+        $this->freezeTime();
+        Sleep::fake(syncWithCarbon: true);
+        $this->application->forceFill(['container_status' => 'running'])->save();
+
+        // How long the way back waited, when the change had taken `$used` seconds until then.
+        $this->putBack = function (int $used): int {
+            $began = now();
+            $this->travel($used)->seconds();
+            $from = now();
+
+            expect(fn () => app(ContainerSupervisor::class)->putBack(
+                $this->application, '/home/memos/memos/public_html', $began, ['container_status' => 'running', 'last_failure' => null],
+            ))->toThrow(ProvisioningFailedException::class);
+
+            return (int) $from->diffInSeconds(now());
+        };
+    });
+
+    it('waits only for what is left of the request, and keeps the state the site had', function (int $used, int $waited) {
+        fakeReadinessBox(['curl' => '000']);
+
+        expect(($this->putBack)($used))->toBe($waited)
+            ->and($this->application->fresh()->only(['container_status', 'last_failure']))->toBe(['container_status' => 'running', 'last_failure' => null]);
+    })->with(['after a slow change' => [180, 70], 'when nothing is left' => [400, ContainerReadinessCheck::LEAST]]);
+
+    it('records what it saw when it had the full time', function () {
+        fakeReadinessBox(['curl' => '000']);
+
+        expect(($this->putBack)(5))->toBe(150)
+            ->and($this->application->fresh()->container_status)->toBe('not_answering');
+    });
+
+    it('records a container that exits, however short the wait', function () {
+        fakeReadinessBox(['curl' => '000', 'running' => false]);
+        ($this->putBack)(180);
+
+        expect($this->application->fresh()->container_status)->toBe('exited');
+    });
+});

@@ -9,6 +9,7 @@ use App\Services\ActivityLogger;
 use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\Applications\ContainerSupervisor;
 use App\Services\Server\WebServers\WebServerManager;
+use Carbon\CarbonInterface;
 
 /**
  * Replace a container site's compose file and bring it up on the new one.
@@ -38,6 +39,8 @@ class UpdateContainerCompose
         // regenerates it from the fields.
         $previous = (string) $application->compose;
         $previousPort = $application->app_port;
+        $before = $application->only(['container_status', 'last_failure']);
+        $began = now();
 
         // Exactly one trailing newline (`TrimStrings` strips the editor's); stored as it will be
         // shown back so the editor does not seem to change the file on load.
@@ -59,7 +62,7 @@ class UpdateContainerCompose
         try {
             $this->containers->apply($application, $documentRoot);
         } catch (ProvisioningFailedException $e) {
-            $this->rollBack($application, $documentRoot, $compose, $previous, $previousPort, vhost: false);
+            $this->rollBack($application, $documentRoot, $compose, $previous, $previousPort, $before, $began, vhost: false);
 
             throw $e;
         }
@@ -87,7 +90,7 @@ class UpdateContainerCompose
                 $result = $run();
 
                 if ($result->failed()) {
-                    $this->rollBack($application, $documentRoot, $compose, $previous, $previousPort, vhost: true);
+                    $this->rollBack($application, $documentRoot, $compose, $previous, $previousPort, $before, $began, vhost: true);
 
                     throw new ProvisioningFailedException($step, $result->reference);
                 }
@@ -104,6 +107,8 @@ class UpdateContainerCompose
      * rewritten for the new port.
      *
      * Best effort: if the rollback fails, the original error is still the one to report.
+     *
+     * @param  array{container_status: ?string, last_failure: mixed}  $before
      */
     private function rollBack(
         Application $application,
@@ -111,13 +116,15 @@ class UpdateContainerCompose
         string $compose,
         string $previous,
         mixed $previousPort,
+        array $before,
+        CarbonInterface $began,
         bool $vhost,
     ): void {
         $application->forceFill(['compose' => $previous, 'app_port' => $previousPort])->save();
         $restored = $application->fresh(['systemUser']);
 
         try {
-            $this->containers->apply($restored, $documentRoot);
+            $this->containers->putBack($restored, $documentRoot, $began, $before);
         } catch (ProvisioningFailedException) {
             // Intentionally swallowed: best effort.
         }
