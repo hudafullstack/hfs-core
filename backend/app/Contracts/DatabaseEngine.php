@@ -126,6 +126,14 @@ interface DatabaseEngine
      */
     public function tables(string $database): array;
 
+    /**
+     * The same, or null when the list could not be read. For a decision that hangs on "there is nothing
+     * in it": a failed read is not that.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    public function readTables(string $database): ?array;
+
     /*
      * No `optimize()`/`repair()` on purpose: `REPAIR TABLE` does nothing on InnoDB (MariaDB
      * answers with a note and exits 0), and `OPTIMIZE TABLE` is a whole-table rebuild. A method

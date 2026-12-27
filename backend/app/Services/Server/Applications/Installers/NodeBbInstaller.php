@@ -4,8 +4,12 @@ namespace App\Services\Server\Applications\Installers;
 
 use App\Exceptions\Server\Application\ProvisioningFailedException;
 use App\Models\Application;
+use App\Models\Database;
 use App\Services\Server\Applications\BuildMemoryBudget;
+use App\Services\Server\Applications\SetupReset;
+use App\Services\Server\Databases\DatabaseManager;
 use App\Services\Server\ServerOpsResult;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
@@ -57,39 +61,85 @@ class NodeBbInstaller extends AbstractNodeInstaller
     }
 
     /**
+     * A config.json with a secret, and something in the forum's database. A setup that stopped halfway in
+     * this release never gets here: {@see SetupReset} has emptied both by then.
+     */
+    public function alreadyInstalled(Application $application): bool
+    {
+        $path = $application->documentRoot().'/config.json';
+
+        if (! $this->hasFile($application, $path)) {
+            return false;
+        }
+
+        $read = $this->serverOps->run(['cat', '--', $path], [
+            'feature' => 'application', 'op' => 'installer.read_config', 'application' => $application->id,
+        ]);
+
+        if ($read->failed()) {
+            throw new ProvisioningFailedException('configure', $read->reference);
+        }
+
+        /** @var Database|null $database */
+        $database = $application->databases()->first();
+
+        if ($database === null || blank(json_decode($read->output(), true)['secret'] ?? null)) {
+            return false;
+        }
+
+        $tables = app(DatabaseManager::class)->engine((string) $database->engine)->readTables((string) $database->name);
+
+        // Not known, also when the server answers something else: only this database's own list says empty.
+        if ($tables === null) {
+            $reference = (string) Str::uuid();
+            Log::channel('server-ops')->error('retry stopped: the database server did not say whether the forum is installed', [
+                'feature' => 'application', 'op' => 'installer.already_installed', 'application' => $application->id, 'reference' => $reference,
+            ]);
+
+            throw new ProvisioningFailedException('create_database', $reference);
+        }
+
+        return $tables !== [];
+    }
+
+    /**
      * @param  array<string, mixed>  $context
      */
     public function install(Application $application, string $documentRoot, array $context): void
     {
         $settings = $application->installSettings();
 
-        $this->cloneInto(
-            $application,
-            (string) config('server.installers.nodebb.repository'),
-            (string) config('server.installers.nodebb.branch'),
-            $documentRoot,
-        );
+        // Installed by an earlier attempt: the forum may hold posts, and its config.json the secret its
+        // sessions are signed with. Only what follows is done again.
+        if (! $this->progress->installed()) {
+            $this->cloneInto(
+                $application,
+                (string) config('server.installers.nodebb.repository'),
+                (string) config('server.installers.nodebb.branch'),
+                $documentRoot,
+            );
 
-        $config = $this->config($application, $documentRoot, $context);
+            $config = $this->config($application, $documentRoot, $context);
 
-        $this->writeSecretFile($application, "{$documentRoot}/config.json", $config);
+            $this->writeSecretFile($application, "{$documentRoot}/config.json", $config);
 
-        // `nodebb setup` installs the dependencies itself. The answers travel in a 0600 file (they
-        // include the admin and database passwords).
-        //
-        // **The names matter:** `checkSetupFlagEnv()` in NodeBB's `src/install.js` tests a hardcoded
-        // map (`NODEBB_ADMIN_USERNAME` → `admin:username`, ...) and ignores every other name. With
-        // wrong names setup fails its required-values check but exits 0, leaving a forum with no
-        // `config` document ("Failed to lookup view!" on every request).
-        // `admin:password:confirm` is not passed: NodeBB derives it, and no env name maps to it.
-        //
-        // Upstream also accepts the answers as positional JSON, deliberately not used: a command
-        // line is readable in `/proc/<pid>/cmdline` (the exposure `runWithSecretEnv` avoids).
-        $this->runWithSecretEnv('install_app', $application, ['./nodebb', 'setup'], $documentRoot, [
-            'NODEBB_ADMIN_USERNAME' => (string) ($settings['admin_username'] ?? 'admin'),
-            'NODEBB_ADMIN_EMAIL' => (string) ($settings['admin_email'] ?? ''),
-            'NODEBB_ADMIN_PASSWORD' => (string) ($settings['admin_password'] ?? ''),
-        ]);
+            // `nodebb setup` installs the dependencies itself. The answers travel in a 0600 file (they
+            // include the admin and database passwords).
+            //
+            // **The names matter:** `checkSetupFlagEnv()` in NodeBB's `src/install.js` tests a hardcoded
+            // map (`NODEBB_ADMIN_USERNAME` → `admin:username`, ...) and ignores every other name. With
+            // wrong names setup fails its required-values check but exits 0, leaving a forum with no
+            // `config` document ("Failed to lookup view!" on every request).
+            // `admin:password:confirm` is not passed: NodeBB derives it, and no env name maps to it.
+            //
+            // Upstream also accepts the answers as positional JSON, deliberately not used: a command
+            // line is readable in `/proc/<pid>/cmdline` (the exposure `runWithSecretEnv` avoids).
+            $this->runWithSecretEnv('install_app', $application, ['./nodebb', 'setup'], $documentRoot, [
+                'NODEBB_ADMIN_USERNAME' => (string) ($settings['admin_username'] ?? 'admin'),
+                'NODEBB_ADMIN_EMAIL' => (string) ($settings['admin_email'] ?? ''),
+                'NODEBB_ADMIN_PASSWORD' => (string) ($settings['admin_password'] ?? ''),
+            ]);
+        }
 
         // Setup rewrote config.json; the panel's URL and port must survive it or the site answers on
         // 4567. **Patched, not replaced:** overwriting it discards whatever `setup` added, and the

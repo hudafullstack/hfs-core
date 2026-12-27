@@ -589,6 +589,11 @@ class PgsqlEngine implements DatabaseEngine, ListensRemotely
 
     public function tables(string $database): array
     {
+        return $this->readTables($database) ?? [];
+    }
+
+    public function readTables(string $database): ?array
+    {
         // Runs inside the database being inspected (catalogs are per-database). `n_live_tup` is
         // an estimate: counting every table's rows to draw a list would be a scan per table.
         $result = $this->runIn($database,
@@ -597,7 +602,7 @@ class PgsqlEngine implements DatabaseEngine, ListensRemotely
         );
 
         if ($result->failed()) {
-            return [];
+            return null;
         }
 
         $tables = [];

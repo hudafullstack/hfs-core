@@ -30,8 +30,9 @@ class ProvisionProgress
      * Begin recording for an application, discarding any previous run. The empty list is
      * persisted at once so a retry does not show the old attempt's progress.
      *
-     * Except `install_app` of a PHP site: once its application is installed, no later attempt
-     * undoes that. {@see installed()}, {@see Application::setupLeftOpen()}
+     * Except `install_app` where a retry goes on after it ({@see keepsInstalled()}): once the
+     * application is installed, no later attempt undoes that. {@see installed()},
+     * {@see Application::setupLeftOpen()}
      */
     public function open(Application $application): void
     {
@@ -46,11 +47,22 @@ class ProvisionProgress
             $application->syncOriginalAttribute('unfinished_setup');
         }
 
-        $this->steps = $application->serving_profile === 'php' && in_array('install_app', (array) $application->steps, true)
+        $this->steps = $this->keepsInstalled($application) && in_array('install_app', (array) $application->steps, true)
             ? ['install_app']
             : [];
 
         $this->persist();
+    }
+
+    /**
+     * PHP sites, and the Node applications that are a git checkout with a setup of their own. Not n8n
+     * and Node-RED: they are one npm package, installed again from an empty `node_modules`, and
+     * their `install_app` is recorded before npm has finished.
+     */
+    private function keepsInstalled(Application $application): bool
+    {
+        return $application->serving_profile === 'php'
+            || in_array($application->site_type, ['nodebb', 'uptimekuma'], true);
     }
 
     /**

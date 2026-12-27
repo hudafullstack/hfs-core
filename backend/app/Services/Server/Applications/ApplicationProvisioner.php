@@ -159,6 +159,11 @@ class ApplicationProvisioner
         $user = $application->systemUser;
         $documentRoot = $this->documentRoot($application);
 
+        // Before the steps are emptied: a retry that got no answer must ask again the next time.
+        if (! $skipInstaller) {
+            $this->installers->recognise($application);
+        }
+
         $this->progress->open($application);
 
         // Before anything is created, because everything that follows assumes this account exists:

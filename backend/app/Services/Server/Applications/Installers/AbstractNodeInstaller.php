@@ -54,6 +54,35 @@ abstract class AbstractNodeInstaller extends AbstractSiteInstaller
     abstract public function startCommand(Application $application, string $documentRoot): ?string;
 
     /**
+     * Is the application set up on the server, whatever the panel remembers? Asked on a retry, where the
+     * answer decides whether its setup runs again.
+     *
+     * @throws ProvisioningFailedException when the server gives no answer
+     */
+    public function alreadyInstalled(Application $application): bool
+    {
+        return false;
+    }
+
+    /**
+     * Does this file exist and hold something? Only "no" when `test` said so.
+     *
+     * @throws ProvisioningFailedException
+     */
+    protected function hasFile(Application $application, string $path): bool
+    {
+        $result = $this->serverOps->run(['test', '-s', $path], [
+            'feature' => 'application', 'op' => 'installer.already_installed', 'application' => $application->id,
+        ], timeout: 15, expectedExitCodes: [1]);
+
+        if (! $result->ok && $result->exitCode() !== 1) {
+            throw new ProvisioningFailedException('configure', $result->reference);
+        }
+
+        return $result->ok;
+    }
+
+    /**
      * Where the site's Node lives, or null when it pinned no version.
      */
     protected function nodeDir(Application $application): ?string
@@ -246,6 +275,9 @@ abstract class AbstractNodeInstaller extends AbstractSiteInstaller
         $this->run('download', [
             'git', 'clone', '--depth', '1', '--branch', $branch, $repository, $work,
         ], $application);
+
+        // git's own files are read-only, so `cp` cannot write over those of an earlier attempt.
+        $this->run('extract', ['rm', '-rf', $documentRoot.'/.git'], $application);
 
         // Drop the placeholder: this app never serves files from the web root.
         $this->run('extract', ['rm', '-f', $documentRoot.'/index.html', $documentRoot.'/index.php'], $application);
