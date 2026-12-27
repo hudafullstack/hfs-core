@@ -9,6 +9,8 @@ use App\Models\SystemUser;
 use App\Models\User;
 use App\Observers\AppShellMapObserver;
 use App\Services\Admin\ApiErrorLogWriter;
+use App\Services\CrashReports\CrashReporter;
+use App\Services\CrashReports\FailedCommands;
 use App\Services\Panel\WorkerLock;
 use App\Services\Recipes\RecipeRegistry;
 use App\Services\Runtime\InstallTracker;
@@ -56,6 +58,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\Request;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
@@ -117,6 +120,10 @@ class AppServiceProvider extends ServiceProvider
         // A cron list asks every row which PHP it runs; read the server default once per request.
         $this->app->scoped(CronPhpBinary::class);
 
+        // One for the whole process: they remember what has been told already, and which command failed.
+        $this->app->singleton(CrashReporter::class);
+        $this->app->singleton(FailedCommands::class);
+
         // One progress recorder per job, shared by the provisioner and the installer it calls
         // (two instances would each keep half the steps).
         $this->app->scoped(ProvisionProgress::class);
@@ -152,7 +159,12 @@ class AppServiceProvider extends ServiceProvider
         // Background failures for the admin Error Log screen (it reads the server-ops log).
         Queue::failing(function (JobFailed $event): void {
             app(ApiErrorLogWriter::class)->recordBackground('job.failed', $event->job->resolveName(), $event->exception);
+            app(CrashReporter::class)->jobFailed($event->job->resolveName(), $event->exception);
         });
+
+        // So that an error reported in the middle of a job is known to come from it.
+        Queue::before(fn (JobProcessing $event) => app(CrashReporter::class)->jobStarted($event->job->resolveName()));
+        Queue::after(fn () => app(CrashReporter::class)->jobEnded());
 
         // The queue worker and the script that restarts databases after Ubuntu's updates take turns.
         app(WorkerLock::class)->listen(app('events'));
@@ -166,6 +178,7 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(ScheduledTaskFinished::class, function (ScheduledTaskFinished $event): void {
             if (($event->task->exitCode ?? 0) !== 0) {
                 app(ApiErrorLogWriter::class)->recordBackground('schedule.failed', (string) ($event->task->description ?: $event->task->command), exitCode: (int) $event->task->exitCode);
+                app(CrashReporter::class)->scheduledCommandStopped((string) $event->task->command, (int) $event->task->exitCode);
             }
         });
 

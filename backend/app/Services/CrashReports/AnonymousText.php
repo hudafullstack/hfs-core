@@ -1,0 +1,390 @@
+<?php
+
+namespace App\Services\CrashReports;
+
+use App\Support\CommandRedactor;
+
+/**
+ * An error text without anything that says whose server it is from.
+ *
+ * Several nets, one behind the other, because none is enough alone: credentials by their shape
+ * (CommandRedactor), the names the panel knows ({@see KnownNames}), everything that looks like an address,
+ * a link or a path, and every quoted value. A quoted word stays only when it is ours: a class, a system
+ * package, or a word that stands in the code at the place of the error. When in doubt the word goes: a
+ * vaguer report costs us time, a name that left can't be taken back.
+ */
+class AnonymousText
+{
+    /** Where packages and programs come from: the whole link says what could not be fetched. */
+    private const DOWNLOADS = [
+        'packages.sury.org', 'archive.ubuntu.com', 'security.ubuntu.com', 'ports.ubuntu.com', 'keyserver.ubuntu.com', 'esm.ubuntu.com', 'deb.nodesource.com', 'nodejs.org',
+        'registry.npmjs.org', 'repo.packagist.org', 'packagist.org', 'getcomposer.org', 'api.wordpress.org', 'downloads.wordpress.org', 'wordpress.org', 'downloads.joomla.org',
+        'download.nextcloud.com', 'packaging.moodle.org', 'download.moodle.org', 'repo.mysql.com', 'repo.mongodb.org', 'www.mongodb.org', 'pgp.mongodb.com', 'apt.postgresql.org',
+        'download.docker.com', 'repo.litespeed.sh', 'rpms.litespeedtech.com', 'www.php.net', 'curl.se', 'curl.haxx.se', 'react.dev', 'nextjs.org',
+    ];
+
+    /** Services whose links hold names of the customer (a repository, an image, an account): only the host stays. */
+    private const SERVICES = [
+        'github.com', 'api.github.com', 'codeload.github.com', 'raw.githubusercontent.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com',
+        'gitlab.com', 'bitbucket.org', 'api.bitbucket.org', 'docker.io', 'registry-1.docker.io', 'auth.docker.io', 'index.docker.io', 'production.cloudflare.docker.com', 'ghcr.io', 'quay.io', 'mcr.microsoft.com',
+        'acme-v02.api.letsencrypt.org', 'acme-staging-v02.api.letsencrypt.org', 'www.googleapis.com', 'oauth2.googleapis.com', 'accounts.google.com', 'api.cloudflare.com',
+    ];
+
+    /** Packages, programs and services of the system, with the endings they have. `php-shop` is none of them. */
+    private const SYSTEM = '~\A(?:lib[a-z0-9]+|php|lsphp|nginx|apache2|httpd|mysqld?|mariadbd?|postgres(?:ql)?|mongod?|mongodb|mongosh|redis|node|nodejs|npm|npx|composer|certbot|fail2ban|ufw|iptables|docker|containerd|supervisord?|systemd|cron|sshd?|sudo|apt|dpkg|python3|curl|wget|git|tar|zip|unzip|openssl|openlitespeed|lsws|postfix|logrotate|rsyslog|unattended|update|needrestart|linux|ubuntu|panel)'
+        .'(?:\d[\d.]*)?(?:[-_](?:server|client|common|core|cli|fpm|cgi|dev|doc|bin|utils|tools|plugin|compose|ce|buildx|compose-plugin|mysql|pgsql|sqlite3?|redis|curl|gd|mbstring|xml|zip|intl|bcmath|soap|imagick|opcache|mongodb|memcached|ldap|imap|igbinary|msgpack|apcu|xdebug|mod|php\d[\d.]*|get|cache|query|upgrades?|notifier|frontend|queue|image|generic|headers|\d[\d.]*))*'
+        .'(?:\.(?:service|socket|timer|target|slice|sock|conf|cnf|ini|pid|log|list|sources|deb|gpg|asc|so|d))?\z~i';
+
+    /** Endings of files, so that `invoice.pdf` is told from a domain. */
+    private const FILE_ENDINGS = 'php|phtml|js|mjs|cjs|jsx|ts|tsx|css|scss|html?|json|xml|ya?ml|toml|ini|conf|cnf|env|lock|log|txt|md|csv|sql|sqlite|db|gz|tgz|bz2|xz|zst|tar|zip|rar|7z|pem|crt|cer|key|csr|pub|sock|pid|service|socket|timer|target|so|sh|py|rb|pl|go|rs|java|jar|pdf|docx?|xlsx?|pptx?|png|jpe?g|gif|svg|webp|ico|mp[34]|mov|woff2?|bak|old|orig|tmp|swp|htaccess|htpasswd|tpl|list|deb';
+
+    /** Folders and files every such server has, beside those in the panel's own settings. */
+    private const FOLDERS = [
+        'proc', 'dev', 'sys', 'mnt', 'media', 'srv', 'root', 'boot', 'lib64', 'share', 'cache', 'spool', 'lock', 'lock-frontend', 'lists', 'partial', 'archives', 'dpkg', 'status', 'info',
+        'www', 'public_html', 'htdocs', 'public', 'current', 'releases', 'shared', 'storage', 'app', 'framework', 'views', 'vendor', 'node_modules', 'bootstrap', 'config', 'database', 'resources', 'routes',
+        'wp-content', 'wp-admin', 'wp-includes', 'plugins', 'themes', 'uploads', 'wp-config.php', 'index.php', 'index.html', 'composer.json', 'composer.lock', 'package.json', 'package-lock.json', 'artisan', '.env', '.git',
+        '.ssh', 'authorized_keys', '.cache', '.npm', '.next', 'standalone', 'static', 'chunks', 'server', 'frontend', 'compose.yml', 'docker-compose.yml', 'compose.panel.yml', 'database.sqlite', 'docker', 'containers', 'volumes', 'overlay2', 'containerd',
+        'archive', 'accounts', 'fullchain.pem', 'privkey.pem', 'cert.pem', 'chain.pem', 'mods-enabled', 'mods-available', 'snippets', 'modules', 'modules-enabled', 'pool.d', 'cli', 'cgi', 'php.ini', 'www.conf', 'my.cnf', 'sources', 'preferences.d',
+        'null', 'stdin', 'stdout', 'stderr', 'fd', 'cgroup', 'meminfo', 'self', 'net', 'multi-user.target.wants', '8g-firewall.conf', 'ai-bot-blocker.conf', 'rewrites', 'openlitespeed', 'apache', 'nginx',
+    ];
+
+    /** Words in brackets or quotes that are no values. */
+    private const PLAIN = ['emerg', 'alert', 'crit', 'error', 'warn', 'warning', 'notice', 'info', 'debug', 'yes', 'no', 'true', 'false', 'null', 'localhost', 'root', 'www-data', 'utf8', 'utf8mb4', 'get', 'post', 'put', 'patch', 'delete', 'string', 'int', 'array', 'object', 'main'];
+
+    /** @var list<string> pieces that are done, so that no later net touches them */
+    private array $held = [];
+
+    /** @var array<string, true>|null */
+    private ?array $folders = null;
+
+    /** @var array<string, string>|null */
+    private ?array $names = null;
+
+    private float $namesReadAt = 0;
+
+    private string $code = '';
+
+    public function __construct(private KnownNames $knownNames) {}
+
+    /**
+     * @param  string  $code  text of our own (the source around the error, an SQL statement with question
+     *                        marks): a quoted word that stands in it is ours, not a value
+     * @param  list<string>  $values  more that must go, such as the arguments of a failed command
+     */
+    public function clean(string $text, int $limit = 500, string $code = '', array $values = []): string
+    {
+        $this->code = $code;
+        $text = $this->begin($text, 8 * $limit);
+
+        foreach (['credentials', 'links', 'accounts'] as $net) {
+            $text = $this->{$net}($text);
+        }
+
+        $text = $this->names($text, $values);
+
+        foreach (['addresses', 'paths', 'dotted', 'quoted', 'random'] as $net) {
+            $text = $this->{$net}($text);
+        }
+
+        return $this->end($text, $limit);
+    }
+
+    /**
+     * What one of the panel's own scripts printed. It has no words of customers except the ones the nets
+     * below catch, so file names, packages and steps stay: they are what we need to read.
+     */
+    public function cleanLog(string $log, int $limit): string
+    {
+        $this->code = '';
+        // The end tells why it stopped.
+        $text = $this->begin(mb_substr($log, -4 * $limit), 4 * $limit);
+        // Laravel prints a failed statement with its values.
+        $text = preg_replace('/\(Connection: [^\n]*/', '(…)', $text) ?? '';
+
+        foreach (['credentials', 'links', 'accounts'] as $net) {
+            $text = $this->{$net}($text);
+        }
+
+        $text = $this->addresses($this->names($text, []));
+        $text = $this->replace('~(?<![\w/])/(?:home|srv|mnt|media)/\S+~u', $text, fn (array $m): string => $this->path($m[0]));
+        $text = $this->end($text, PHP_INT_MAX);
+
+        return mb_strlen($text) > $limit ? '…'.mb_substr($text, -$limit) : $text;
+    }
+
+    /** Whether the text is a name from our code or of the system, and not a value from this server. */
+    public function isOurs(string $word): bool
+    {
+        $word = trim($word);
+
+        return $word === ''
+            || preg_match('/\A[\d.,:;%\s\x01\x02()+-]*\z/', $word) === 1
+            || in_array(mb_strtolower($word), self::PLAIN, true)
+            // SQLSTATE codes.
+            || preg_match('/\A(?=.*\d)[0-9A-Z]{5}\z/', $word) === 1
+            // Class names, with a method or without.
+            || preg_match('/\A\\\\?(?:[A-Z]\w*\\\\)+\w+(?:(?:::|->)\w+(?:\(\))?)?\z/', $word) === 1
+            || preg_match(self::SYSTEM, $word) === 1
+            || $this->standsInCode($word);
+    }
+
+    /** Whether the word is part of the system (a package, a folder every server has), whoever used it. */
+    public function isKnownWord(string $word): bool
+    {
+        return $this->isFolder($word) || preg_match(self::SYSTEM, $word) === 1;
+    }
+
+    private function begin(string $text, int $limit): string
+    {
+        $this->held = [];
+        // Colours and control characters; what is left of them would also break the marks of hold().
+        $text = preg_replace('/\x1B\[[0-?]*[ -\/]*[@-~]/', '', mb_scrub($text)) ?? '';
+        $text = preg_replace('/[^\P{C}\n\t]/u', '', $text) ?? '';
+
+        if (mb_strlen($text) > $limit) {
+            // At a space: half of a password is not recognised as one.
+            $text = preg_replace('/\s\S*\z/u', '', mb_substr($text, 0, $limit)) ?? '';
+        }
+
+        return $text;
+    }
+
+    private function end(string $text, int $limit): string
+    {
+        for ($i = 0; $i < 5 && str_contains($text, "\x01"); $i++) {
+            $text = preg_replace_callback('/\x01(\d+)\x02/', fn (array $m): string => $this->held[(int) $m[1]] ?? '', $text) ?? '';
+        }
+
+        $text = trim(preg_replace('/[ \t]+/', ' ', $text) ?? '');
+
+        return mb_strlen($text) > $limit ? mb_substr($text, 0, $limit).'…' : $text;
+    }
+
+    private function hold(string $piece): string
+    {
+        $this->held[] = $piece;
+
+        return "\x01".(count($this->held) - 1)."\x02";
+    }
+
+    /** @param  callable(array<int, string>): string  $with */
+    private function replace(string $pattern, string $text, callable $with): string
+    {
+        // A net that breaks must not let the text through.
+        return preg_replace_callback($pattern, $with, $text) ?? '';
+    }
+
+    private function credentials(string $text): string
+    {
+        $text = str_replace('[REDACTED]', $this->hold('<secret>'), CommandRedactor::line($text));
+
+        foreach ([
+            '/-----BEGIN [^-]*-----.*?(?:-----END [^-]*-----|\z)/s' => '<key>',
+            '/\b(?:ssh-(?:rsa|ed25519|dss)|ecdsa-[\w-]+)\s+[A-Za-z0-9+\/=]{20,}(?:[ \t]+\S+)?/' => '<key>',
+            // DB_PASSWORD=…, app_key: …
+            '/(?<=key[=:]|word[=:]|token[=:]|cret[=:]|dsn[=:]|key[=:] |word[=:] |token[=:] |cret[=:] |dsn[=:] )(?!(?:yes|no)\b)(?:"[^"\n]*"|\'[^\'\n]*\'|[^\s"\'\x01]+)/i' => '<secret>',
+            '/\beyJ[\w-]{8,}(?:\.[\w-]*){0,2}/' => '<secret>',
+            '/\b(?:gh[pousr]_|github_pat_|glpat-|npm_|xox[abprs]-|sk-|sk_live_|rk_live_|AKIA|ASIA|AIza|ya29\.|dop_v1_|hf_)[\w-]{6,}/' => '<secret>',
+        ] as $pattern => $with) {
+            $text = $this->replace($pattern, $text, fn (): string => $this->hold($with));
+        }
+
+        return $text;
+    }
+
+    private function links(string $text): string
+    {
+        $text = $this->replace('~\b([a-z][a-z0-9+.-]{1,15})://([^\s"\'<>`|\\\\]+)~iu', $text, function (array $m): string {
+            preg_match('/[.,;:!)\]}]*\z/', $m[2], $after);
+            $rest = substr($m[2], 0, strlen($m[2]) - strlen($after[0]));
+            // Without the user name in front, and cut into host and path.
+            $rest = preg_replace('~\A[^/@]*@~', '', $rest) ?? '';
+            $host = mb_strtolower(preg_replace('~[:/?#].*\z~s', '', $rest) ?? '');
+            $path = preg_replace('~\A[^/?#]*|[?#].*\z~s', '', $rest) ?? '';
+
+            return $this->hold(match (true) {
+                $this->hosted($host, self::DOWNLOADS) => $m[1].'://'.$host.$path,
+                $this->hosted($host, self::SERVICES) => $m[1].'://'.$host.($path === '' ? '' : '/<path>'),
+                in_array($host, ['localhost', '127.0.0.1', '0.0.0.0'], true) => $m[1].'://'.$host.($path === '' ? '' : '/<path>'),
+                default => $m[1].'://<domain>',
+            }).$after[0];
+        });
+
+        // git@github.com:acme/shop.git
+        return $this->replace('~\b[\w.-]+@([\w.-]+):(?!\d+\b)[^\s"\'`]+~u', $text, fn (array $m): string => $this->hold(
+            'git@'.($this->hosted($m[1], self::SERVICES) ? $m[1] : '<domain>').':<repository>',
+        ));
+    }
+
+    private function accounts(string $text): string
+    {
+        $text = $this->replace('~[\p{L}\d._%+-]+@[\p{L}\d-]+(?:\.[\p{L}\d-]+)+~u', $text, fn (): string => $this->hold('<email>'));
+
+        // user@host
+        return $this->replace('~(?<![\w.])[\w.+-]+@[\w-]+(?![\w.])~u', $text, fn (array $m): string => $this->hold(in_array($m[0], ['root@localhost', 'class@anonymous'], true) ? $m[0] : '<account>'));
+    }
+
+    /** @param  list<string>  $values */
+    private function names(string $text, array $values): string
+    {
+        // One error cleans several texts, but a worker lives for hours, and there are new sites meanwhile.
+        if ($this->names === null || microtime(true) - $this->namesReadAt > 5) {
+            $this->names = $this->knownNames->all();
+            $this->namesReadAt = microtime(true);
+        }
+
+        $names = $this->names;
+
+        foreach ($values as $value) {
+            $names[$value] ??= 'argument';
+        }
+
+        uksort($names, fn (string|int $a, string|int $b): int => strlen((string) $b) <=> strlen((string) $a));
+
+        return KnownNames::replace($text, $names, fn (string $what): string => $this->hold("<{$what}>"));
+    }
+
+    private function addresses(string $text): string
+    {
+        $text = $this->replace('/(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.]*\d|\w)/', $text, fn (array $m): string => $this->hold(
+            preg_match('/\A(?:127\.|0\.0\.0\.0|255\.)/', $m[0]) === 1 ? $m[0] : '<address>',
+        ));
+        $text = $this->replace('/(?<![\w:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![\w:])/i', $text, fn (): string => $this->hold('<address>'));
+
+        return $this->replace('/(?<![\w:.])[0-9a-f:]*:[0-9a-f:]*:[0-9a-f:.]*(?![\w:])/i', $text, fn (array $m): string => match (true) {
+            filter_var(rtrim($m[0], '.'), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false => $m[0],
+            in_array($m[0], ['::', '::1'], true) => $this->hold($m[0]),
+            default => $this->hold('<address>'),
+        });
+    }
+
+    private function paths(string $text): string
+    {
+        $part = '[\w.@+%:,$*~\x01\x02-]';
+        $text = $this->replace("#(?<![\\w/\\x02])(?:\\.{0,2}|~)/?(?:{$part}+/)+{$part}*#u", $text, fn (array $m): string => $this->path($m[0]));
+
+        // A folder right under the root.
+        return $this->replace('~(?<![\w/.\x02])/[\w.-]+(?![\w/])~u', $text, fn (array $m): string => $this->path($m[0]));
+    }
+
+    private function path(string $path): string
+    {
+        // The place in a file and the end of a sentence are not part of its name.
+        preg_match('/(?::\d+){0,2}[.,:;]*\z/', $path, $after);
+        $path = substr($path, 0, strlen($path) - strlen($after[0]));
+
+        $ours = self::inPanel($path);
+
+        if ($ours !== null) {
+            return $this->hold($ours).$after[0];
+        }
+
+        $segments = array_map(
+            // Not isOurs(): a folder can be called like any word that happens to stand in our code.
+            fn (string $segment): string => $segment === '' || $segment === '~' || $this->isKnownWord($segment) || preg_match('/\A(?:\x01\d+\x02)+\z/', $segment) === 1 ? $segment : '<name>',
+            explode('/', $path),
+        );
+
+        return $this->hold(preg_replace('~<name>(?:/<name>)+~', '<name>', implode('/', $segments)) ?? '').$after[0];
+    }
+
+    /**
+     * A file of the panel's own code, from the panel's folder on; null for anything else. Data that lies
+     * in the panel's folder (`storage/app`) is not code.
+     */
+    public static function inPanel(string $path): ?string
+    {
+        foreach (array_unique([base_path(), (string) realpath(base_path())]) as $base) {
+            if ($base !== '' && str_starts_with($path, $base.'/')) {
+                $path = substr($path, strlen($base) + 1);
+
+                break;
+            }
+        }
+
+        return ! str_starts_with($path, '/') && ! str_contains($path, '..') && ! str_starts_with($path, 'storage/app')
+            && preg_match('~\A[\w./@-]+\z~', $path) === 1 && is_file(base_path($path)) ? $path : null;
+    }
+
+    private function dotted(string $text): string
+    {
+        return $this->replace('~(?<![\w.@/$\x02-])[\p{L}\d_-]+(?:\.[\p{L}\d_-]+)+(?![\w/])~u', $text, function (array $m): string {
+            $name = $m[0];
+
+            if (preg_match('/\A\d+(?:\.\d+)+(?:[-+~][\w.-]+)?\z/', $name) === 1 || $this->isFolder($name) || $this->isOurs($name)
+                || $this->hosted(mb_strtolower($name), [...self::DOWNLOADS, ...self::SERVICES])) {
+                return $this->hold($name);
+            }
+
+            return $this->hold(preg_match('/\.('.self::FILE_ENDINGS.')\z/i', $name, $ending) === 1 ? '<name>'.$ending[0] : '<domain>');
+        });
+    }
+
+    private function quoted(string $text): string
+    {
+        foreach ([
+            ['(?<![\p{L}\d])"', '[^"\n]*', '"'], ["(?<![\\p{L}\\d])'", "[^'\\n]*", "'(?![\\p{L}\\d])"], ['`', '[^`\n]*', '`'],
+            ['“', '[^”\n]*', '”'], ['„', '[^“”\n]*', '[“”]'], ['‘', '[^’\n]*', '’'], ['«', '[^»\n]*', '»'], ['‹', '[^›\n]*', '›'], ['「', '[^」\n]*', '」'], ['『', '[^』\n]*', '』'],
+            ['\[', '[^\]\n]*', '\]'],
+        ] as [$open, $inside, $close]) {
+            $text = $this->replace("~({$open})({$inside})({$close})~u", $text, fn (array $m): string => $this->hold(
+                $m[1].($this->isOurs($m[2]) || preg_match('/\A(?:\x01\d+\x02|[\s.,:;@=()\/-])+\z/', $m[2]) === 1 ? $m[2] : '<value>').$m[3],
+            ));
+        }
+
+        return $text;
+    }
+
+    /** Anything long with letters and digits: tokens, hashes, numbers of records. */
+    private function random(string $text): string
+    {
+        return $this->replace('~(?<![\w\x02])(?=[\w+/=-]*\d)(?=[\w+/=-]*[A-Za-z])[\w+/=-]{16,}(?![\w\x01])~', $text, fn (array $m): string => $this->hold(
+            $this->isOurs($m[0]) || preg_match('/\A20\d\d_\d\d_\d\d_\d{6}_\w+\z/', $m[0]) === 1 ? $m[0] : '<value>',
+        ));
+    }
+
+    /** @param  list<string>  $hosts */
+    private function hosted(string $host, array $hosts): bool
+    {
+        // de.archive.ubuntu.com and the like.
+        return in_array($host, $hosts, true) || str_ends_with($host, '.archive.ubuntu.com');
+    }
+
+    private function standsInCode(string $word): bool
+    {
+        if ($this->code === '' || mb_strlen($word) < 2 || preg_match('/\A[\w.$:\\\\>()-]{2,80}\z/', $word) !== 1) {
+            return false;
+        }
+
+        $words = preg_split('/[^\w$]+/', $word, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        foreach ($words as $part) {
+            if (preg_match('/(?<![\w$])'.preg_quote($part, '/').'(?![\w$])/', $this->code) !== 1) {
+                return false;
+            }
+        }
+
+        return $words !== [];
+    }
+
+    /** A folder or file the panel's own settings name, or one every server has. */
+    private function isFolder(string $segment): bool
+    {
+        if ($this->folders === null) {
+            $this->folders = array_fill_keys(self::FOLDERS, true);
+
+            // Read from the file, not from config(): there an .env can have put a path of this server.
+            foreach (['server.php', 'panel_update.php', 'recipes.php'] as $file) {
+                preg_match_all("~'([^'\\n]*/[^'\\n]*)'~", (string) @file_get_contents(config_path($file)), $m);
+
+                foreach (explode('/', implode('/', $m[1])) as $known) {
+                    if (preg_match('/\A[\w.-]{2,40}\z/', $known) === 1) {
+                        $this->folders[$known] = true;
+                    }
+                }
+            }
+        }
+
+        return isset($this->folders[$segment]) || preg_match('/\A(?:lsphp|php)?\d[\d.]*\z/', $segment) === 1;
+    }
+}

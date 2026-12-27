@@ -2,6 +2,7 @@
 
 namespace App\Services\Server;
 
+use App\Services\CrashReports\FailedCommands;
 use App\Support\CommandRedactor;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Facades\Auth;
@@ -59,6 +60,7 @@ class ServerOps
      */
     public function run(array $command, array $context = [], int $timeout = 60, mixed $input = null, ?string $cwd = null, array $env = [], ?callable $onOutput = null, array $expectedExitCodes = [], ?int $retryAttempts = null, ?int $retryDelayMs = null, ?callable $onRetry = null): ServerOpsResult
     {
+        $asked = $command;
         // Asked of the command as the caller wrote it, before elevation adds sudo.
         $systemctl = basename((string) ($command[0] ?? '')) === 'systemctl';
         $processEnv = [...$this->inEnglish($command), ...$env];
@@ -180,6 +182,10 @@ class ServerOps
             'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
             'actor_id' => Auth::id(),
         ]));
+
+        if (! $ok && ! $expectedExit) {
+            app(FailedCommands::class)->remember($reference, $asked, $context, $exitCode, trim($stderr) === '' ? $stdout : $stderr, $timedOut, $denied);
+        }
 
         return new ServerOpsResult(
             $ok,

@@ -138,7 +138,7 @@ class ApiErrorLogWriter
      * you out" is a 422, not a 500 crash). Rendering only builds the JSON, so asking is free and
      * cannot disagree with what the user saw.
      */
-    private function status(Throwable $exception, Request $request): int
+    public function status(Throwable $exception, Request $request): int
     {
         if (method_exists($exception, 'render')) {
             try {

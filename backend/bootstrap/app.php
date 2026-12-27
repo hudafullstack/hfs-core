@@ -12,6 +12,7 @@ use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ThrottleRequestsPerRoute;
 use App\Http\Middleware\TrimStringsPreservingCpuLineBreaks;
 use App\Services\Admin\ApiErrorLogWriter;
+use App\Services\CrashReports\CrashReporter;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -128,6 +129,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->reportable(function (Throwable $exception): void {
             app(ApiErrorLogWriter::class)->record($exception, request());
+            app(CrashReporter::class)->reported($exception, request());
         });
 
         $exceptions->shouldRenderJsonWhen(

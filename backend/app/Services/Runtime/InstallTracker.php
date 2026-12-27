@@ -4,6 +4,7 @@ namespace App\Services\Runtime;
 
 use App\Enums\InstallStatus;
 use App\Models\RuntimeInstall;
+use App\Services\CrashReports\CrashReporter;
 use App\Support\ProbeCache;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\TimeoutExceededException;
@@ -123,6 +124,11 @@ class InstallTracker
             'reference' => $reference,
             'finished_at' => now(),
         ]);
+
+        // Without a reference an exception is on its way, which says more.
+        if ($reference !== null) {
+            app(CrashReporter::class)->installFailed($runtime, $version, $extension, $reason, $reference);
+        }
     }
 
     /**

@@ -1,0 +1,191 @@
+<?php
+
+use App\Models\Application;
+use App\Models\Database;
+use App\Models\User;
+use App\Services\CrashReports\AnonymousText;
+use App\Services\CrashReports\KnownNames;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/*
+ * What leaves the panel in an error text. The left side is what programs really print (from the logs of our
+ * test servers), the right side what a crash report may say about it.
+ */
+
+beforeEach(function () {
+    config(['app.url' => 'https://api.panel.acme-hosting.example', 'app.frontend_url' => 'https://panel.acme-hosting.example']);
+
+    Application::factory()->create(['name' => 'Blue Shop', 'slug' => 'blue-shop', 'domain' => 'shop.acme.example', 'repository_url' => 'https://github.com/acme/blue-shop.git']);
+    User::factory()->create(['name' => 'Jane Miller', 'username' => 'jane']);
+    Database::query()->create(['name' => 'bluedb', 'engine' => 'mariadb']);
+    DB::table('system_users')->insert(['username' => 'blueuser', 'home_path' => '/home/blueuser', 'created_at' => now(), 'updated_at' => now()]);
+});
+
+function anonymous(string $text, string $code = '', array $values = []): string
+{
+    return app(AnonymousText::class)->clean($text, 500, $code, $values);
+}
+
+it('takes everything private out, and leaves what we need', function (string $printed, string $sent) {
+    expect(anonymous($printed))->toBe($sent);
+})->with([
+    'a file of a site' => [
+        'cat: /home/blueuser/blue-shop/conf/nginx/8g-firewall.conf: No such file or directory',
+        'cat: /home/<user>/<site>/conf/nginx/8g-firewall.conf: No such file or directory',
+    ],
+    'a file of a site the panel does not know' => [
+        'file_put_contents(/home/kunde7/meinladen/public_html/wp-config.php): Failed to open stream: Permission denied',
+        'file_put_contents(/home/<name>/public_html/wp-config.php): Failed to open stream: Permission denied',
+    ],
+    'a file name with a story' => [
+        "mv: cannot stat '/home/blueuser/blue-shop/Rechnung Miller 2026.pdf': No such file or directory",
+        "mv: cannot stat '<value>': No such file or directory",
+    ],
+    'a relative file' => ['Unable to write file at location: backups/blue-shop/2026-12-01.tar.gz.', 'Unable to write file at location: backups/<site>/<name>.'],
+    'a certificate that is missing' => [
+        'nginx: [emerg] cannot load certificate "/etc/letsencrypt/live/other-shop.de/fullchain.pem": BIO_new_file() failed',
+        'nginx: [emerg] cannot load certificate "/etc/letsencrypt/live/<name>/fullchain.pem": BIO_new_file() failed',
+    ],
+    'an nginx site file' => [
+        'nginx: [emerg] host not found in upstream "app-blue-shop" in /etc/nginx/sites-enabled/shop.acme.example.conf:12',
+        'nginx: [emerg] host not found in upstream "<value>" in /etc/nginx/sites-enabled/<name>:12',
+    ],
+    'a package that does not exist' => ['E: Unable to locate package php8.5-imagick', 'E: Unable to locate package php8.5-imagick'],
+    'a package source' => [
+        'Err:5 https://packages.sury.org/php noble InRelease Could not connect to packages.sury.org:443 (104.21.40.10)',
+        'Err:5 https://packages.sury.org/php noble InRelease Could not connect to packages.sury.org:443 (<address>)',
+    ],
+    'apt waiting for somebody' => [
+        'E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 32687 (unattended-upgr)',
+        'E: Could not get lock /var/lib/dpkg/lock-frontend. It is held by process 32687 (unattended-upgr)',
+    ],
+    'a service' => ['Job for php8.3-fpm.service failed because the control process exited with error code.', 'Job for php8.3-fpm.service failed because the control process exited with error code.'],
+    'a private repository' => ["fatal: repository 'https://jane:ghp_abcdefghijklmnop1234@github.com/acme/secret-app.git/' not found", "fatal: repository 'https://github.com/<path>' not found"],
+    'a repository over ssh' => ['Cloning into git@github.com:acme/secret-app.git failed', 'Cloning into git@github.com:<repository> failed'],
+    'a database login' => ["Access denied for user 'bob'@'localhost' (using password: YES)", "Access denied for user '<value>'@'localhost' (using password: YES)"],
+    'a password in a statement' => ["CREATE USER 'bob' IDENTIFIED BY 'hunter2-hunter2' failed", "CREATE USER '<value>' IDENTIFIED BY '<secret>' failed"],
+    'a table of a customer' => ["ERROR 1146 (42S02) at line 1: Table 'bluedb.wp_orders' doesn't exist", "ERROR 1146 (42S02) at line 1: Table '<value>' doesn't exist"],
+    'an unknown domain' => ['cURL error 6: Could not resolve host: customer-site.com.br (see https://curl.haxx.se/libcurl/c/libcurl-errors.html)', 'cURL error 6: Could not resolve host: <domain> (see https://curl.haxx.se/libcurl/c/libcurl-errors.html)'],
+    'a link with a query' => ['GET https://shop.acme.example/checkout?email=jane@acme.example returned 500', 'GET https://<domain> returned 500'],
+    'addresses' => ['connect to 93.184.216.34 and 2606:2800:220:1:248:1893:25c8:1946 failed, 127.0.0.1:6379 too', 'connect to <address> and <address> failed, 127.0.0.1:6379 too'],
+    'an e-mail address' => ['550 mailbox of info@kunde.de is full', '550 mailbox of <email> is full'],
+    'names of people and sites' => ['Blue Shop belongs to Jane Miller (jane), database bluedb', '<site> belongs to <user> (<user>), database <database>'],
+    'a name inside another' => ['wp_bluedb_backup and /run/php/php8.3-fpm-blue-shop.sock', 'wp_<database>_backup and /run/php/<name>'],
+    'every kind of quotation mark' => ['“anna” „berta“ «carla» 「dora」 ‘emma’ `frida` [gerda]', '“<value>” „<value>“ «<value>» 「<value>」 ‘<value>’ `<value>` [<value>]'],
+    'letters no English text has' => ['Datei „Müller & Söhne.docx“ für kundé.example fehlt', 'Datei „<value>“ für <domain> fehlt'],
+    'an apostrophe is no quotation mark' => ["couldn't find remote ref feature, it isn't there", "couldn't find remote ref feature, it isn't there"],
+    'a token' => ['Bearer abc.def-1234567890 was refused, key 9f86d081884c7d659a2feaa0c55ad015', 'Bearer <secret> was refused, key <value>'],
+    'a private key' => ["Could not read\n-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----", "Could not read\n<key>"],
+    'colours of a terminal' => ["\e[31mError:\e[0m it failed", 'Error: it failed'],
+    'the panel itself' => ['The panel panel.acme-hosting.example does not answer', 'The panel <panel address> does not answer'],
+    'memory' => ['Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)', 'Allowed memory size of 134217728 bytes exhausted (tried to allocate 20480 bytes)'],
+    'the database of the panel' => ['SQLSTATE[HY000]: General error: 5 database is locked', 'SQLSTATE[HY000]: General error: 5 database is locked'],
+    'a class' => ['Class "App\Services\Missing" not found', 'Class "App\Services\Missing" not found'],
+    'a method' => ['Call to undefined method App\Models\Application::blue()', 'Call to undefined method App\Models\Application::blue()'],
+    'a type' => [
+        'App\Services\Thing::for(): Return value must be of type string, null returned',
+        'App\Services\Thing::for(): Return value must be of type string, null returned',
+    ],
+]);
+
+it('keeps a quoted word only when it stands in our code at that place', function () {
+    $code = "return \$settings['directory_size'] + 1;";
+
+    expect(anonymous('Undefined array key "directory_size"', $code))->toBe('Undefined array key "directory_size"')
+        ->and(anonymous('Undefined array key "bobs-secret"', $code))->toBe('Undefined array key "<value>"')
+        ->and(anonymous('UNIQUE constraint failed: workers.name', 'insert into "workers" ("name") values (?)'))->toBe('UNIQUE constraint failed: workers.name');
+});
+
+it('takes the arguments of a failed command out of what it printed', function () {
+    expect(anonymous('chpasswd: (user karlheinz) pam_chauthtok() failed', values: ['karlheinz']))
+        ->toBe('chpasswd: (user <argument>) pam_chauthtok() failed');
+});
+
+it('names a file of the panel from its own folder on', function () {
+    expect(anonymous('called in '.base_path('app/Models/User.php').' on line 53'))->toBe('called in app/Models/User.php on line 53')
+        ->and(anonymous('in '.base_path('app/Models/User.php').':53'))->toBe('in app/Models/User.php:53')
+        // Data in the panel's folder is not code.
+        ->and(anonymous('cannot read '.base_path('storage/app/private/exports/acme.sql')))->not->toContain('acme');
+});
+
+it('never lets more through than the limit, and cuts before a word rather than in it', function () {
+    $text = str_repeat('word ', 2000).'password=hunter2';
+
+    expect(mb_strlen(app(AnonymousText::class)->clean($text, 100)))->toBeLessThanOrEqual(101);
+});
+
+it('cannot be tricked with the marks it uses itself', function () {
+    expect(anonymous("\x010\x02 and \x017\x02 https://shop.acme.example"))->toBe('0 and 7 https://<domain>');
+});
+
+it('looks up every column that can hold a name', function () {
+    // Not looked up, and why that is no gap.
+    $fine = [
+        'activity_logs.user_name' => 'names of people who are gone; not worth a search through the whole log',
+        'app_package_releases.package' => 'packages of npm, the same on every server',
+        'certificates.domains' => 'read as JSON', 'site_migrations.request' => 'read as JSON', 'site_migrations.source' => 'read as JSON',
+        'permissions.name' => 'fixed in our code', 'permissions.title' => 'fixed in our code',
+        'job_batches.name' => 'not used', 'panel_updates.from_version' => 'a version',
+        'crash_reports.title' => 'what this class has cleaned', 'server_capabilities.ols_vhost_root' => 'a path, see paths()',
+        'runtime_lifecycles.lts_name' => 'names of Node releases', 'system_users.home_path' => 'a path, see paths()',
+        'application_domains.dns_resolved_ip' => 'an address, see addresses()', 'sessions.ip_address' => 'an address', 'users.last_login_ip' => 'an address', 'firewall_rules.source_ip' => 'an address',
+    ];
+
+    foreach (Schema::getTables() as $table) {
+        foreach (Schema::getColumns($table['name']) as $column) {
+            $key = $table['name'].'.'.$column['name'];
+
+            if (preg_match('/(^|_)(name|username|user|domains?|host|slug|label|title|identifier|workspace|repository|repository_url|registry|image|branch|author|email|package|network|directory|home_path|resource_key|redirect_to|ip|ip_address)$/', $column['name']) !== 1 || in_array($column['type_name'], ['integer', 'tinyint'], true)) {
+                continue;
+            }
+
+            $known = isset(KnownNames::COLUMNS[$table['name']][$column['name']]) || isset(KnownNames::JSON_COLUMNS[$table['name']][$column['name']]) || isset($fine[$key]);
+            expect($known)->toBeTrue("{$key} can hold a name of this server: look it up in KnownNames, or say here why it is fine");
+        }
+    }
+
+    foreach ([...KnownNames::COLUMNS, ...KnownNames::JSON_COLUMNS] as $table => $columns) {
+        expect(Schema::hasColumns($table, array_keys($columns)))->toBeTrue("{$table} has other columns");
+    }
+});
+
+it('says nothing at all when the names cannot be looked up', function () {
+    Schema::drop('workers');
+
+    expect(fn () => anonymous('a text'))->toThrow(QueryException::class);
+});
+
+describe('the log of an update', function () {
+    it('keeps steps and packages, and drops what is private', function () {
+        $log = implode("\n", [
+            '==> composer_install',
+            '  - Downloading laravel/framework (v13.2.0)',
+            '==> migrate',
+            'SQLSTATE[23000]: UNIQUE constraint failed (Connection: sqlite, SQL: insert into "users" ("email") values (jane@acme.example))',
+            '  blue-shop: ok',
+            'curl: (7) Failed to connect to api.panel.acme-hosting.example port 443 (93.184.216.34)',
+            'cp: cannot create /home/kunde7/x.txt',
+            'APP_KEY=base64:abcdef0123456789',
+        ]);
+
+        expect(app(AnonymousText::class)->cleanLog($log, 4000))->toBe(implode("\n", [
+            '==> composer_install',
+            ' - Downloading laravel/framework (v13.2.0)',
+            '==> migrate',
+            'SQLSTATE[23000]: UNIQUE constraint failed (…)',
+            ' <site>: ok',
+            'curl: (7) Failed to connect to <panel address> port 443 (<address>)',
+            'cp: cannot create /home/<name>',
+            'APP_KEY=<secret>',
+        ]));
+    });
+
+    it('keeps the end, which says why it stopped', function () {
+        $log = str_repeat("an earlier line\n", 500).'the reason';
+
+        expect(app(AnonymousText::class)->cleanLog($log, 200))->toEndWith('the reason')
+            ->and(mb_strlen(app(AnonymousText::class)->cleanLog($log, 200)))->toBe(201);
+    });
+});

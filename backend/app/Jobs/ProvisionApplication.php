@@ -11,6 +11,7 @@ use App\Models\Application;
 use App\Models\ApplicationRun;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\CrashReports\CrashReporter;
 use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\Applications\ApplicationRuns;
 use App\Services\Server\Applications\DeployQueue;
@@ -230,6 +231,8 @@ class ProvisionApplication implements ShouldBeUnique, ShouldQueue
             $provisioner->closeFailedSetup($application);
 
             $runs->fail($run, $e->step, $e->reason, $e->reference);
+
+            app(CrashReporter::class)->siteSetupFailed($application, $e);
 
             $activityLogger->log('application.provision_failed', $application, [
                 'name' => $application->name,

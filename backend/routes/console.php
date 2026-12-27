@@ -1,6 +1,7 @@
 <?php
 
 use App\Console\Commands\LookAgainAtContainers;
+use App\Console\Commands\SendCrashReports;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -100,6 +101,11 @@ Schedule::command('applications:close-stranded')->everyFiveMinutes()->withoutOve
 // or changed it. One short question each; see LookAgainAtContainers.
 Schedule::command('containers:look-again')->everyFiveMinutes()->withoutOverlapping(10)
     ->when(fn (): bool => LookAgainAtContainers::due());
+
+// The panel's own errors, to its makers, if an administrator has agreed. In one of five minutes, by the
+// panel's own number, so that not all panels come at once; without a reason PHP isn't even started.
+Schedule::command('crash-reports:send')->cron((crc32((string) config('app.key')) % 5).'-59/5 * * * *')->withoutOverlapping(10)
+    ->when(fn (): bool => SendCrashReports::due());
 
 // Prepared backup downloads (SFTP/FTP): a whole site plus database copied to the panel's disk,
 // promised for an hour. Every five minutes so "an hour" is about that.

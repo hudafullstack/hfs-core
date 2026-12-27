@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Services\CrashReports;
+
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * The names this panel knows: sites, domains, users, databases, accounts.
+ *
+ * No pattern can tell that `shopware-blue` is a customer's site. The panel can: it is in its own
+ * database. Every such name is replaced wherever it stands in a crash report, by what it is.
+ */
+class KnownNames
+{
+    /** Table => [column => what stands in its place]. */
+    public const COLUMNS = [
+        'applications' => ['domain' => 'domain', 'name' => 'site', 'slug' => 'site', 'repository' => 'repository', 'repository_url' => 'repository', 'branch' => 'branch', 'pm2_process_name' => 'site', 'basic_auth_username' => 'user', 'fail2ban_jail_name' => 'site', 'docker_network' => 'network', 'image' => 'image', 'webhook_identifier' => 'secret'],
+        'application_domains' => ['domain' => 'domain', 'redirect_to' => 'domain'],
+        'application_redis_accounts' => ['username' => 'user', 'prefix' => 'user'],
+        'backups' => ['subject_name' => 'site'],
+        'clones' => ['domain' => 'domain', 'name' => 'site'],
+        'cronjobs' => ['name' => 'task', 'slug' => 'task', 'username' => 'user'],
+        'database_connections' => ['host' => 'host', 'username' => 'user'],
+        'database_exports' => ['database_name' => 'database'],
+        'database_imports' => ['database_name' => 'database', 'original_name' => 'file'],
+        'database_users' => ['username' => 'user', 'host' => 'host'],
+        'databases' => ['name' => 'database'],
+        'deployments' => ['branch' => 'branch', 'commit_author' => 'user'],
+        'docker_databases' => ['name' => 'database', 'docker_network' => 'network'],
+        'git_accounts' => ['label' => 'account', 'identifier' => 'account', 'host' => 'host', 'workspace' => 'account'],
+        'personal_access_tokens' => ['name' => 'key'],
+        'registries' => ['name' => 'account', 'registry' => 'host', 'username' => 'account'],
+        'roles' => ['name' => 'role', 'slug' => 'role'],
+        'ssh_keys' => ['name' => 'key'],
+        'storage_destinations' => ['name' => 'storage', 'prefix' => 'path'],
+        // Found on the server by Server Sync, whether or not the panel manages them.
+        'sync_ignores' => ['resource_key' => 'name'],
+        'sync_items' => ['resource_key' => 'name'],
+        'system_users' => ['username' => 'user'],
+        'users' => ['name' => 'user', 'username' => 'user'],
+        'workers' => ['name' => 'worker', 'slug' => 'worker', 'user' => 'user', 'directory' => 'path'],
+    ];
+
+    /** The same for columns that hold JSON: every text in them. */
+    public const JSON_COLUMNS = [
+        'certificates' => ['domains' => 'domain'],
+        'site_migrations' => ['request' => 'migration', 'source' => 'migration'],
+    ];
+
+    /**
+     * Names every server has, or the panel's own words: they say nothing about whose server it is, and
+     * without them a text can't be read any more.
+     */
+    private const COMMON = [
+        'root', 'admin', 'administrator', 'user', 'users', 'www-data', 'nobody', 'ubuntu', 'debian', 'panel', 'central', 'mysql', 'mariadb', 'postgres',
+        'postgresql', 'mongodb', 'redis', 'nginx', 'apache', 'docker', 'default', 'localhost', '127.0.0.1', '::1', '%', 'php', 'node', 'laravel', 'wordpress',
+        'main', 'master', 'queue', 'worker', 'horizon', 'schedule', 'scheduler', 'backup', 'backups', 'local', 'github', 'gitlab', 'bitbucket', 'docker.io',
+        'ghcr.io', 'index.docker.io', 'registry-1.docker.io', '/', 'null', 'true', 'false', 'error', 'failed', 'server', 'database', 'the', 'and', 'not', 'for',
+    ];
+
+    /**
+     * Every name with what stands in its place, longest first, so `shop.example.com` goes before `shop`.
+     *
+     * Fails when a table can't be read: a report whose names could not be looked up must not leave.
+     *
+     * @return array<string, string>
+     */
+    public function all(): array
+    {
+        $names = [];
+
+        foreach (self::COLUMNS as $table => $columns) {
+            foreach ($columns as $column => $what) {
+                foreach (DB::table($table)->whereNotNull($column)->distinct()->pluck($column) as $value) {
+                    self::add($names, $value, $what);
+                }
+            }
+        }
+
+        foreach (self::JSON_COLUMNS as $table => $columns) {
+            foreach ($columns as $column => $what) {
+                foreach (DB::table($table)->whereNotNull($column)->pluck($column) as $json) {
+                    $values = json_decode((string) $json, true);
+
+                    foreach (is_array($values) ? Arr::flatten($values) : [] as $value) {
+                        self::add($names, $value, $what);
+                    }
+                }
+            }
+        }
+
+        self::add($names, gethostname() ?: null, 'host');
+
+        foreach (['app.url', 'app.frontend_url', 'session.domain'] as $key) {
+            $value = (string) config($key);
+            self::add($names, ltrim((string) (parse_url($value, PHP_URL_HOST) ?: $value), '.'), 'panel address');
+        }
+
+        uksort($names, fn (string $a, string $b): int => strlen($b) <=> strlen($a));
+
+        return $names;
+    }
+
+    /**
+     * The text with every one of these names replaced.
+     *
+     * Case doesn't matter. A name of eight characters or more goes wherever it stands; a shorter one only
+     * where no letter touches it, or a site called `table` would turn `stable` into `s<site>`.
+     *
+     * @param  array<string, string>  $names
+     * @param  callable(string): string  $placeholder
+     */
+    public static function replace(string $text, array $names, callable $placeholder): string
+    {
+        foreach ($names as $name => $what) {
+            $name = (string) $name;
+
+            if (stripos($text, $name) === false) {
+                continue;
+            }
+
+            $quoted = preg_quote($name, '~');
+            $pattern = strlen($name) >= 8 ? "~{$quoted}~iu" : "~(?<!\\p{L}){$quoted}(?!\\p{L})~iu";
+            $text = preg_replace_callback($pattern, fn (): string => $placeholder($what), $text) ?? $text;
+        }
+
+        return $text;
+    }
+
+    /** @param  array<string, string>  $names */
+    private static function add(array &$names, mixed $value, string $what): void
+    {
+        $value = is_string($value) ? trim($value) : '';
+
+        // One or two characters say nothing, and would take half of the text with them.
+        if (mb_strlen($value) < 3 || is_numeric($value) || in_array(mb_strtolower($value), self::COMMON, true)) {
+            return;
+        }
+
+        $names[$value] ??= $what;
+    }
+}

@@ -6,6 +6,7 @@ use App\Console\Commands\PanelEndCutOffUpdate;
 use App\Enums\PanelUpdateStatus;
 use App\Models\PanelUpdate;
 use App\Services\ActivityLogger;
+use App\Services\CrashReports\CrashReporter;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -209,6 +210,10 @@ class PanelUpdateRunner
         }
 
         $update->update($attributes);
+
+        if ($state['status'] === 'failed' && ! $update->dry_run) {
+            app(CrashReporter::class)->updateFailed($update);
+        }
 
         return $update->refresh();
     }
