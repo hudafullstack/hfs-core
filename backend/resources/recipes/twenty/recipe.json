@@ -20,21 +20,21 @@
     "docs_url": "https://docs.twenty.com/developers/self-host/capabilities/docker-compose",
     "images": {
         "app": {
-            "ref": "twentycrm/twenty:v2.46.0@sha256:bb4e94f0215cbd14c7356b0324d9b7ac10ccd077042cd6d5058ad02ef2080605",
+            "ref": "twentycrm/twenty:v2.75.2@sha256:22bf95ef7e3205107913689073e5da8a8a60f8376c70488172d5395085a1e28a",
             "tested": [
-                "twentycrm/twenty:v2.46.0@sha256:bb4e94f0215cbd14c7356b0324d9b7ac10ccd077042cd6d5058ad02ef2080605"
+                "twentycrm/twenty:v2.75.2@sha256:22bf95ef7e3205107913689073e5da8a8a60f8376c70488172d5395085a1e28a"
             ]
         },
         "db": {
-            "ref": "postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d",
+            "ref": "postgres:16.16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084",
             "tested": [
-                "postgres:16.15@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d"
+                "postgres:16.16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084"
             ]
         },
         "cache": {
-            "ref": "redis:8.2.2@sha256:4521b581dbddea6e7d81f8fe95ede93f5648aaa66a9dacd581611bf6fe7527bd",
+            "ref": "redis:8.2.13@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8",
             "tested": [
-                "redis:8.2.2@sha256:4521b581dbddea6e7d81f8fe95ede93f5648aaa66a9dacd581611bf6fe7527bd"
+                "redis:8.2.13@sha256:af882a19a8c1a631440473ac3442aa399d0c3440a8f2634e74f3e8926d8038a8"
             ]
         }
     },
@@ -91,10 +91,12 @@
     "notes": [
         "The first signup creates the workspace and becomes its administrator. Single-workspace mode is explicitly enabled: after the first workspace exists, new public signups are refused (verified live: the server answers FORBIDDEN and the form shows no error) and additional users need an invitation. Claim the instance immediately.",
         "The upstream image entrypoint initializes the database, runs upgrades and registers cron jobs on the server. The worker runs yarn worker:prod with DISABLE_DB_MIGRATIONS=true and DISABLE_CRON_JOBS_REGISTRATION=true, and waits for the healthy server. The server healthcheck has a 300s start_period (not upstream): the first boot runs about two minutes of migrations, and without it the check turned unhealthy mid-migration on Ubuntu 24.04, so compose refused to start the worker and the install failed.",
+        "The server waits up to 60 seconds for PostgreSQL before it hands over to the image's own entrypoint. After a reboot of the machine Docker starts all containers at once, and without the wait the entrypoint stopped at the refused connection and the container restarted once.",
+        "The web interface loads more than 1,200 script files at once. nginx's default of 1,000 requests per connection loses some of them and the page stays blank; the panel raises that limit for the whole server.",
         "Only the server publishes a loopback port. Server and worker share the local-storage named volume; PostgreSQL has its own named volume. Redis uses the upstream noeviction policy and stores transient queue/cache data without a persistent volume, so pending jobs may be lost if its container is recreated.",
-        "Twenty v2.46.0 recommends a dedicated ENCRYPTION_KEY for new installs, in addition to APP_SECRET. Both are generated and shared by server and worker. Preserve the encryption key with backups: losing or changing it can make stored OAuth tokens and other encrypted secrets unreadable.",
+        "Twenty v2.75.2 recommends a dedicated ENCRYPTION_KEY for new installs, in addition to APP_SECRET. Both are generated and shared by server and worker. Preserve the encryption key with backups: losing or changing it can make stored OAuth tokens and other encrypted secrets unreadable.",
         "No SMTP, external object storage or OAuth provider is configured. Password authentication and the upstream default of no required email verification support initial setup; email invitations and password-reset delivery require configuring email later.",
         "Upstream requires at least 2GB environment RAM. Server floor 2g; the worker gets a 2g literal because Node sizes its heap from the container limit: at 1g (about 560 MB of heap) the worker crashed four times with 'JavaScript heap out of memory' running GenerateSdkClientJob after the first workspace was created. Database and cache use the panel database-memory default.",
-        "The upstream PostgreSQL 16 and unversioned Redis images are pinned to verified exact 16.15 Debian and 8.2.2 releases with immutable digests. Verified live on Ubuntu 24.04 and 26.04: every image ref below is in its tested list."
+        "The upstream PostgreSQL 16 and Redis 8 images are pinned to verified exact 16.16 Debian and 8.2.13 releases with immutable digests; every image ref above is in its tested list."
     ]
 }
