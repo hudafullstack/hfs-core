@@ -232,6 +232,10 @@ return [
         'no_evidence' => 'Rien sur cette application ne ressemble à :type. Téléversez d’abord ce logiciel, puis relancez Détecter : le panneau ne change le type d’une application que lorsqu’il voit ce logiciel dans le répertoire de l’application.',
     ],
 
+    'setup_notice' => [
+        'system_updates' => 'Ubuntu installe ses propres mises à jour sur ce serveur. L’installation démarrera d’elle-même ensuite, en général dans quelques minutes.',
+    ],
+
     'failure_reason' => [
         'setup_not_queued' => 'L\'installation n\'a pas démarré : une exécution précédente de cette application occupait encore sa place dans la file d\'attente. Relancez l\'installation.',
 

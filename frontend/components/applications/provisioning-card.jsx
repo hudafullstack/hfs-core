@@ -91,7 +91,7 @@ export function ProvisioningCard({ application, canManage = false }) {
     : stalled
       ? t("stalledBody")
       : application.status === "provisioning"
-        ? t("keepWaiting")
+        ? (application.setup_notice ?? t("keepWaiting"))
         : t("pending");
 
   return (

@@ -14,7 +14,10 @@ use App\Services\ActivityLogger;
 use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\Applications\ApplicationRuns;
 use App\Services\Server\Applications\DeployQueue;
+use App\Services\Server\Applications\InstallerManager;
 use App\Services\Server\Applications\ProvisioningBudget;
+use App\Services\Server\Applications\SetupReset;
+use App\Services\Server\Applications\SetupWindow;
 use App\Services\Server\Databases\DatabaseSizes;
 use Illuminate\Bus\UniqueLock;
 use Illuminate\Contracts\Cache\Repository as Cache;
@@ -187,7 +190,7 @@ class ProvisionApplication implements ShouldBeUnique, ShouldQueue
         $run = $runs->startInstall($application, $this->actorId);
 
         try {
-            $steps = $provisioner->provision($application);
+            $steps = $this->setUp($application, $provisioner);
 
             $application->update([
                 // A git site has no code until its first deploy: marked active here it offered
@@ -234,6 +237,64 @@ class ProvisionApplication implements ShouldBeUnique, ShouldQueue
             ], actor: $this->actor());
         } finally {
             app(Cache::class)->forget(self::workerKey($this->applicationId));
+        }
+    }
+
+    /**
+     * One setup, kept apart from Ubuntu's updates, and from nothing when an earlier one broke.
+     *
+     * When the database server was restarted in the middle (an update that began meanwhile), the
+     * setup runs once more by itself: that is no fault of the site, and a retry would do the same.
+     *
+     * @return array<int, string>
+     *
+     * @throws ProvisioningFailedException
+     */
+    private function setUp(Application $application, ApplicationProvisioner $provisioner): array
+    {
+        $installer = app(InstallerManager::class)->installerFor($application);
+
+        if ($installer === null || $application->serving_profile === 'container') {
+            return $provisioner->provision($application);
+        }
+
+        $window = app(SetupWindow::class);
+        $reset = app(SetupReset::class);
+        $needsDatabase = $installer->needsDatabase();
+        $began = now();
+
+        if ($needsDatabase) {
+            $window->wait($application);
+        }
+
+        // Steps are there only when an earlier attempt got somewhere.
+        if ((array) $application->steps !== []) {
+            $reset->run($application);
+        }
+
+        $starts = $needsDatabase ? $window->databaseStarts() : null;
+
+        try {
+            return $provisioner->provision($application);
+        } catch (ProvisioningFailedException $e) {
+            // Half of the time must be left, or the second setup would be cut off by the job's own limit.
+            if ($starts === null || ! $reset->allowed($application) || $began->diffInSeconds(now()) > $this->timeout / 2) {
+                throw $e;
+            }
+
+            $window->wait($application);
+
+            if ($window->databaseStarts() === $starts) {
+                throw $e;
+            }
+
+            Log::warning('the database server was restarted during a setup: setting the site up again', [
+                'application_id' => $application->id, 'step' => $e->step, 'reference' => $e->reference,
+            ]);
+
+            $reset->run($application);
+
+            return $provisioner->provision($application);
         }
     }
 

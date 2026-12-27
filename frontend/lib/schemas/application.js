@@ -251,6 +251,7 @@ export const applicationSchema = z.object({
   last_deployed_at: z.string().nullish(),
   last_deployed_at_human: z.string().nullish(),
   steps: z.array(z.string()).default([]),
+  setup_notice: z.string().nullish(),
   failed_step: z.string().nullish(),
   git_account_missing: z.boolean().nullish(),
   failed_reason: z.string().nullish(),

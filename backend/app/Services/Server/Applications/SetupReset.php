@@ -1,0 +1,113 @@
+<?php
+
+namespace App\Services\Server\Applications;
+
+use App\Actions\Server\Database\DeleteDatabase;
+use App\Enums\ApplicationStatus;
+use App\Exceptions\Server\Application\ProvisioningFailedException;
+use App\Exceptions\Server\ServerOperationException;
+use App\Models\Application;
+use App\Models\Database;
+use App\Services\Server\ServerOps;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
+
+/**
+ * Lets a broken first setup start from nothing.
+ *
+ * An installer stopped halfway leaves tables behind, and most applications refuse to install into a
+ * database that is not empty, so a retry failed for ever.
+ *
+ * 🔴 It deletes data, so it only ever touches a site whose setup never finished:
+ *  - `unfinished_setup` is set when the panel creates a one-click site and cleared the moment the site
+ *    is active ({@see Application::booted()}). Null, also for every site from before the column: hands off.
+ *  - an application whose own installer finished is kept too; its retry only does what came after.
+ *  - only the database this setup created is deleted, never one somebody attached to the site.
+ */
+class SetupReset
+{
+    /** Folders an installer makes beside `public_html`. */
+    private const FOLDERS = ['moodle' => ['moodledata']];
+
+    public function __construct(
+        private InstallerManager $installers,
+        private DeleteDatabase $deleteDatabase,
+        private ServerOps $serverOps,
+    ) {}
+
+    public function allowed(Application $application): bool
+    {
+        return $application->unfinished_setup !== null
+            && $application->status !== ApplicationStatus::Active
+            && $application->serving_profile !== 'container'
+            && $this->installers->hasInstaller((string) $application->site_type)
+            && ! in_array('install_app', (array) $application->steps, true);
+    }
+
+    /**
+     * @throws ProvisioningFailedException the database could not be deleted; nothing else was touched
+     */
+    public function run(Application $application): void
+    {
+        if (! $this->allowed($application)) {
+            return;
+        }
+
+        $this->deleteDatabase($application);
+
+        foreach (['public_html', ...self::FOLDERS[$application->site_type] ?? []] as $folder) {
+            $this->emptyFolder($application, $application->rootPath().'/'.$folder);
+        }
+    }
+
+    private function deleteDatabase(Application $application): void
+    {
+        $database = Database::query()
+            ->whereKey($application->unfinished_setup['database_id'] ?? 0)
+            ->where('application_id', $application->id)
+            ->first();
+
+        if ($database === null) {
+            return;
+        }
+
+        try {
+            $this->deleteDatabase->execute($database);
+        } catch (Throwable $e) {
+            if ($e instanceof ServerOperationException) {
+                throw new ProvisioningFailedException('create_database', $e->reference);
+            }
+
+            $reference = (string) Str::uuid();
+            Log::channel('server-ops')->error('the database of a broken setup could not be deleted', [
+                'application' => $application->id, 'database' => $database->name, 'exception' => $e::class,
+                'message' => $e->getMessage(), 'reference' => $reference,
+            ]);
+
+            throw new ProvisioningFailedException('create_database', $reference);
+        }
+
+        $application->forceFill(['unfinished_setup' => []])->save();
+        $application->unsetRelation('databases');
+    }
+
+    /**
+     * As the site's own user, and `find -delete` never follows a link, so it reaches nothing that
+     * user could not delete. What is left is no reason to stop: the installer writes over it.
+     */
+    private function emptyFolder(Application $application, string $path): void
+    {
+        $user = $application->systemUser?->username;
+
+        if ($user === null) {
+            return;
+        }
+
+        $context = ['feature' => 'application', 'op' => 'reset_failed_setup', 'application' => $application->id];
+
+        if ($this->serverOps->probe(['runuser', '-u', $user, '--', 'test', '-d', $path], $context)->ok) {
+            $this->serverOps->run(['runuser', '-u', $user, '--', 'find', $path, '-mindepth', '1', '-delete'], $context);
+        }
+    }
+}

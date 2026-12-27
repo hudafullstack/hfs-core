@@ -1305,6 +1305,12 @@ return [
     */
     'job_overhead' => (int) env('SERVER_JOB_OVERHEAD', 120),
 
+    /*
+    | How long (seconds) a one-click setup that needs a database waits for Ubuntu's own updates, which
+    | restart the database server. The setup goes on when it is over. 0: don't wait.
+    */
+    'setup_updates_wait' => (int) env('SERVER_SETUP_UPDATES_WAIT', 900),
+
     'installers' => [
         'wordpress' => [
             'driver' => WordPressInstaller::class,

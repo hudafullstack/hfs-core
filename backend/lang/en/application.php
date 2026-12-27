@@ -242,6 +242,10 @@ return [
     | application. Only set where the exit status genuinely identifies
     | the cause; most failures carry the step and reference instead.
     */
+    'setup_notice' => [
+        'system_updates' => 'Ubuntu is installing its own updates on this server. The setup starts by itself when they are done, usually within a few minutes.',
+    ],
+
     'failure_reason' => [
         'setup_not_queued' => 'The setup was not started: a previous setup run of this application was still holding its place in the queue. Retry setup.',
         'git_repository_unreachable' => 'The panel could not fetch the repository. It does not exist, or it is private and this site\'s git account cannot read it (a site on a public URL has no account). Check the repository address and the account, then deploy again.',
