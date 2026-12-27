@@ -19,15 +19,15 @@
     "catalog_order": 120,
     "images": {
         "app": {
-            "ref": "mattermost/mattermost-team-edition:release-10",
+            "ref": "mattermost/mattermost-team-edition:release-11.7",
             "tested": [
-                "mattermost/mattermost-team-edition:release-10"
+                "mattermost/mattermost-team-edition:release-11.7"
             ]
         },
         "db": {
-            "ref": "postgres:16-alpine",
+            "ref": "postgres:16.16-alpine",
             "tested": [
-                "postgres:16-alpine"
+                "postgres:16.16-alpine"
             ]
         }
     },
@@ -71,6 +71,7 @@
         "The first registered account becomes the system admin; the site URL drives invitations, password resets and mobile connections.",
         "Named config, data and plugins volumes preserve System Console edits, uploads and server-side plugins across rebuilds.",
         "The image also declares logs and client/plugins: naming them prevents anonymous volumes and preserves the browser half of installed plugins.",
-        "The 1g memory floor supports the in-memory channel index for a small team."
+        "The 1g memory floor supports the in-memory channel index for a small team.",
+        "The release-11.7 tag follows the extended support line. Before upgrading from 10.11, back up the database and volumes and review GitLab sign-in, Playbooks and custom plugins: Team Edition support changed in version 11."
     ]
 }
