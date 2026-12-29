@@ -15,10 +15,13 @@
   <a href="#update"><b>Update</b></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://serveravatar.com"><b>Website</b></a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://discord.gg/7AE9WpZCAV"><b>Discord</b></a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-35B87A?labelColor=1b2421" alt="License: AGPL-3.0"></a>
+  <a href="https://discord.gg/7AE9WpZCAV"><img src="https://img.shields.io/discord/1333736524252184617?label=Discord&logo=discord&logoColor=white&color=5865F2&labelColor=1b2421" alt="Discord: people online"></a>
 </p>
 
 ServerAvatar Core is a free, open-source hosting panel that runs on your own server. You open it in your
@@ -26,7 +29,7 @@ browser to host websites and apps, manage databases and backups, and look after 
 agencies, and for anyone who hosts more than one website.
 
 > **New here?** Try it on a spare server first. And always keep a copy of your backups somewhere other than
-> the server itself.
+> the server itself. Questions along the way? [Ask us on Discord](https://discord.gg/7AE9WpZCAV).
 
 ## What you can do
 
@@ -172,7 +175,7 @@ changing anything. `bash install.sh --help` lists all options.
 The first account becomes the administrator. After that, nobody else can sign up by themselves.
 
 **If it stops halfway**, read the message, fix the cause and run the same command again. It skips what is
-already done.
+already done. Still stuck? Post the message on [Discord](https://discord.gg/7AE9WpZCAV) and we'll help you.
 
 ## Update
 
@@ -193,14 +196,28 @@ new server, even if its version number is higher. You can't upgrade from ServerA
 - **On OpenLiteSpeed** some things work differently. `.htaccess` files are only used for WordPress sites, and
   the PHP versions come from LiteSpeed, so the choice can be a little different.
 
+## Community
+
+<p align="center">
+  <a href="https://discord.gg/7AE9WpZCAV">
+    <img src="https://discord.com/api/guilds/1333736524252184617/widget.png?style=banner2" alt="Join ServerAvatar on Discord">
+  </a>
+</p>
+
+Join us on Discord to get help, share feedback and talk with the team behind ServerAvatar Core. Ask how to do
+something, show what you host with it, or tell us what you'd like to see next. We post every new release
+there too.
+
 ## Security
 
-Found a security problem? Please don't post it publicly. [SECURITY.md](SECURITY.md) explains how to tell us.
+Found a security problem? Please don't post it publicly, also not on Discord. [SECURITY.md](SECURITY.md) explains how
+to tell us.
 
 ## Contributing
 
 Want to work on the code? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to start. Before we can accept code
-from outside, we need a signed agreement. We'll publish it here before we accept the first contribution.
+from outside, we need a signed agreement. We'll publish it here before we accept the first contribution. Want to
+talk about an idea before you write code? Start a thread on [Discord](https://discord.gg/7AE9WpZCAV).
 
 ## License
 
