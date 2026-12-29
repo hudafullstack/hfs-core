@@ -14,7 +14,7 @@
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#update"><b>Update</b></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="https://serveravatar.com"><b>Website</b></a>
+  <a href="https://serveravatar.ai"><b>Website</b></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://discord.gg/7AE9WpZCAV"><b>Discord</b></a>
 </p>
