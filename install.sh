@@ -1907,10 +1907,10 @@ swap_to_add_mb() {
 #
 # MIN_RAM_MB is the size to buy, MIN_VISIBLE_RAM_MB what such a server has to report: below it the
 # install is refused up front. Providers and the kernel keep a part for themselves. Most "2 GB"
-# servers report about 1960 MB, Vultr's with Ubuntu 26.04 only 1636 (320 MB are reserved for crash
-# dumps). Tested with 1500 MB on 22.04, 24.04 and 26.04. A 1 GB server reports less than 1024.
-MIN_RAM_MB=2048
-MIN_VISIBLE_RAM_MB=1500
+# Servers with 1 GB RAM report ~960 MB. Allow both `full` and `headless` modes when swap is present
+# (minimum 2 GB swap recommended for 1 GB VPS).
+MIN_RAM_MB=1024
+MIN_VISIBLE_RAM_MB=800
 RECOMMENDED_RAM_MB=4096
 # The same for the recommended size.
 RAM_TOLERANCE_MB=256
