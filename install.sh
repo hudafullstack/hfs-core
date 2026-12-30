@@ -36,8 +36,6 @@ export LANGUAGE=C
 # ─── Defaults ────────────────────────────────────────────────────────────────
 
 REPO_URL="${REPO_URL:-https://github.com/hudafullstack/mtf-core.git}"
-# Panel mode: `full` (backend API + prebuilt/source frontend) or `headless` (backend API only, low-RAM 1 GB VPS).
-PANEL_MODE="${PANEL_MODE:-full}"
 # `stable` is the newest release: publishing one moves it (.github/workflows/stable.yml). `main` is
 # where the next release is built, so installing from it means running unreleased code.
 REPO_BRANCH="${REPO_BRANCH:-stable}"
@@ -846,7 +844,6 @@ for arg in "$@"; do
     case "$arg" in
         --domain=*) DOMAIN="${arg#*=}" ;;
         --stack=*)  STACK="${arg#*=}" ;;
-        --mode=*)   PANEL_MODE="${arg#*=}" ;;
         --email=*)  ADMIN_EMAIL="${arg#*=}" ;;
         --branch=*) REPO_BRANCH="${arg#*=}" ;;
         --repo=*)   REPO_URL="${arg#*=}" ;;
@@ -871,9 +868,6 @@ Control panel installer
                                Asked interactively when not given and a terminal
                                is available. Under `curl | bash`, which has no
                                terminal to ask on, the default (lemp) is used.
-  --mode=full                  Install mode:
-                                 full      backend API + frontend UI (default)
-                                 headless  backend API only (skip Next.js; for 1 GB RAM VPS)
   --domain=panel.example.com   Use your own domain instead of a nip.io name.
                                Point its A record at this server first.
                                A server that has the panel keeps its stack and
@@ -991,9 +985,6 @@ validate_inputs() {
         [[ "$PANEL_SWAP_MB" =~ ^(0|[1-9][0-9]{0,5})$ ]] \
             || input_refused "PANEL_SWAP_MB must be a whole number of MB, like 2048 (0 leaves swap alone). Got: ${PANEL_SWAP_MB}"
     fi
-
-    [[ "$PANEL_MODE" == "full" || "$PANEL_MODE" == "headless" ]] \
-        || input_refused "--mode must be 'full' or 'headless'. Got: ${PANEL_MODE}"
 
     # The slug names units, vhosts, files under /etc and the login script.
     [[ "$PANEL_SLUG" =~ ^[a-z][a-z0-9-]{0,31}$ ]] \
@@ -1907,7 +1898,7 @@ swap_to_add_mb() {
 #
 # MIN_RAM_MB is the size to buy, MIN_VISIBLE_RAM_MB what such a server has to report: below it the
 # install is refused up front. Providers and the kernel keep a part for themselves. Most "2 GB"
-# Servers with 1 GB RAM report ~960 MB. Allow both `full` and `headless` modes when swap is present
+# Servers with 1 GB RAM report ~960 MB. Allow installation when swap is present
 # (minimum 2 GB swap recommended for 1 GB VPS).
 MIN_RAM_MB=1024
 MIN_VISIBLE_RAM_MB=800
@@ -2015,17 +2006,11 @@ check_requirements() {
     min_ram=$MIN_RAM_MB
     min_visible=$MIN_VISIBLE_RAM_MB
     build_mem=$BUILD_MEMORY_MB
-    if [[ "$PANEL_MODE" == "headless" ]]; then
-        min_ram=1024
-        min_visible=800
-        build_mem=3072
-        MINIMUM_SWAP_MB=2048
-    fi
 
     if (( ram < min_visible )); then
-        requirement_fail "Memory: this server has ${ram} MB of RAM. Mode '${PANEL_MODE}' needs a server with at least ${min_ram} MB (${RECOMMENDED_RAM_MB} MB recommended)."
+        requirement_fail "Memory: this server has ${ram} MB of RAM. Needs a server with at least ${min_ram} MB (${RECOMMENDED_RAM_MB} MB recommended)."
     else
-        ok "${ram} MB RAM (mode: ${PANEL_MODE})"
+        ok "${ram} MB RAM"
     fi
 
     # Swap, worked out by the function configure_swap() itself uses.
@@ -3738,19 +3723,11 @@ finished_interface() {
 
 # While the package lock is held: the finished interface, or the packages to build one.
 frontend_download() {
-    if [[ "$PANEL_MODE" == "headless" ]]; then
-        return 0
-    fi
     finished_interface fetch || frontend_deps
 }
 
 build_frontend() {
     step "Setting up the interface"
-
-    if [[ "$PANEL_MODE" == "headless" ]]; then
-        ok "headless mode: skipped frontend UI setup"
-        return 0
-    fi
 
     local dir="${APP_DIR}/frontend"
     # The interface reads both when it starts, so this must be the final scheme (TLS is settled
@@ -5038,8 +5015,7 @@ location ^~ /sanctum {
 SANCTUM
         # Next.js owns /api/ping and /api/branding-stamp. Exact-match blocks win over `^~ /api`
         # so the restart overlay and branding watcher reach Next instead of Laravel (404).
-        if [[ "$PANEL_MODE" != "headless" ]]; then
-            read -r -d '' nextjs_api_locations <<NEXTAPI || true
+        read -r -d '' nextjs_api_locations <<NEXTAPI || true
 location = /api/ping {
     proxy_pass http://127.0.0.1:${FRONTEND_PORT};
     proxy_http_version 1.1;
@@ -5051,7 +5027,6 @@ location = /api/branding-stamp {
     proxy_set_header Host \$host;
 }
 NEXTAPI
-        fi
     fi
 
     # The panel's own traffic (its screens' API calls, Central's) in a file of its own. Left to the
@@ -5476,18 +5451,11 @@ CRON
     # build_frontend just replaced (Next 500s with "the client reference manifest for route X does
     # not exist"). Restart explicitly so re-runs serve what they built; the queue worker likewise
     # holds the old code in memory.
-    if [[ "$PANEL_MODE" != "headless" ]]; then
-        run systemctl enable "${PANEL_SLUG}-frontend.service"
-        run systemctl enable "${PANEL_SLUG}-queue.service"
-        run systemctl restart "${PANEL_SLUG}-frontend.service"
-        run systemctl restart "${PANEL_SLUG}-queue.service"
-        ok "panel, queue worker and scheduler running"
-    else
-        run systemctl disable --now "${PANEL_SLUG}-frontend.service" 2>/dev/null || true
-        run systemctl enable "${PANEL_SLUG}-queue.service"
-        run systemctl restart "${PANEL_SLUG}-queue.service"
-        ok "headless mode: api, queue worker and scheduler running"
-    fi
+    run systemctl enable "${PANEL_SLUG}-frontend.service"
+    run systemctl enable "${PANEL_SLUG}-queue.service"
+    run systemctl restart "${PANEL_SLUG}-frontend.service"
+    run systemctl restart "${PANEL_SLUG}-queue.service"
+    ok "panel, queue worker and scheduler running"
 
     keep_queue_from_needrestart
     # The refresh first, then needrestart's exception: a stop in between leaves the services to needrestart.
