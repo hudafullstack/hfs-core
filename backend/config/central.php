@@ -7,13 +7,13 @@ return [
      * its addons. Used only while the panel is connected to Central
      * ({@see App\Services\Central\CentralAddress}); until then it is never contacted.
      */
-    'url' => 'https://api.serveravatar.ai',
+    'url' => 'https://app.mtf.web.id/api',
 
     /*
      * Another Central for our own test systems, and only on this domain. Any other address counts as no
      * Central at all. install.sh writes CENTRAL_URL when Central installs the server.
      */
-    'domain' => 'serveravatar.ai',
+    'domain' => 'mtf.web.id',
     'override' => rtrim((string) env('CENTRAL_URL', ''), '/'),
 
 ];

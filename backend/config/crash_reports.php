@@ -8,7 +8,7 @@ return [
      *
      * An empty CRASH_REPORTS_DSN switches the feature off for good: the panel then never asks and never sends.
      */
-    'dsn' => env('CRASH_REPORTS_DSN', 'https://b2305bf5499d4c758a8f65a162f78240@reports.serveravatar.ai/1'),
+    'dsn' => env('CRASH_REPORTS_DSN', ''),
 
     // Reports a panel sends within a day. An error that repeats goes out once a day, with a counter.
     'per_day' => 20,

@@ -7,7 +7,7 @@ return [
      */
     'releases_url' => env(
         'PANEL_RELEASES_URL',
-        'https://api.github.com/repos/srvrsoorg/serveravatar-core/releases/latest',
+        'https://api.github.com/repos/hudafullstack/mtf-core/releases/latest',
     ),
 
     /*

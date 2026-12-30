@@ -1,9 +1,9 @@
 <?php
 
 /**
- * Plugin Name: ServerAvatar Magic Login
+ * Plugin Name: MTF Magic Login
  * Description: Consumes a single-use, short-lived token minted by the panel and signs the named administrator in. Inert without one.
- * Author: ServerAvatar
+ * Author: MTF
  *
  * Managed by the panel. Manual edits are overwritten.
  *
