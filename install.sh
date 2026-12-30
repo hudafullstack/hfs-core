@@ -5025,6 +5025,7 @@ configure_nginx() {
     # to Next without a regex fight; a plain `/` when the API has its own name.
     local api_prefix="/"
     local sanctum_location=""
+    local nextjs_api_locations=""
     if (( SINGLE_HOST )); then
         api_prefix="^~ /api"
         # Sanctum's CSRF route is /sanctum/csrf-cookie, a top-level path, NOT under /api. Without an
@@ -5035,6 +5036,22 @@ location ^~ /sanctum {
     try_files $uri $uri/ /index.php?$query_string;
 }
 SANCTUM
+        # Next.js owns /api/ping and /api/branding-stamp. Exact-match blocks win over `^~ /api`
+        # so the restart overlay and branding watcher reach Next instead of Laravel (404).
+        if [[ "$PANEL_MODE" != "headless" ]]; then
+            read -r -d '' nextjs_api_locations <<NEXTAPI || true
+location = /api/ping {
+    proxy_pass http://127.0.0.1:${FRONTEND_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+}
+location = /api/branding-stamp {
+    proxy_pass http://127.0.0.1:${FRONTEND_PORT};
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+}
+NEXTAPI
+        fi
     fi
 
     # The panel's own traffic (its screens' API calls, Central's) in a file of its own. Left to the
@@ -5073,6 +5090,7 @@ client_max_body_size 64M;
 # flight at once, bounded by pm.max_children (10).
 client_body_buffer_size 36M;
 
+${nextjs_api_locations}
 location ${api_prefix} {
     try_files \$uri \$uri/ /index.php?\$query_string;
 }
