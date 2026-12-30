@@ -5458,11 +5458,18 @@ CRON
     # build_frontend just replaced (Next 500s with "the client reference manifest for route X does
     # not exist"). Restart explicitly so re-runs serve what they built; the queue worker likewise
     # holds the old code in memory.
-    run systemctl enable "${PANEL_SLUG}-frontend.service"
-    run systemctl enable "${PANEL_SLUG}-queue.service"
-    run systemctl restart "${PANEL_SLUG}-frontend.service"
-    run systemctl restart "${PANEL_SLUG}-queue.service"
-    ok "panel, queue worker and scheduler running"
+    if [[ "$PANEL_MODE" != "headless" ]]; then
+        run systemctl enable "${PANEL_SLUG}-frontend.service"
+        run systemctl enable "${PANEL_SLUG}-queue.service"
+        run systemctl restart "${PANEL_SLUG}-frontend.service"
+        run systemctl restart "${PANEL_SLUG}-queue.service"
+        ok "panel, queue worker and scheduler running"
+    else
+        run systemctl disable --now "${PANEL_SLUG}-frontend.service" 2>/dev/null || true
+        run systemctl enable "${PANEL_SLUG}-queue.service"
+        run systemctl restart "${PANEL_SLUG}-queue.service"
+        ok "headless mode: api, queue worker and scheduler running"
+    fi
 
     keep_queue_from_needrestart
     # The refresh first, then needrestart's exception: a stop in between leaves the services to needrestart.
