@@ -4,6 +4,7 @@ import { can } from "@/lib/permissions/can";
 import { getSettings } from "@/lib/settings/get-settings";
 import { getTimezones } from "@/lib/settings/get-timezones";
 import { GeneralForm } from "@/components/settings/general-form";
+import { PanelDomainCard } from "@/components/settings/panel-domain-card";
 import { changedFor } from "@/lib/settings/changed-for";
 import { LoadFailed } from "@/components/data-table/load-failed";
 
@@ -23,11 +24,14 @@ export default async function SettingsServerPage() {
     return <LoadFailed description={t("loadFailed")} status={status} failure={failure} message={message} />;
 
   return (
-    <GeneralForm
-      general={data.general}
-      canManage={canManage}
-      timezones={timezones}
-      changedBy={await changedFor(lastChanged, "general")}
-    />
+    <div className="space-y-6">
+      <GeneralForm
+        general={data.general}
+        canManage={canManage}
+        timezones={timezones}
+        changedBy={await changedFor(lastChanged, "general")}
+      />
+      <PanelDomainCard canManage={canManage} />
+    </div>
   );
 }
