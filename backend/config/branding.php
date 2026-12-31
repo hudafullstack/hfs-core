@@ -8,7 +8,7 @@ return [
      *
      * The one place exempt from WhiteLabelTest, so the only place for the product's name.
      */
-    'name' => 'MTF Core',
+    'name' => 'HFS Core',
 
     'logo' => '/brand/serveravatar-horizontal-light.svg',
 

@@ -1,9 +1,9 @@
 <?php
 
 /**
- * Plugin Name: MTF Magic Login
+ * Plugin Name: HFS Magic Login
  * Description: Consumes a single-use, short-lived token minted by the panel and signs the named administrator in. Inert without one.
- * Author: MTF
+ * Author: HFS
  *
  * Managed by the panel. Manual edits are overwritten.
  *
