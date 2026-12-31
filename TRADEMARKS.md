@@ -21,3 +21,9 @@ If you distribute or host a changed version, give it another name and another lo
 out of its interface.
 
 Questions and requests for permission: contact us through https://serveravatar.com.
+
+---
+
+## Attribution
+
+HFS Core is a modified version based on ServerAvatar Core, distributed under the GNU AGPL version 3 (see `LICENSE` and `NOTICE`). HFS Core is not affiliated with, endorsed by, or sponsored by ServerAvatar Cloud Technologies Private Limited.
