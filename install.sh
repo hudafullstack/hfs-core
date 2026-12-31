@@ -2,7 +2,7 @@
 #
 # Self-hosted server control panel — installer.
 #
-#   curl -fsSL https://raw.githubusercontent.com/hudafullstack/mtf-core/stable/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/hudafullstack/hfs-core/stable/install.sh | sudo bash
 #
 # Installs only what the panel needs to run itself. Everything it manages (database engines, extra
 # PHP/Node versions, another web server, fail2ban) is installed later from the panel's setup page,
@@ -35,7 +35,7 @@ export LANGUAGE=C
 
 # ─── Defaults ────────────────────────────────────────────────────────────────
 
-REPO_URL="${REPO_URL:-https://github.com/hudafullstack/mtf-core.git}"
+REPO_URL="${REPO_URL:-https://github.com/hudafullstack/hfs-core.git}"
 # `stable` is the newest release: publishing one moves it (.github/workflows/stable.yml). `main` is
 # where the next release is built, so installing from it means running unreleased code.
 REPO_BRANCH="${REPO_BRANCH:-stable}"
