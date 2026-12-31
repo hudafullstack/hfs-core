@@ -36,7 +36,7 @@ export async function generateMetadata() {
         branding.favicon === DEFAULT_BRANDING.favicon
           ? [
               { url: branding.favicon, type: "image/svg+xml" },
-              { url: "/brand/serveravatar-favicon-32.png", sizes: "32x32", type: "image/png" },
+              { url: "/brand/hfs-core-favicon-32.png", sizes: "32x32", type: "image/png" },
             ]
           : branding.favicon,
     },

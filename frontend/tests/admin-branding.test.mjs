@@ -81,12 +81,12 @@ test("the schema degrades one bad field instead of failing the response", () => 
 
 test("the default branding matches the bundled assets and colours", () => {
   const merged = mergeBranding({
-    name: "ServerAvatar",
-    logo: "/brand/serveravatar-horizontal-light.svg",
-    logo_dark: "/brand/serveravatar-horizontal-dark.svg",
-    icon: "/brand/serveravatar-mark-light.svg",
-    icon_dark: "/brand/serveravatar-mark-dark.svg",
-    favicon: "/brand/serveravatar-favicon.svg",
+    name: "HFS Core",
+    logo: "/brand/hfs-core-horizontal-light.svg",
+    logo_dark: "/brand/hfs-core-horizontal-dark.svg",
+    icon: "/brand/hfs-core-mark-light.svg",
+    icon_dark: "/brand/hfs-core-mark-dark.svg",
+    favicon: "/brand/hfs-core-favicon.svg",
     primary_color: "#35B87A",
     central_name: "ServerAvatar Central",
   });
@@ -100,7 +100,7 @@ test("every default logo is a file the panel ships", () => {
     assert.ok(path.startsWith("/brand/"), field);
     assert.ok(existsSync(new URL(`../public${path}`, import.meta.url)), `${field}: public${path}`);
   }
-  assert.ok(existsSync(new URL("../public/brand/serveravatar-favicon-32.png", import.meta.url)));
+  assert.ok(existsSync(new URL("../public/brand/hfs-core-favicon-32.png", import.meta.url)));
 });
 
 test("a blue brand colour gives a blue primary", () => {

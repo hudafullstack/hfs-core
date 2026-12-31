@@ -10,15 +10,15 @@ return [
      */
     'name' => 'HFS Core',
 
-    'logo' => '/brand/serveravatar-horizontal-light.svg',
+    'logo' => '/brand/hfs-core-horizontal-light.svg',
 
-    'logo_dark' => '/brand/serveravatar-horizontal-dark.svg',
+    'logo_dark' => '/brand/hfs-core-horizontal-dark.svg',
 
-    'icon' => '/brand/serveravatar-mark-light.svg',
+    'icon' => '/brand/hfs-core-mark-light.svg',
 
-    'icon_dark' => '/brand/serveravatar-mark-dark.svg',
+    'icon_dark' => '/brand/hfs-core-mark-dark.svg',
 
-    'favicon' => '/brand/serveravatar-favicon.svg',
+    'favicon' => '/brand/hfs-core-favicon.svg',
 
     'primary_color' => '#35B87A',
 
