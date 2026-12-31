@@ -27,7 +27,7 @@ class RemoteAccessState
     {
         $driver = $this->manager->engine($engine);
         $remoteUsers = $this->remoteUsers($engine);
-        $available = $driver->available();
+        $available = $this->manager->serverInstalled($engine) && $driver->available();
 
         // A stopped engine answers nothing reliable, and "unreadable" reads as listening.
         $listening = $available && $driver instanceof ListensRemotely ? $driver->listensRemotely() : null;

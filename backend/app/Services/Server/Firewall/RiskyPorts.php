@@ -30,7 +30,8 @@ class RiskyPorts
                 continue;
             }
 
-            $installed = $this->databases->engine($engine)->available();
+            $installed = $this->databases->serverInstalled($engine)
+                && $this->databases->engine($engine)->available();
 
             // MySQL and MariaDB share 3306. Whichever came last in the engine
             // list used to win, so a MySQL server was warned about "mariadb

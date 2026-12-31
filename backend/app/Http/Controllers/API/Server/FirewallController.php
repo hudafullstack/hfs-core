@@ -152,7 +152,7 @@ class FirewallController extends Controller
     public function presets(DatabaseManager $databases): JsonResponse
     {
         return response()->json([
-            'presets' => FirewallPresets::all(mariadb: $databases->engine('mariadb')->available()),
+            'presets' => FirewallPresets::all(mariadb: $databases->serverInstalled('mariadb')),
         ]);
     }
 
