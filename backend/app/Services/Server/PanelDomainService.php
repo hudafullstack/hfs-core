@@ -203,7 +203,11 @@ class PanelDomainService
         }
 
         $original = (string) file_get_contents($vhostPath);
-        $updated = $this->replaceDomains($original, $oldPanel, $oldApi, $newPanel, $newApi);
+        if ($sslMode === 'custom') {
+            $updated = $this->buildNginxCustomSslConfig($newPanel, $newApi);
+        } else {
+            $updated = $this->replaceDomains($original, $oldPanel, $oldApi, $newPanel, $newApi);
+        }
         $backup = "{$vhostPath}.bak";
 
         $this->runElevated(['cp', $vhostPath, $backup]);
@@ -233,10 +237,69 @@ class PanelDomainService
         }
 
         if ($sslMode === 'custom') {
-            return "Domains updated on Nginx and custom SSL saved to /etc/ssl/hfs-panel/.";
+            return "Nginx configured with HTTPS using your custom SSL certificate for {$newPanel} and {$newApi}.";
         }
 
         return "Domains updated on Nginx for external proxy / tunnel mode.";
+    }
+
+    private function buildNginxCustomSslConfig(string $panelDomain, string $apiDomain): string
+    {
+        $cert = '/etc/ssl/hfs-panel/panel.crt';
+        $key = '/etc/ssl/hfs-panel/panel.key';
+
+        return <<<NGINX
+# Managed by HFS Core (custom SSL).
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {$apiDomain};
+
+    location /.well-known/acme-challenge/ { root /var/www/panel/backend/public; }
+
+    return 301 https://\$host\$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name {$apiDomain};
+    root /var/www/panel/backend/public;
+    index index.php;
+
+    ssl_certificate {$cert};
+    ssl_certificate_key {$key};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    include /etc/nginx/snippets/panel-api.conf;
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name {$panelDomain};
+
+    location /.well-known/acme-challenge/ { root /var/www/panel/frontend; }
+
+    return 301 https://\$host\$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    listen [::]:443 ssl http2;
+    server_name {$panelDomain};
+    root /var/www/panel/frontend;
+
+    ssl_certificate {$cert};
+    ssl_certificate_key {$key};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+
+    include /etc/nginx/snippets/panel-web.conf;
+}
+
+NGINX;
     }
 
     private function configureApache(string $oldPanel, string $oldApi, string $newPanel, string $newApi, string $sslMode): string
@@ -358,11 +421,14 @@ class PanelDomainService
             ]);
         }
 
-        $frontendEnv = dirname(base_path()).'/frontend/.env.local';
-        if (is_file($frontendEnv)) {
-            $this->setEnvValues($frontendEnv, [
-                'NEXT_PUBLIC_API_URL' => "https://{$apiDomain}",
-            ]);
+        foreach (['.env.local', '.env.production'] as $file) {
+            $frontendEnv = dirname(base_path())."/frontend/{$file}";
+            if (is_file($frontendEnv)) {
+                $this->setEnvValues($frontendEnv, [
+                    'NEXT_PUBLIC_API_URL' => "https://{$apiDomain}",
+                    'NEXT_PUBLIC_APP_URL' => "https://{$panelDomain}",
+                ]);
+            }
         }
     }
 
