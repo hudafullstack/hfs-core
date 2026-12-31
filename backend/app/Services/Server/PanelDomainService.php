@@ -162,6 +162,7 @@ class PanelDomainService
         };
 
         $this->updateEnvFiles($panelDomain, $apiDomain);
+        $this->clearBackendCacheAndReloadFpm();
 
         return [
             'ok' => true,
@@ -170,7 +171,7 @@ class PanelDomainService
             'panel_url' => "https://{$panelDomain}",
             'api_url' => "https://{$apiDomain}",
             'certificate' => $certMeta,
-            'message' => $sslNote,
+            'message' => $sslNote.' Backend config cache cleared. If NEXT_PUBLIC_API_URL changed, rebuild the frontend panel so browser requests use the new API domain.',
         ];
     }
 
@@ -247,6 +248,15 @@ class PanelDomainService
     {
         $cert = '/etc/ssl/hfs-panel/panel.crt';
         $key = '/etc/ssl/hfs-panel/panel.key';
+        $slug = (string) config('panel_update.slug', 'panel');
+        $backendRoot = base_path('public');
+        $frontendRoot = dirname(base_path()).'/frontend';
+        $apiSnippet = is_file("/etc/nginx/snippets/{$slug}-api.conf")
+            ? "/etc/nginx/snippets/{$slug}-api.conf"
+            : '/etc/nginx/snippets/panel-api.conf';
+        $webSnippet = is_file("/etc/nginx/snippets/{$slug}-web.conf")
+            ? "/etc/nginx/snippets/{$slug}-web.conf"
+            : '/etc/nginx/snippets/panel-web.conf';
 
         return <<<NGINX
 # Managed by HFS Core (custom SSL).
@@ -255,7 +265,7 @@ server {
     listen [::]:80;
     server_name {$apiDomain};
 
-    location /.well-known/acme-challenge/ { root /var/www/panel/backend/public; }
+    location /.well-known/acme-challenge/ { root {$backendRoot}; }
 
     return 301 https://\$host\$request_uri;
 }
@@ -264,7 +274,7 @@ server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
     server_name {$apiDomain};
-    root /var/www/panel/backend/public;
+    root {$backendRoot};
     index index.php;
 
     ssl_certificate {$cert};
@@ -272,7 +282,7 @@ server {
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
 
-    include /etc/nginx/snippets/panel-api.conf;
+    include {$apiSnippet};
 }
 
 server {
@@ -280,7 +290,7 @@ server {
     listen [::]:80;
     server_name {$panelDomain};
 
-    location /.well-known/acme-challenge/ { root /var/www/panel/frontend; }
+    location /.well-known/acme-challenge/ { root {$frontendRoot}; }
 
     return 301 https://\$host\$request_uri;
 }
@@ -289,14 +299,14 @@ server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
     server_name {$panelDomain};
-    root /var/www/panel/frontend;
+    root {$frontendRoot};
 
     ssl_certificate {$cert};
     ssl_certificate_key {$key};
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
 
-    include /etc/nginx/snippets/panel-web.conf;
+    include {$webSnippet};
 }
 
 NGINX;
@@ -321,7 +331,11 @@ NGINX;
         }
 
         $original = (string) file_get_contents($vhostPath);
-        $updated = $this->replaceDomains($original, $oldPanel, $oldApi, $newPanel, $newApi);
+        if ($sslMode === 'custom') {
+            $updated = $this->buildApacheCustomSslConfig($original, $oldPanel, $oldApi, $newPanel, $newApi);
+        } else {
+            $updated = $this->replaceDomains($original, $oldPanel, $oldApi, $newPanel, $newApi);
+        }
         $backup = "{$vhostPath}.bak";
 
         $this->runElevated(['cp', $vhostPath, $backup]);
@@ -351,8 +365,57 @@ NGINX;
         }
 
         return $sslMode === 'custom'
-            ? 'Domains updated on Apache and custom SSL saved to /etc/ssl/hfs-panel/.'
+            ? "Apache configured with HTTPS using your custom SSL certificate for {$newPanel} and {$newApi}."
             : 'Domains updated on Apache for external proxy / tunnel mode.';
+    }
+
+    private function buildApacheCustomSslConfig(string $original, string $oldPanel, string $oldApi, string $newPanel, string $newApi): string
+    {
+        $updated = $this->replaceDomains($original, $oldPanel, $oldApi, $newPanel, $newApi);
+        if (str_contains($updated, 'SSLEngine on') && str_contains($updated, '/etc/ssl/hfs-panel/panel.crt')) {
+            return $updated;
+        }
+
+        $backendRoot = base_path('public');
+        $cert = '/etc/ssl/hfs-panel/panel.crt';
+        $key = '/etc/ssl/hfs-panel/panel.key';
+        $slug = (string) config('panel_update.slug', 'panel');
+        $apiInclude = is_file("/etc/apache2/conf-available/{$slug}-api.conf")
+            ? "Include /etc/apache2/conf-available/{$slug}-api.conf"
+            : (is_file('/etc/apache2/conf-available/panel-api.conf') ? 'Include /etc/apache2/conf-available/panel-api.conf' : '');
+
+        return <<<APACHE
+# Managed by HFS Core (custom SSL).
+<VirtualHost *:80>
+    ServerName {$newApi}
+    Redirect permanent / https://{$newApi}/
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName {$newApi}
+    DocumentRoot {$backendRoot}
+    SSLEngine on
+    SSLCertificateFile {$cert}
+    SSLCertificateKeyFile {$key}
+    {$apiInclude}
+</VirtualHost>
+
+<VirtualHost *:80>
+    ServerName {$newPanel}
+    Redirect permanent / https://{$newPanel}/
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName {$newPanel}
+    SSLEngine on
+    SSLCertificateFile {$cert}
+    SSLCertificateKeyFile {$key}
+    ProxyPreserveHost On
+    ProxyPass / http://127.0.0.1:3100/
+    ProxyPassReverse / http://127.0.0.1:3100/
+</VirtualHost>
+
+APACHE;
     }
 
     private function configureOpenLiteSpeed(string $oldPanel, string $oldApi, string $newPanel, string $newApi, string $sslMode): string
@@ -435,6 +498,22 @@ NGINX;
                     'NEXT_PUBLIC_APP_URL' => "https://{$panelDomain}",
                 ]);
             }
+        }
+    }
+
+    private function clearBackendCacheAndReloadFpm(): void
+    {
+        try {
+            \Illuminate\Support\Facades\Artisan::call('optimize:clear');
+        } catch (\Throwable) {
+            // Best-effort; FPM reload below still refreshes env-backed workers.
+        }
+
+        $slug = (string) config('panel_update.slug', 'panel');
+        $service = "{$slug}-fpm.service";
+        $res = $this->runElevated(['systemctl', 'reload', $service], allowFailure: true);
+        if (! $res->successful()) {
+            $this->runElevated(['systemctl', 'reload', 'panel-fpm.service'], allowFailure: true);
         }
     }
 
