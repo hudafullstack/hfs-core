@@ -413,12 +413,18 @@ NGINX;
     {
         $backendEnv = base_path('.env');
         if (is_file($backendEnv)) {
-            $this->setEnvValues($backendEnv, [
+            $sessionDomain = $this->deriveSessionDomain($panelDomain, $apiDomain);
+            $pairs = [
                 'APP_URL' => "https://{$apiDomain}",
                 'FRONTEND_URL' => "https://{$panelDomain}",
                 'CORS_ALLOWED_ORIGINS' => "https://{$panelDomain}",
                 'SANCTUM_STATEFUL_DOMAINS' => $panelDomain,
-            ]);
+                'SESSION_SECURE_COOKIE' => 'true',
+            ];
+            if ($sessionDomain !== null) {
+                $pairs['SESSION_DOMAIN'] = $sessionDomain;
+            }
+            $this->setEnvValues($backendEnv, $pairs);
         }
 
         foreach (['.env.local', '.env.production'] as $file) {
@@ -430,6 +436,26 @@ NGINX;
                 ]);
             }
         }
+    }
+
+    private function deriveSessionDomain(string $panelDomain, string $apiDomain): ?string
+    {
+        $p = array_reverse(explode('.', strtolower($panelDomain)));
+        $a = array_reverse(explode('.', strtolower($apiDomain)));
+        $shared = [];
+        $len = min(count($p), count($a));
+        for ($i = 0; $i < $len; $i++) {
+            if ($p[$i] !== $a[$i]) {
+                break;
+            }
+            $shared[] = $p[$i];
+        }
+
+        if (count($shared) < 2) {
+            return null;
+        }
+
+        return '.'.implode('.', array_reverse($shared));
     }
 
     /**
