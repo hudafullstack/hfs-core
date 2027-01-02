@@ -36,7 +36,7 @@ export const refOf = (commit) => `refs/interface/${commit}`;
 
 // Where finished interfaces are published. Not a field of interface.json, or a change to that one file
 // could make every server run somebody else's.
-export const REPOSITORY = "https://github.com/srvrsoorg/serveravatar-core.git";
+export const REPOSITORY = "https://github.com/hudafullstack/hfs-core.git";
 
 // Next makes these up for every build, to sign and encrypt what it hands to a browser. One finished
 // interface goes to every server, so it holds the names instead, and every server makes its own values.

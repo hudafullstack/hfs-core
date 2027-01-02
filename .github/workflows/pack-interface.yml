@@ -1,0 +1,47 @@
+# Builds and publishes the prebuilt Next.js standalone interface (interface.tar.br + interface.json)
+# so 1 GB VPS servers install updates in seconds without running `next build`.
+name: Pack prebuilt frontend interface
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+concurrency: pack-interface
+
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Configure git author
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Pack and push finished interface
+        run: node frontend/scripts/pack-interface.mjs --push
+
+      - name: Commit updated interface.json to main
+        run: |
+          if git diff --quiet interface.json; then
+            echo "interface.json is already up to date."
+            exit 0
+          fi
+          git add interface.json
+          git commit -m "chore(interface): update prebuilt frontend manifest [skip ci]"
+          git push origin main
