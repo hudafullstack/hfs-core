@@ -1,4 +1,4 @@
-# ServerAvatar Core — API Reference
+# HFS Core — API Reference
 
 **Base URL:** `https://panel.example.com/api`
 
@@ -524,10 +524,10 @@ Unauthenticated.
 
 ```json
 {"branding": {
-  "name": "ServerAvatar",
-  "logo": "/brand/serveravatar-horizontal-light.svg", "logo_dark": "/brand/serveravatar-horizontal-dark.svg",
-  "icon": "/brand/serveravatar-mark-light.svg", "icon_dark": "/brand/serveravatar-mark-dark.svg",
-  "favicon": "/brand/serveravatar-favicon.svg", "primary_color": "#35b87a",
+  "name": "HFS Core",
+  "logo": "/brand/hfs-core-horizontal-light.svg", "logo_dark": "/brand/hfs-core-horizontal-dark.svg",
+  "icon": "/brand/hfs-core-mark-light.svg", "icon_dark": "/brand/hfs-core-mark-dark.svg",
+  "favicon": "/brand/hfs-core-favicon.svg", "primary_color": "#35b87a",
   "tag_line": "Server management made simple",
   "links": {"privacy_policy": "https://…", "terms": "https://…", "refund_policy": "https://…", "gdpr": "https://…"},
   "display_message": null,
