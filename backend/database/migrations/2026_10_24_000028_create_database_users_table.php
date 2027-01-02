@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * A database user belongs to exactly ONE database (ServerAvatar's model —
-     * one-to-many, no cross-db grants). `connection_preference` drives remote
+     * A database user belongs to exactly ONE database (one-to-many, no cross-db
+     * grants). `connection_preference` drives remote
      * access: `localhost` (local only), `remote` (a specific `host` IP/CIDR,
      * firewall opened), `anywhere` (`%`). `password` is encrypted at rest but
      * decryptable so the panel can show the connection string.

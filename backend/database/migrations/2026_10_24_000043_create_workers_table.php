@@ -16,11 +16,8 @@ return new class extends Migration
         // free to drift the moment anything crashes or is touched from a
         // shell. Same rule the application's own process already follows.
         //
-        // Workers are supervisor programs, which is what the commercial
-        // ServerAvatar panel has always used — so anyone arriving from it
-        // finds the same screen, and a migrated box's existing `[program:…]`
-        // blocks are the same format the panel writes rather than a second one
-        // to translate.
+        // Workers are supervisor programs, using standard `[program:…]`
+        // blocks — so existing supervisor configs work without translation.
         Schema::create('workers', function (Blueprint $table) {
             $table->id();
             $table->foreignId('application_id')->constrained()->cascadeOnDelete();

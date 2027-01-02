@@ -10,9 +10,8 @@ use App\Support\SystemdTimestamp;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Log Monitoring Suite (the `log-monitoring-suite` binary, built from
- * srvrsoorg/log-monitoring-suite): access-log analytics read from its own SQLite
- * database.
+ * Log Monitoring Suite (the `log-monitoring-suite` binary): access-log analytics
+ * read from its own SQLite database.
  *
  * Sites are known to it by its own id, which `register()` stores on the application. Its `--key` is
  * the panel's reference (`v8-<id>`), so a lost answer to `applications:add` is recovered, not
