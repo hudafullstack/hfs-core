@@ -525,6 +525,7 @@ describe("Account and folder access", () => {
   test("folder lock controls, warnings and sync summaries are translated", () => {
     const labels = [
       "lock", "title", "intro", "folderLabel", "effectOwner", "effectNoChanges", "effectPublic",
+      "infoTitle", "infoIntro", "infoEnv", "infoEnvUnavailable", "openEnvironment",
       "cancel", "confirm", "locking", "done", "failed",
     ];
     for (const locale of locales) {

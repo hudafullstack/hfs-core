@@ -772,6 +772,17 @@ class Application extends Model
     }
 
     /**
+     * A writable directory above the document root for PHP runtime files (backups, imports,
+     * caches, uploads that must never be served). The site root itself stays locked by
+     * {@see \App\Services\Server\Applications\SiteRootLock}; this sibling is owned by the site
+     * user so apps can create, rename and remove files inside it.
+     */
+    public function privatePath(): string
+    {
+        return $this->rootPath().'/private';
+    }
+
+    /**
      * The root-owned directory of extra web server rules this site's vhost includes.
      * {@see config('server.site_rules_root')}
      *

@@ -3931,6 +3931,7 @@
       "copy": "コピー",
       "emptyPlaceholder": "# .env はまだありません — 変数を追加して保存するとファイルが作成されます",
       "save": "保存",
+      "createEnv": ".env を作成",
       "saveRestart": "保存して再起動",
       "saveApply": "保存して適用",
       "saved": "環境変数を保存しました。",
@@ -6464,7 +6465,12 @@
       "folderLabel": "フォルダー",
       "effectOwner": "root 所有のため、誤って名前変更や削除はできません。",
       "effectNoChanges": "システムユーザーはこの中で直接追加・削除・名前変更できません。",
-      "effectPublic": "public_html はこれまでどおり動作します。"
+      "effectPublic": "public_html はこれまでどおり動作します。",
+      "infoTitle": "アプリケーションフォルダーはロックされています",
+      "infoIntro": "このフォルダーは root 所有で不変属性が付いており、サイトとパネル管理ファイルを保護します。",
+      "infoEnv": "Web ルートの上にある .env ファイルを作成・編集するには、環境変数ページを使ってください。パネルは保存時のみロックを解除し、その後ふたたびロックします。",
+      "infoEnvUnavailable": "Web ルートの上にある .env ファイルを変更するには、環境変数ページへの権限を持つ管理者に依頼してください。",
+      "openEnvironment": "環境変数を開く"
     },
     "deploying": "デプロイ中",
     "processStoppedBadge": "停止しました",

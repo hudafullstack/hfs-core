@@ -84,6 +84,8 @@ it('offers an environment file only where the panel owns one', function () {
     // WordPress keeps its configuration in wp-config.php, not an env file the panel manages.
     expect(sidebarFor(makeFeatureApp('wordpress')))->not->toContain('app_environment')
         ->and(sidebarFor(makeFeatureApp('git')))->toContain('app_environment')
+        // Blank PHP sites often keep a .env above the web root, which the locked folder prevents managing directly.
+        ->and(sidebarFor(makeFeatureApp('php')))->toContain('app_environment')
         // Craft and Statamic are the marketplace exceptions: both read .env.
         ->and(sidebarFor(makeFeatureApp('craftcms')))->toContain('app_environment')
         ->and(sidebarFor(makeFeatureApp('statamic')))->toContain('app_environment')

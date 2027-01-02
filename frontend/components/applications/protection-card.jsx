@@ -35,6 +35,9 @@ export async function ProtectionCard({ application, items, totals = null }) {
       <CardContent className="p-0">
         <ul className="-mt-(--card-spacing) divide-y">
           {items.map((item) => {
+            if (item.content) {
+              return <li key={item.key}>{item.content}</li>;
+            }
             const Icon = item.on ? ShieldCheck : ShieldOff;
             if (!item.href) {
               return (

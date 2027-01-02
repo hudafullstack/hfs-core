@@ -3931,6 +3931,7 @@
       "copy": "Copiar",
       "emptyPlaceholder": "# Ainda não há .env — adicione variáveis e salve para criar o arquivo",
       "save": "Salvar",
+      "createEnv": "Criar .env",
       "saveRestart": "Salvar e reiniciar",
       "saveApply": "Salvar e aplicar",
       "saved": "Ambiente salvo.",
@@ -6464,7 +6465,12 @@
       "folderLabel": "Pasta",
       "effectOwner": "Pertence ao root, então não pode ser renomeado ou removido por engano.",
       "effectNoChanges": "O usuário do sistema não pode adicionar, excluir ou renomear itens direto nela.",
-      "effectPublic": "public_html funciona como antes."
+      "effectPublic": "public_html funciona como antes.",
+      "infoTitle": "A pasta da aplicação está bloqueada",
+      "infoIntro": "Esta pasta pertence ao root e está marcada como imutável para proteger o seu site e os arquivos gerenciados pelo painel.",
+      "infoEnv": "Para criar ou editar um arquivo .env acima da raiz web, use a página Ambiente. O painel remove o bloqueio apenas ao salvar e volta a bloqueá-la em seguida.",
+      "infoEnvUnavailable": "Para alterar um arquivo .env acima da raiz web, peça a um administrador com acesso à página Ambiente.",
+      "openEnvironment": "Abrir Ambiente"
     },
     "deploying": "Fazendo deploy",
     "processStoppedBadge": "Parada",

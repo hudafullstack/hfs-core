@@ -3931,6 +3931,7 @@
       "copy": "Kopieren",
       "emptyPlaceholder": "# Noch keine .env — Variablen hinzufügen und speichern, um die Datei zu erstellen",
       "save": "Speichern",
+      "createEnv": ".env erstellen",
       "saveRestart": "Speichern & neu starten",
       "saveApply": "Speichern & anwenden",
       "saved": "Umgebung gespeichert.",
@@ -6464,7 +6465,12 @@
       "folderLabel": "Ordner",
       "effectOwner": "Gehört root, kann also nicht versehentlich umbenannt oder entfernt werden.",
       "effectNoChanges": "Der Systembenutzer kann darin nichts direkt hinzufügen, löschen oder umbenennen.",
-      "effectPublic": "public_html funktioniert wie bisher."
+      "effectPublic": "public_html funktioniert wie bisher.",
+      "infoTitle": "Anwendungsordner ist gesperrt",
+      "infoIntro": "Dieser Ordner gehört root und ist als unveränderlich markiert, um deine Website und vom Panel verwaltete Dateien zu schützen.",
+      "infoEnv": "Um eine .env-Datei über dem Web-Root zu erstellen oder zu bearbeiten, nutze die Seite Umgebung. Das Panel hebt die Sperre nur für das Speichern auf und sperrt sie danach wieder.",
+      "infoEnvUnavailable": "Um eine .env-Datei über dem Web-Root zu ändern, wende dich an einen Administrator mit Zugriff auf Umgebung.",
+      "openEnvironment": "Umgebung öffnen"
     },
     "deploying": "Wird deployt",
     "processStoppedBadge": "Gestoppt",

@@ -99,11 +99,13 @@ export function EnvironmentEditor({ appId, initialEnv, canManage = false, isCont
   useWatchUnsaved("environment-editor", dirty);
 
   const sendRestart = Boolean(env.requires_restart);
-  const saveLabel = env.requires_restart
-    ? t("saveRestart")
-    : env.requires_apply
-      ? t("saveApply")
-      : t("save");
+  const saveLabel = !env.exists
+    ? t("createEnv")
+    : env.requires_restart
+      ? t("saveRestart")
+      : env.requires_apply
+        ? t("saveApply")
+        : t("save");
 
   async function onSave({ confirmed = false, checked = false } = {}) {
     if (!dirty || saving || tooLarge) return;

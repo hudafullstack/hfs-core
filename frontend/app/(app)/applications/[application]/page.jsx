@@ -32,6 +32,7 @@ import { DomainsCard } from "@/components/applications/domains-card";
 import { ProtectionCard } from "@/components/applications/protection-card";
 import { AttentionList } from "@/components/applications/app-status-tiles";
 import { RootLockButton } from "@/components/applications/root-lock-button";
+import { RootLockInfo } from "@/components/applications/root-lock-info";
 import { getRootLock } from "@/lib/applications/get-root-lock";
 import { issueItems, localKeysSupersededBy } from "@/lib/applications/issue-items";
 import { BackupCard } from "@/components/applications/backup-card";
@@ -198,10 +199,26 @@ export default async function ApplicationDetailPage({ params }) {
       label: t("protection.folder"),
       on: folderStatus === "locked",
       state: folderStatus === "locked" ? t("protection.locked") : t("protection.unlocked"),
-      control:
-        folderStatus === "unlocked" ? (
-          <RootLockButton applicationId={id} path={rootLock.rootLock.path} canManage={canManage} />
-        ) : null,
+      ...(folderStatus === "locked"
+        ? {
+            content: (
+              <RootLockInfo
+                label={t("protection.folder")}
+                state={t("protection.locked")}
+                path={rootLock.rootLock.path}
+                envHref={
+                  can(appPermissions, "app_environment", "view", "application")
+                    ? `/applications/${id}/environment`
+                    : null
+                }
+              />
+            ),
+          }
+        : {
+            control: (
+              <RootLockButton applicationId={id} path={rootLock.rootLock.path} canManage={canManage} />
+            ),
+          }),
     },
   ].filter(Boolean);
   const allProtections = [

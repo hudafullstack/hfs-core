@@ -3931,6 +3931,7 @@
       "copy": "Copiar",
       "emptyPlaceholder": "# Aún no hay .env — añade variables y guarda para crear el archivo",
       "save": "Guardar",
+      "createEnv": "Crear .env",
       "saveRestart": "Guardar y reiniciar",
       "saveApply": "Guardar y aplicar",
       "saved": "Entorno guardado.",
@@ -6464,7 +6465,12 @@
       "folderLabel": "Carpeta",
       "effectOwner": "Es de root, así que no se puede renombrar ni quitar por error.",
       "effectNoChanges": "El usuario del sistema no puede añadir, borrar ni renombrar nada directamente en ella.",
-      "effectPublic": "public_html funciona como antes."
+      "effectPublic": "public_html funciona como antes.",
+      "infoTitle": "La carpeta de la aplicación está bloqueada",
+      "infoIntro": "Esta carpeta pertenece a root y está marcada como inmutable para proteger tu sitio y los archivos gestionados por el panel.",
+      "infoEnv": "Para crear o editar un archivo .env fuera de la raíz web, usa la página Entorno. El panel levanta el bloqueo solo durante el guardado y vuelve a bloquearla después.",
+      "infoEnvUnavailable": "Para cambiar un archivo .env fuera de la raíz web, pide ayuda a un administrador con acceso a Entorno.",
+      "openEnvironment": "Abrir Entorno"
     },
     "deploying": "Desplegando",
     "processStoppedBadge": "Detenida",

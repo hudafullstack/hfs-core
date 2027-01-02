@@ -35,13 +35,13 @@ class PhpSiteType extends AbstractSiteType
      * long-running script supervised has exactly the same need as a Laravel
      * site, and cron is the wrong tool for a process that should never stop.
      *
-     * Not `app_environment` though: a hand-rolled site has no framework that
-     * reads a `.env`, so offering one would be inventing a convention on the
-     * user's behalf.
+     * `app_environment` is offered too: many custom PHP apps read a `.env`
+     * above the web root, and the locked application folder stops them from
+     * managing it outside the panel.
      */
     public function features(): array
     {
-        return [...parent::features(), 'app_worker'];
+        return [...parent::features(), 'app_environment', 'app_worker'];
     }
 
     /**

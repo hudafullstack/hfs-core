@@ -3931,6 +3931,7 @@
       "copy": "Copy",
       "emptyPlaceholder": "# No .env yet — add variables and save to create the file",
       "save": "Save",
+      "createEnv": "Create .env",
       "saveRestart": "Save & restart",
       "saveApply": "Save & apply",
       "saved": "Environment saved.",
@@ -6464,7 +6465,12 @@
       "folderLabel": "Folder",
       "effectOwner": "Owned by root, so it can't be renamed or removed by mistake.",
       "effectNoChanges": "The system user can't add, delete or rename items directly in it.",
-      "effectPublic": "public_html works as before."
+      "effectPublic": "public_html works as before.",
+      "infoTitle": "Application folder is locked",
+      "infoIntro": "This folder is owned by root and marked immutable to protect your site and panel-managed files.",
+      "infoEnv": "To create or edit a .env file above the web root, use the Environment page. The panel lifts the lock only for the save and locks it again afterward.",
+      "infoEnvUnavailable": "To change a .env file above the web root, ask an administrator with Environment access.",
+      "openEnvironment": "Open Environment"
     },
     "deploying": "Deploying",
     "processStoppedBadge": "Stopped",

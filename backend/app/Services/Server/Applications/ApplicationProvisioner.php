@@ -201,10 +201,18 @@ class ApplicationProvisioner
             // missing one as fatal, so no container site built from the image/port fields could
             // start. (The suite fakes `Process`, and the only container site on the test box used a
             // PASTED compose file, which has no `env_file`.)
+            if ($result->failed()) {
+                return $result;
+            }
+
+            if ($application->serving_profile === 'php') {
+                app(ApplicationPrivateDirectory::class)->ensure($application);
+            }
+
             $needsEnv = $application->site_type === 'git'
                 || $application->serving_profile === 'docker';
 
-            if ($result->failed() || ! $needsEnv) {
+            if (! $needsEnv) {
                 return $result;
             }
 

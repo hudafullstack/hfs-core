@@ -3931,6 +3931,7 @@
       "copy": "Copier",
       "emptyPlaceholder": "# Pas encore de .env — ajoutez des variables et enregistrez pour créer le fichier",
       "save": "Enregistrer",
+      "createEnv": "Créer .env",
       "saveRestart": "Enregistrer et redémarrer",
       "saveApply": "Enregistrer et appliquer",
       "saved": "Environnement enregistré.",
@@ -6464,7 +6465,12 @@
       "folderLabel": "Dossier",
       "effectOwner": "Appartient à root : impossible de le renommer ou supprimer par erreur.",
       "effectNoChanges": "L’utilisateur système ne peut rien y ajouter, supprimer ou renommer directement.",
-      "effectPublic": "public_html fonctionne comme avant."
+      "effectPublic": "public_html fonctionne comme avant.",
+      "infoTitle": "Le dossier de l’application est verrouillé",
+      "infoIntro": "Ce dossier appartient à root et est marqué immuable afin de protéger votre site et les fichiers gérés par le panneau.",
+      "infoEnv": "Pour créer ou modifier un fichier .env au-dessus de la racine web, utilisez la page Environnement. Le panneau lève le verrou uniquement le temps de l’enregistrement puis le remet ensuite.",
+      "infoEnvUnavailable": "Pour modifier un fichier .env au-dessus de la racine web, demandez à un administrateur ayant accès à Environnement.",
+      "openEnvironment": "Ouvrir Environnement"
     },
     "deploying": "Déploiement",
     "processStoppedBadge": "Arrêtée",

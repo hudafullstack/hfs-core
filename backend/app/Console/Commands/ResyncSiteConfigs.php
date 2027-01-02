@@ -6,6 +6,7 @@ use App\Models\Application;
 use App\Models\ApplicationPhpSettings;
 use App\Models\SystemUser;
 use App\Models\Worker;
+use App\Services\Server\Applications\ApplicationPrivateDirectory;
 use App\Services\Server\Applications\ApplicationProvisioner;
 use App\Services\Server\Applications\ProcessSupervisor;
 use App\Services\Server\Applications\SecretFilePrivacy;
@@ -75,6 +76,7 @@ class ResyncSiteConfigs extends Command
         $this->refreshUnits(app(ProcessSupervisor::class), app(ApplicationProvisioner::class));
         $this->refreshDisabledWorkers(app(WorkerSupervisor::class));
         $this->narrowSecretFiles(app(SecretFilePrivacy::class));
+        $this->ensurePrivateDirectories(app(ApplicationPrivateDirectory::class));
         $this->reportSkippedDirectives();
 
         return self::SUCCESS;
@@ -170,6 +172,29 @@ class ResyncSiteConfigs extends Command
         }
 
         $this->info("Secret files (.env, wp-config.php and the like): narrowed where present ({$count} site(s) checked).");
+    }
+
+    /**
+     * Give existing PHP sites a private writable directory above the web root — see
+     * ApplicationPrivateDirectory. Existing folders are left untouched.
+     */
+    private function ensurePrivateDirectories(ApplicationPrivateDirectory $privateDirectories): void
+    {
+        $created = 0;
+
+        foreach (Application::query()->with('systemUser')->where('serving_profile', 'php')->get() as $application) {
+            if ($application->systemUser === null) {
+                continue;
+            }
+
+            if ($privateDirectories->ensure($application)) {
+                $created++;
+            }
+        }
+
+        if ($created > 0) {
+            $this->info("Private folders: created for {$created} PHP site(s).");
+        }
     }
 
     /**
