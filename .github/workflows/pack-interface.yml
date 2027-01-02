@@ -5,8 +5,11 @@ name: Pack prebuilt frontend interface
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+    paths:
+      - 'frontend/**'
+      - 'VERSION'
 
 permissions:
   contents: write
