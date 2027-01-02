@@ -1,6 +1,6 @@
-# ServerAvatar Core backend
+# HFS Core backend
 
-Laravel 13 API for the self-hosted ServerAvatar Core panel. It manages the **local
+Laravel 13 API for the self-hosted HFS Core panel. It manages the **local
 server**, rather than connecting to managed machines through an SSH agent. The
 browser interface lives in [`../frontend/`](../frontend/).
 

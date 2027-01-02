@@ -1,4 +1,4 @@
-# ServerAvatar Core: the interface
+# HFS Core: the interface
 
 The web interface of the panel. It only shows data and sends requests. All real work happens in the
 [backend](../backend/README.md).

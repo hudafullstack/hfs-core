@@ -1,9 +1,9 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "serveravatar/oss-backend",
+    "name": "hudafullstack/hfs-core-backend",
     "type": "project",
-    "description": "ServerAvatar Core: the API of the self-hosted server control panel.",
-    "keywords": ["serveravatar", "server", "control panel"],
+    "description": "HFS Core: the API of the self-hosted server control panel.",
+    "keywords": ["hfs-core", "server", "control panel"],
     "license": "AGPL-3.0-only",
     "repositories": [
         {
