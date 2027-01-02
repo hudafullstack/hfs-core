@@ -1,8 +1,5 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/images/header-dark.png">
-    <img src=".github/images/header-light.png" alt="ServerAvatar Core, the hosting panel you own. Below it, the panel's dashboard." width="100%">
-  </picture>
+  <img src="frontend/public/brand/hfs-core-horizontal-dark.svg" alt="HFS Core" width="280">
 </p>
 
 <p align="center">
@@ -13,23 +10,17 @@
   <a href="#what-you-need"><b>Requirements</b></a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#update"><b>Update</b></a>
-  &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="https://serveravatar.ai"><b>Website</b></a>
-  &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="https://discord.gg/7AE9WpZCAV"><b>Discord</b></a>
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-35B87A?labelColor=1b2421" alt="License: AGPL-3.0"></a>
-  <a href="https://discord.gg/7AE9WpZCAV"><img src="https://img.shields.io/discord/1333736524252184617?label=Discord&logo=discord&logoColor=white&color=5865F2&labelColor=1b2421" alt="Discord: people online"></a>
 </p>
 
-ServerAvatar Core is a free, open-source hosting panel that runs on your own server. You open it in your
-browser to host websites and apps, manage databases and backups, and look after the server. It's made for
-agencies, and for anyone who hosts more than one website.
+**HFS Core** is a self-hosted, open-source hosting control panel that runs on your own Linux server. Open it in your
+browser to host websites and apps, manage databases and backups, configure SSL, and keep your server secure.
 
-> **New here?** Try it on a spare server first. And always keep a copy of your backups somewhere other than
-> the server itself. Questions along the way? [Ask us on Discord](https://discord.gg/7AE9WpZCAV).
+> **New here?** Try it on a spare server first, and always keep a copy of your backups somewhere other than the
+> server itself.
 
 ## What you can do
 
@@ -39,14 +30,14 @@ agencies, and for anyone who hosts more than one website.
 
 **Host websites and apps**
 
-Run PHP, Node.js and static sites. Bring your own code from GitHub, GitLab or Bitbucket, or install apps like WordPress, Nextcloud and n8n with one click.
+Run PHP, Node.js and static sites. Deploy from GitHub, GitLab or Bitbucket, or install apps like WordPress, Nextcloud and n8n with one click.
 
 </td>
 <td width="50%" valign="top">
 
 **Run Docker apps**
 
-On a Docker server, deploy any image from Docker Hub or another registry, private ones too. Or paste your own Compose file, or choose from more than 90 ready-made apps.
+On a Docker server, deploy any image from Docker Hub or private registries, paste your own Compose file, or pick from ready-made apps.
 
 </td>
 </tr>
@@ -55,14 +46,14 @@ On a Docker server, deploy any image from Docker Hub or another registry, privat
 
 **Use your own domains**
 
-Every site can have its own domains, with free HTTPS certificates from Let's Encrypt.
+Every site can have multiple domains with free HTTPS certificates from Let's Encrypt or custom / Cloudflare Origin certificates.
 
 </td>
 <td width="50%" valign="top">
 
 **Manage databases**
 
-Create MySQL, MariaDB, PostgreSQL and MongoDB databases, import and export them, and see which queries are slow.
+Create MySQL, MariaDB, PostgreSQL and MongoDB databases, import and export them, and monitor slow queries.
 
 </td>
 </tr>
@@ -71,14 +62,14 @@ Create MySQL, MariaDB, PostgreSQL and MongoDB databases, import and export them,
 
 **Back up and restore**
 
-Save sites and databases on a schedule to S3-compatible storage, Google Drive, FTP, SFTP or the server itself, and restore them when you need them.
+Save sites and databases on a schedule to S3-compatible storage, Google Drive, FTP, SFTP or the server itself, and restore anytime.
 
 </td>
 <td width="50%" valign="top">
 
 **Try changes safely**
 
-Make a copy of a site, or test changes on a staging copy of a WordPress site before they go live.
+Clone sites, or test changes on a WordPress staging copy before pushing them live.
 
 </td>
 </tr>
@@ -87,14 +78,14 @@ Make a copy of a site, or test changes on a staging copy of a WordPress site bef
 
 **Protect your server**
 
-Each site can have its own Linux user. You also get a firewall, protection against password guessing, a firewall for each website, and rules for AI bots.
+Isolated Linux system users per site, UFW firewall, Fail2ban brute-force protection, per-app Web Firewall, HTTP Basic Auth, and AI bot blocking.
 
 </td>
 <td width="50%" valign="top">
 
 **See what's going on**
 
-Charts for CPU, memory and disk, logs, services, scheduled jobs, and a list of who did what in the panel.
+Live charts for CPU, memory, disk and I/O, logs, services, cron jobs, and full activity audit logs.
 
 </td>
 </tr>
@@ -103,128 +94,70 @@ Charts for CPU, memory and disk, logs, services, scheduled jobs, and a list of w
 
 **Work as a team**
 
-Add users and choose what each of them may do.
+Create users and assign fine-grained roles and permissions.
 
 </td>
 <td width="50%" valign="top">
 
-**Use it in your language**
+**Multi-language interface**
 
-The panel speaks English, Spanish, German, French, Portuguese, Japanese, Russian and Hindi.
+English, Spanish, German, French, Portuguese, Japanese, Russian and Hindi.
 
 </td>
 </tr>
 </table>
 
-What you see in your panel depends on the type of server you choose during the installation.
+What you see in your panel depends on the stack you choose during installation.
 
 ## What you need
 
-- A **new, empty server** with root access. Don't use your own computer or a server that already hosts
-  something: the installer changes the software and settings of the whole system.
-- **Ubuntu 22.04, 24.04 or 26.04** on an Intel or AMD processor. ARM processors should work too, but we don't
-  test on them, so try a spare server first.
+- A **fresh, empty server** with root access.
+- **Ubuntu 22.04, 24.04 or 26.04** (x86_64; ARM should work too but test first).
 - **Ports 80 and 443** open to the internet.
 
-| | At least | Better |
+| | At least | Recommended |
 |---|---|---|
-| Websites and Node.js apps | 2 GB memory, 5 GB free disk space | 4 GB memory, plus space for your sites, databases and backups |
-| Docker apps | 2 GB memory, 20 GB free disk space | 4 GB memory, plus space for your apps and their data |
+| Websites and Node.js apps | 1–2 GB memory, 5 GB free disk space | 2–4 GB memory, plus space for sites, databases and backups |
+| Docker apps | 2 GB memory, 20 GB free disk space | 4 GB memory, plus space for apps and data |
 
-The installer checks your server first. If something doesn't fit, it tells you and changes nothing.
+Every release includes a prebuilt frontend interface (`interface.tar.br` via GitHub Actions), so small servers (including **1 GB RAM VPS**) update in seconds without running `next build`.
 
-The interface comes ready-made with every release, so your server doesn't have to build it. It only does that if
-you change the interface's code, or if the download fails. Building the panel needs 4.5 GB of memory. If your
-server has less, the installer uses part of the disk as extra memory (swap). On a server with 2 GB, that takes
-2.6 to 3.1 GB on top of the disk space above.
-
-Not every program is available for every Ubuntu version. For example, there is no MongoDB for Ubuntu 26.04
-yet. [Supported platforms](SUPPORTED_PLATFORMS.md) has the details, also about ARM processors and LXC servers.
+See [Supported platforms](SUPPORTED_PLATFORMS.md) for OS and package details.
 
 ## Install
 
-Log in to your server and run:
+Log in to your server as `root` and run:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/srvrsoorg/serveravatar-core/stable/install.sh \
+curl -fsSL https://raw.githubusercontent.com/hudafullstack/hfs-core/stable/install.sh \
   -o install.sh
 sudo bash install.sh --stack=lemp
 ```
 
-It takes about 5 minutes.
-
-With `--stack` you choose the type of server. You can't change it later without reinstalling, so pick the one
-that fits:
+Available `--stack` options:
 
 | Option | What you get |
 |---|---|
-| `--stack=lemp` | PHP, Node.js and static sites on Nginx. Not sure? Take this one. |
-| `--stack=lamp` | The same on Apache, for sites that need `.htaccess` files. |
-| `--stack=ols` | The same on OpenLiteSpeed. |
-| `--stack=mern` | Node.js and static sites on Nginx, without PHP sites. |
-| `--stack=docker` | Docker apps only. |
+| `--stack=lemp` | PHP, Node.js and static sites on Nginx *(recommended)* |
+| `--stack=lamp` | PHP, Node.js and static sites on Apache |
+| `--stack=ols` | PHP, Node.js and static sites on OpenLiteSpeed |
+| `--stack=mern` | Node.js and static sites on Nginx (no PHP) |
+| `--stack=docker` | Docker apps only |
 
-**Your own address for the panel.** Point a domain such as `panel.example.com` to your server, then add
-`--domain=panel.example.com` to the command. Without it, the panel gets an address based on the server's IP.
-That works too, with its own HTTPS certificate.
-
-**Only want to look?** Add `--dry-run`. The installer then checks your server and shows its plan, without
-changing anything. `bash install.sh --help` lists all options.
-
-**When it's done**, the installer shows the address of your panel. Open it right away and create your account.
-The first account becomes the administrator. After that, nobody else can sign up by themselves.
-
-**If it stops halfway**, read the message, fix the cause and run the same command again. It skips what is
-already done. Still stuck? Post the message on [Discord](https://discord.gg/7AE9WpZCAV) and we'll help you.
+- **Custom panel domain:** add `--domain=panel.example.com` (otherwise an IP-based HTTPS address is generated).
+- **Preview plan only:** add `--dry-run` (or run `bash install.sh --help` for all options).
+- **First login:** open the URL printed by the installer and create the first administrator account.
 
 ## Update
 
-In the panel, open **Admin → Panel Update**. Your websites stay online. The panel first makes a copy of its own
-database. If something goes wrong, it goes back to the old version. If your server goes down in the middle of
-an update, run the install command again. It finishes the job and opens the panel.
+Open **Admin → Panel Update** in the panel. Hosted sites stay online during updates, the panel backs up its SQLite database first, downloads the prebuilt frontend interface (`interface.tar.br`), and rolls back automatically if anything fails.
 
-v8.0.0 is the first public version. If you have one of our earlier test versions, install the panel again on a
-new server, even if its version number is higher. You can't upgrade from ServerAvatar v7 yet.
+## Central integration
 
-## Good to know
+HFS Core can optionally be connected to **HFS Central** for multi-server management, monitoring, migrations, and bulk updates. Until connected, it never contacts Central.
 
-- **The panel needs the internet** to download programs, updates and certificates. It doesn't contact
-  ServerAvatar Central, our separate service for managing several servers, unless you connect it.
-- **Crash reports are your choice.** When something in the panel breaks, it can report the error to us, so that we
-  can fix it. It asks an administrator first and sends nothing until somebody says yes. Domains, IP addresses,
-  names, files and passwords are never sent, and you can read every report under **Admin → Error Log**.
-- **On OpenLiteSpeed** some things work differently. `.htaccess` files are only used for WordPress sites, and
-  the PHP versions come from LiteSpeed, so the choice can be a little different.
+## License & Attribution
 
-## Community
+HFS Core is distributed under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`).
 
-<p align="center">
-  <a href="https://discord.gg/7AE9WpZCAV">
-    <img src="https://discord.com/api/guilds/1333736524252184617/widget.png?style=banner2" alt="Join ServerAvatar on Discord">
-  </a>
-</p>
-
-Join us on Discord to get help, share feedback and talk with the team behind ServerAvatar Core. Ask how to do
-something, show what you host with it, or tell us what you'd like to see next. We post every new release
-there too.
-
-## Security
-
-Found a security problem? Please don't post it publicly, also not on Discord. [SECURITY.md](SECURITY.md) explains how
-to tell us.
-
-## Contributing
-
-Want to work on the code? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to start. Before we can accept code
-from outside, we need a signed agreement. We'll publish it here before we accept the first contribution. Want to
-talk about an idea before you write code? Start a thread on [Discord](https://discord.gg/7AE9WpZCAV).
-
-## License
-
-ServerAvatar Core is free software under the [GNU Affero General Public License, version 3](LICENSE)
-(`AGPL-3.0-only`). You may use, change and share it. If you change it and let other people use your version
-over a network, you must also offer them its source code.
-
-The ServerAvatar name and logos are not part of the license, see [TRADEMARKS.md](TRADEMARKS.md).
-
-Copyright (C) 2026 ServerAvatar Cloud Technologies Private Limited.
+HFS Core is a modified version based on **ServerAvatar Core**, Copyright (C) 2026 ServerAvatar Cloud Technologies Private Limited. The ServerAvatar name and logos are not part of the license — see [TRADEMARKS.md](TRADEMARKS.md).
