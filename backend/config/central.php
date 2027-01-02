@@ -7,7 +7,7 @@ return [
      * its addons. Used only while the panel is connected to Central
      * ({@see App\Services\Central\CentralAddress}); until then it is never contacted.
      */
-    'url' => 'https://central.hudafullstack.com/api',
+    'url' => 'https://api.hudafullstack.com',
 
     /*
      * Another Central for our own test systems, and only on this domain. Any other address counts as no
