@@ -11,6 +11,8 @@ import {
   WifiOff,
   SquareTerminal,
   ChevronDown,
+  Copy,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -25,18 +27,35 @@ import {
 
 function UpdateOutput({ run, defaultOpen = false }) {
   const t = useTranslations("panelUpdate");
+  const [copied, setCopied] = useState(false);
 
   if (!run.output) return null;
 
+  async function copyOutput() {
+    try {
+      await navigator.clipboard.writeText(run.output);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Clipboard API may be unavailable on non-HTTPS origins.
+    }
+  }
+
   return (
     <Collapsible defaultOpen={defaultOpen} className="group/output">
-      <CollapsibleTrigger asChild>
-        <Button variant="ghost" size="sm" className="-ml-2 h-8 gap-2 px-2">
-          <SquareTerminal className="size-4" />
-          {t("outputTitle")}
-          <ChevronDown className="size-4 transition-transform group-data-[state=open]/output:rotate-180" />
+      <div className="flex items-center justify-between gap-2">
+        <CollapsibleTrigger asChild>
+          <Button variant="ghost" size="sm" className="-ml-2 h-8 gap-2 px-2">
+            <SquareTerminal className="size-4" />
+            {t("outputTitle")}
+            <ChevronDown className="size-4 transition-transform group-data-[state=open]/output:rotate-180" />
+          </Button>
+        </CollapsibleTrigger>
+        <Button type="button" variant="outline" size="sm" className="h-7 gap-1.5 px-2.5 text-xs" onClick={copyOutput}>
+          {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}
+          {copied ? "Copied" : "Copy"}
         </Button>
-      </CollapsibleTrigger>
+      </div>
       <CollapsibleContent className="pt-2">
         {run.output_truncated ? (
           <p className="mb-1 text-xs text-muted-foreground">{t("outputTruncated")}</p>
