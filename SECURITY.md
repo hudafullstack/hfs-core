@@ -2,7 +2,7 @@
 
 ## Reporting a problem
 
-Please don't open a public issue for a security problem. Write to **support@serveravatar.com** with
+Please don't open a public issue for a security problem. Write to **hudafullstack@gmail.com** with
 "Security" in the subject, and include:
 
 - the panel version (Admin → Panel Update) and the stack (nginx, Apache, OpenLiteSpeed, Node or Docker);
