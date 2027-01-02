@@ -20,8 +20,9 @@ class ObjectCacheProRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'token' => ['required', 'string', 'regex:/^[A-Za-z0-9]{8,128}$/'],
-            'plugin_url' => ['required', 'string', 'max:2048', 'regex:/^https:\/\/\S+$/'],
+            // Optional: when omitted, wp-toolkit installs the free WordPress.org `redis-cache` plugin.
+            'token' => ['sometimes', 'nullable', 'string', 'regex:/^[A-Za-z0-9]{8,128}$/'],
+            'plugin_url' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:/^https:\/\/\S+$/'],
             'prefetch' => ['sometimes', 'boolean'],
             'split_alloptions' => ['sometimes', 'boolean'],
             'strict' => ['sometimes', 'boolean'],
